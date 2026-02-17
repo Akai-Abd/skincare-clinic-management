@@ -1,0 +1,173 @@
+'use client'
+
+import { Button } from "@/components/ui/button"
+import { Printer, ArrowLeft, Loader2 } from "lucide-react"
+import Link from "next/link"
+import { format } from "date-fns"
+import { useState } from "react"
+import { createClient } from "@/lib/supabase/client"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+
+interface Props {
+    invoice: any
+    patient: any
+    doctor: any
+    items: any[]
+}
+
+export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props) {
+    const [loading, setLoading] = useState(false)
+    const supabase = createClient()
+    const router = useRouter()
+
+    async function markAsPaid() {
+        setLoading(true)
+        try {
+            const { error } = await supabase
+                .from('invoices')
+                .update({
+                    status: 'paid',
+                    amount_paid: invoice.total,
+                    payment_status: 'paid' // Keeping legacy column in sync just in case
+                })
+                .eq('id', invoice.id)
+
+            if (error) throw error
+            toast.success("Invoice marked as paid")
+            router.refresh()
+        } catch (error: any) {
+            toast.error("Error updating invoice: " + error.message)
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    return (
+        <div className="min-h-screen bg-white text-black p-8">
+            {/* No-Print Controls */}
+            <div className="max-w-[21cm] mx-auto mb-8 flex justify-between print:hidden">
+                <Button variant="outline" asChild>
+                    <Link href="/billing">
+                        <ArrowLeft className="mr-2 h-4 w-4" /> Back to Invoices
+                    </Link>
+                </Button>
+                <div className="space-x-4">
+                    {invoice.status !== 'paid' && (
+                        <Button variant="secondary" onClick={markAsPaid} disabled={loading}>
+                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                            Mark as Paid
+                        </Button>
+                    )}
+                    <Button onClick={() => typeof window !== 'undefined' && window.print()}>
+                        <Printer className="mr-2 h-4 w-4" /> Print Invoice
+                    </Button>
+                </div>
+            </div>
+
+            {/* A4 Paper Container */}
+            <div className="max-w-[21cm] mx-auto bg-white print:p-0 min-h-[29.7cm] relative flex flex-col">
+
+                {/* Header */}
+                <header className="border-b-2 border-black pb-4 mb-8 flex justify-between items-start">
+                    <div>
+                        <h1 className="text-3xl font-bold tracking-tight uppercase text-teal-700">{doctor?.clinic_name || "SkinCare Clinic"}</h1>
+                        <p className="text-sm text-gray-600 mt-1">{doctor?.clinic_address || "123 Skin St, Tech City"}</p>
+                        <p className="text-sm text-gray-600">Ph: +91 98765 43210</p>
+                    </div>
+                    <div className="text-right">
+                        <h2 className="text-4xl font-bold text-gray-800 uppercase tracking-widest">Invoice</h2>
+                        <p className="text-base text-gray-600 mt-2">#{invoice.invoice_number}</p>
+                        <p className="text-sm text-gray-500">{format(new Date(invoice.created_at), "dd MMM yyyy")}</p>
+                    </div>
+                </header>
+
+                {/* Bill To */}
+                <div className="mb-8">
+                    <h3 className="text-xs font-bold uppercase text-gray-400 mb-2">Bill To</h3>
+                    <div className="text-sm">
+                        <p className="font-bold text-lg">{patient.full_name}</p>
+                        <p>{patient.address_street}, {patient.address_city}</p>
+                        <p>{patient.phone}</p>
+                    </div>
+                </div>
+
+                {/* Items */}
+                <div className="flex-1">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="border-b-2 border-gray-800 text-sm uppercase text-gray-600 font-bold">
+                                <th className="py-2 w-[50%]">Description</th>
+                                <th className="py-2 text-center">Qty</th>
+                                <th className="py-2 text-right">Price</th>
+                                <th className="py-2 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody className="text-sm">
+                            {items && items.map((item: any) => (
+                                <tr key={item.id} className="border-b border-gray-100">
+                                    <td className="py-3 pr-2 font-medium">{item.description}</td>
+                                    <td className="py-3 text-center">{item.quantity}</td>
+                                    <td className="py-3 text-right">${item.unit_price.toFixed(2)}</td>
+                                    <td className="py-3 text-right font-bold">${(item.quantity * item.unit_price).toFixed(2)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Totals */}
+                <div className="flex justify-end mt-4">
+                    <div className="w-64 space-y-2">
+                        <div className="flex justify-between text-sm py-2 border-b border-gray-100">
+                            <span className="font-medium text-gray-600">Subtotal</span>
+                            <span>${invoice.total?.toFixed(2) || "0.00"}</span>
+                        </div>
+                        {/* Tax example
+                        <div className="flex justify-between text-sm py-2 border-b border-gray-100">
+                            <span className="font-medium text-gray-600">Tax (0%)</span>
+                            <span>$0.00</span>
+                        </div>
+                        */}
+                        <div className="flex justify-between text-xl font-bold py-4 border-t-2 border-black">
+                            <span>Total</span>
+                            <span>${invoice.total?.toFixed(2) || "0.00"}</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Payment Info */}
+                <div className="mt-8 pt-8 border-t border-gray-200">
+                    <div className="flex justify-between items-end">
+                        <div className="text-sm text-gray-500">
+                            <p className="font-bold text-black mb-1">Payment Method: {invoice.payment_method}</p>
+                            <p>Status: <span className="uppercase font-bold">{invoice.status}</span></p>
+                        </div>
+                        <div className="text-center">
+                            <div className="h-16 mb-2">
+                                {/* Signature */}
+                            </div>
+                            <div className="border-t border-black w-48 pt-2 font-bold text-sm">
+                                Authorized Signatory
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-8 text-center text-xs text-gray-400">
+                        Thank you for your business.
+                    </div>
+                </div>
+
+            </div>
+
+            {/* Print CSS */}
+            <style jsx global>{`
+                @media print {
+                    @page { margin: 0; size: auto; }
+                    body { background: white; color: black; }
+                    .print\\:hidden { display: none !important; }
+                    .print\\:p-0 { padding: 0 !important; }
+                }
+            `}</style>
+        </div>
+    )
+}

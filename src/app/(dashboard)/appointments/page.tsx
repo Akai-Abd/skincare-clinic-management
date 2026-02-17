@@ -1,0 +1,16 @@
+import { createClient } from "@/lib/supabase/server"
+import { AppointmentsClient } from "@/components/appointments/AppointmentsClient"
+
+import { Appointment } from "@/types"
+
+export default async function AppointmentsPage() {
+    const supabase = await createClient()
+
+    // Fetch appointments (mock safe)
+    const { data: appointments } = await supabase
+        .from('appointments')
+        .select('*, patients(full_name, patient_code)')
+        .order('appointment_date', { ascending: true })
+
+    return <AppointmentsClient appointments={(appointments as unknown as Appointment[]) || []} />
+}

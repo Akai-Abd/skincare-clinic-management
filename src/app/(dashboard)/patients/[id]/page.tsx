@@ -1,0 +1,208 @@
+import { createClient } from "@/lib/supabase/server"
+import { notFound } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Calendar, Phone, Mail, MapPin, Edit, ArrowLeft, Plus } from "lucide-react"
+import Link from "next/link"
+import { format } from "date-fns"
+import { PatientProfileActions } from "@/components/patients/PatientProfileActions"
+import { PatientTreatmentsList } from "@/components/patients/PatientTreatmentsList"
+import { PatientPrescriptionsList } from "@/components/patients/PatientPrescriptionsList"
+import { PatientAppointmentsList } from "@/components/patients/PatientAppointmentsList"
+
+interface PageProps {
+    params: Promise<{
+        id: string
+    }>
+}
+
+export default async function PatientProfilePage({ params }: PageProps) {
+    const supabase = await createClient()
+    const { id } = await params
+
+    const [
+        { data: patient, error: patientError },
+        { data: appointments },
+        { data: treatments },
+        { data: prescriptions }
+    ] = await Promise.all([
+        supabase.from('patients').select('*').eq('id', id).single(),
+        supabase.from('appointments').select('*').eq('patient_id', id).order('appointment_date', { ascending: false }),
+        supabase.from('treatments').select('*').eq('patient_id', id).order('treatment_date', { ascending: false }),
+        supabase.from('prescriptions').select('*').eq('patient_id', id).order('created_at', { ascending: false })
+    ])
+
+    if (patientError || !patient) {
+        notFound()
+    }
+
+
+
+    return (
+        <div className="space-y-6">
+            <div className="flex items-center gap-4">
+                <Button variant="ghost" size="icon" asChild>
+                    <Link href="/patients"><ArrowLeft className="h-4 w-4" /></Link>
+                </Button>
+                <div className="flex-1">
+                    <h1 className="text-3xl font-bold tracking-tight">{patient.full_name}</h1>
+                    <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                        <span>{patient.patient_code}</span>
+                        <span>•</span>
+                        <span>{patient.gender}</span>
+                        <span>•</span>
+                        <span>{patient.age} years</span>
+                    </div>
+                </div>
+                <PatientProfileActions patientId={id} patientName={patient.full_name} />
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-[300px_1fr]">
+                <div className="space-y-6">
+                    <Card>
+                        <CardContent className="pt-6 text-center">
+                            <Avatar className="w-32 h-32 mx-auto mb-4 border-4 border-background shadow-sm">
+                                <AvatarImage src={patient.profile_photo_url} />
+                                <AvatarFallback className="text-4xl">{patient.full_name?.substring(0, 2).toUpperCase()}</AvatarFallback>
+                            </Avatar>
+                            <Badge variant={patient.status === 'Active' ? 'default' : 'secondary'} className="mb-4">
+                                {patient.status}
+                            </Badge>
+
+                            <div className="space-y-3 text-left">
+                                <div className="flex items-center gap-3 text-sm">
+                                    <Phone className="h-4 w-4 text-muted-foreground" />
+                                    <span>{patient.phone}</span>
+                                </div>
+                                {patient.email && (
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <Mail className="h-4 w-4 text-muted-foreground" />
+                                        <span>{patient.email}</span>
+                                    </div>
+                                )}
+                                {patient.date_of_birth && (
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <Calendar className="h-4 w-4 text-muted-foreground" />
+                                        <span>{format(new Date(patient.date_of_birth), "dd MMM yyyy")}</span>
+                                    </div>
+                                )}
+                                {patient.address_city && (
+                                    <div className="flex items-center gap-3 text-sm">
+                                        <MapPin className="h-4 w-4 text-muted-foreground" />
+                                        <span>{patient.address_street}, {patient.address_city}</span>
+                                    </div>
+                                )}
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm">Medical Highligts</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4 text-sm">
+                            <div>
+                                <span className="font-medium block text-muted-foreground">Skin Type</span>
+                                {patient.skin_type || "--"}
+                            </div>
+                            <div>
+                                <span className="font-medium block text-muted-foreground">Allergies</span>
+                                {patient.allergies && patient.allergies.length > 0 ? (
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                        {patient.allergies.map((allergy: string, i: number) => (
+                                            <Badge key={i} variant="destructive" className="text-xs font-normal">{allergy}</Badge>
+                                        ))}
+                                    </div>
+                                ) : "--"}
+                            </div>
+                            <div>
+                                <span className="font-medium block text-muted-foreground">Medical History</span>
+                                {patient.medical_history || "--"}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <div className="space-y-6">
+                    <Tabs defaultValue="overview">
+                        <TabsList>
+                            <TabsTrigger value="overview">Overview</TabsTrigger>
+                            <TabsTrigger value="treatments">Treatments</TabsTrigger>
+                            <TabsTrigger value="medicines">Medicines</TabsTrigger>
+                            <TabsTrigger value="appointments">Appointments</TabsTrigger>
+                            <TabsTrigger value="documents">Documents</TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="overview" className="space-y-4">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Recent Activity</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    {(() => {
+                                        const activities = [
+                                            ...(appointments || []).map(a => ({ type: 'Appointment', date: a.appointment_date, details: a.type, status: a.status })),
+                                            ...(treatments || []).map(t => ({ type: 'Treatment', date: t.treatment_date, details: t.treatment_name, status: t.status })),
+                                            ...(prescriptions || []).map(p => ({ type: 'Prescription', date: p.created_at, details: 'Medicines Prescribed', status: 'Completed' }))
+                                        ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 5)
+
+                                        if (activities.length === 0) {
+                                            return <p className="text-muted-foreground text-sm">No recent activity.</p>
+                                        }
+
+                                        return (
+                                            <div className="space-y-4">
+                                                {activities.map((activity, i) => (
+                                                    <div key={i} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
+                                                        <div>
+                                                            <div className="font-medium">{activity.type}: {activity.details}</div>
+                                                            <div className="text-sm text-muted-foreground">{format(new Date(activity.date), "dd MMM yyyy")}</div>
+                                                        </div>
+                                                        <Badge variant="outline">{activity.status}</Badge>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )
+                                    })()}
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                        <TabsContent value="treatments">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Treatment History</CardTitle>
+                                    <CardDescription>All treatments performed for this patient.</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <PatientTreatmentsList treatments={treatments || []} />
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                        <TabsContent value="medicines">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Prescriptions</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <PatientPrescriptionsList prescriptions={prescriptions || []} />
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                        <TabsContent value="appointments">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Appointments</CardTitle>
+                                </CardHeader>
+                                <CardContent>
+                                    <PatientAppointmentsList appointments={appointments || []} />
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                    </Tabs>
+                </div>
+            </div>
+        </div>
+    )
+}

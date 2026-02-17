@@ -1,0 +1,134 @@
+'use client'
+
+import { Button } from "@/components/ui/button"
+import { Printer, ArrowLeft } from "lucide-react"
+import Link from "next/link"
+import { format } from "date-fns"
+
+import { Prescription, Patient, Doctor, Medicine } from "@/types"
+
+interface Props {
+    prescription: any // Keeping any for prescription as it joins many things, or define a specific type
+    patient: Patient
+    doctor: Doctor
+    items: any[]
+}
+
+export function PrescriptionPrintTemplate({ prescription, patient, doctor, items }: Props) {
+    return (
+        <div className="min-h-screen bg-white text-black p-8">
+            {/* No-Print Controls */}
+            <div className="max-w-[21cm] mx-auto mb-8 flex justify-between print:hidden">
+                <Button variant="outline" asChild>
+                    <Link href={`/patients/${patient.id}`}>
+                        <ArrowLeft className="mr-2 h-4 w-4" /> Back to Patient
+                    </Link>
+                </Button>
+                <Button onClick={() => typeof window !== 'undefined' && window.print()}>
+                    <Printer className="mr-2 h-4 w-4" /> Print Prescription
+                </Button>
+            </div>
+
+            {/* A4 Paper Container */}
+            <div className="max-w-[21cm] mx-auto bg-white print:p-0 min-h-[29.7cm] relative flex flex-col">
+
+                {/* Header */}
+                <header className="border-b-2 border-black pb-4 mb-8 flex justify-between items-start">
+                    <div>
+                        <h1 className="text-3xl font-bold tracking-tight uppercase text-teal-700">{doctor?.clinic_name || "SkinCare Clinic"}</h1>
+                        <p className="text-sm text-gray-600 mt-1">{doctor?.clinic_address || "123 Skin St, Tech City"}</p>
+                        <p className="text-sm text-gray-600">Ph: +91 98765 43210</p>
+                    </div>
+                    <div className="text-right">
+                        <h2 className="text-xl font-bold">{doctor?.full_name}</h2>
+                        <p className="text-sm text-gray-600">{doctor?.specialization}</p>
+                        <p className="text-sm text-gray-600">{doctor?.email}</p>
+                    </div>
+                </header>
+
+                {/* Patient Details */}
+                <div className="flex justify-between items-end mb-8 border-b border-gray-200 pb-4">
+                    <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm">
+                        <div><span className="font-bold">Name:</span> {patient.full_name}</div>
+                        <div><span className="font-bold">Age/Gender:</span> {patient.age} / {patient.gender}</div>
+                        <div><span className="font-bold">ID:</span> {patient.patient_code}</div>
+                        <div><span className="font-bold">Date:</span> {format(new Date(prescription.created_at), "dd MMM yyyy")}</div>
+                    </div>
+                    {prescription.appointment_id && (
+                        <div className="text-sm text-gray-500">
+                            Appt ID: {prescription.appointment_id.slice(0, 8)}
+                        </div>
+                    )}
+                </div>
+
+                {/* Diagnosis/Notes */}
+                {prescription.notes && (
+                    <div className="mb-6">
+                        <h3 className="font-bold text-sm uppercase text-gray-500 mb-1">Diagnosis / Clinical Notes</h3>
+                        <p className="text-base">{prescription.notes}</p>
+                    </div>
+                )}
+
+                {/* Rx Symbol */}
+                <div className="mb-4">
+                    <span className="text-4xl font-serif font-bold italic">Rx</span>
+                </div>
+
+                {/* Medicine List */}
+                <div className="flex-1">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="border-b-2 border-gray-100 text-sm uppercase text-gray-500">
+                                <th className="py-2 w-[40%]">Medicine</th>
+                                <th className="py-2">Dosage</th>
+                                <th className="py-2">Frequency</th>
+                                <th className="py-2">Duration</th>
+                            </tr>
+                        </thead>
+                        <tbody className="text-base">
+                            {items && items.map((item: any, index: number) => (
+                                <tr key={item.id} className="border-b border-gray-50">
+                                    <td className="py-3 pr-2">
+                                        <div className="font-bold">{index + 1}. {item.medicine_name}</div>
+                                        {item.instructions && (
+                                            <div className="text-sm text-gray-500 italic mt-0.5">Instruction: {item.instructions}</div>
+                                        )}
+                                    </td>
+                                    <td className="py-3 align-top">{item.dosage}</td>
+                                    <td className="py-3 align-top">{item.frequency}</td>
+                                    <td className="py-3 align-top">{item.duration}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+
+                {/* Footer / Signature */}
+                <div className="mt-12 pt-8 flex justify-between items-end">
+                    <div className="text-xs text-gray-400">
+                        Generated on {format(new Date(), "PPpp")}
+                    </div>
+                    <div className="text-center">
+                        <div className="h-16 mb-2">
+                            {/* Signature Placeholder */}
+                        </div>
+                        <div className="border-t border-black w-48 pt-2 font-bold">
+                            Doctor's Signature
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            {/* Print CSS */}
+            <style jsx global>{`
+                @media print {
+                    @page { margin: 0; size: auto; }
+                    body { background: white; color: black; }
+                    .print\\:hidden { display: none !important; }
+                    .print\\:p-0 { padding: 0 !important; }
+                }
+            `}</style>
+        </div>
+    )
+}
