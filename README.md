@@ -11,6 +11,8 @@
 
 An enhanced, production‑ready **Next.js Skincare Clinic Management System** built with modern tooling, optimized performance, and scalable architecture.
 
+🔗 **Repository:** [https://github.com/Akai-Abd/skincare-clinic-management](https://github.com/Akai-Abd/skincare-clinic-management)
+
 An enhanced, production‑ready **Next.js** starter built with modern tooling, optimized performance, and clean architecture — ready to scale from side‑project to full SaaS.
 
 ---
@@ -208,4 +210,4 @@ If you find this starter useful, consider starring ⭐ the repo — it helps mor
 
 ---
 
-**Built by Akai-Abd ❤️ using Next.js**
+**Built with ❤️ using Next.js**
