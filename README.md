@@ -210,4 +210,4 @@ If you find this starter useful, consider starring ⭐ the repo — it helps mor
 
 ---
 
-**Built with ❤️ using Next.js**
+**Built By Akai-Abd ❤️ using Next.js**
