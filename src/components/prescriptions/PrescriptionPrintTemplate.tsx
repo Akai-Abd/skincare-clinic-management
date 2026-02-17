@@ -7,11 +7,21 @@ import { format } from "date-fns"
 
 import { Prescription, Patient, Doctor, Medicine } from "@/types"
 
+interface PrescriptionItem {
+    id: string
+    medicine_name: string
+    instructions?: string
+    dosage: string
+    frequency: string
+    duration: string
+}
+
 interface Props {
-    prescription: any // Keeping any for prescription as it joins many things, or define a specific type
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    prescription: any // Joined data structure
     patient: Patient
     doctor: Doctor
-    items: any[]
+    items: PrescriptionItem[]
 }
 
 export function PrescriptionPrintTemplate({ prescription, patient, doctor, items }: Props) {
@@ -86,7 +96,7 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
                             </tr>
                         </thead>
                         <tbody className="text-base">
-                            {items && items.map((item: any, index: number) => (
+                            {items && items.map((item, index) => (
                                 <tr key={item.id} className="border-b border-gray-50">
                                     <td className="py-3 pr-2">
                                         <div className="font-bold">{index + 1}. {item.medicine_name}</div>
@@ -113,7 +123,7 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
                             {/* Signature Placeholder */}
                         </div>
                         <div className="border-t border-black w-48 pt-2 font-bold">
-                            Doctor's Signature
+                            Doctor&apos;s Signature
                         </div>
                     </div>
                 </div>

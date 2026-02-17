@@ -60,6 +60,7 @@ export interface Invoice {
     total: number
     status: string // 'paid', 'pending', 'cancelled'
     payment_status?: string
+    payment_method?: string
     items?: InvoiceItem[] | Json // JSON or related table
     patient?: Patient // Joined relation
 }

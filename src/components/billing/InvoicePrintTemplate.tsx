@@ -9,11 +9,13 @@ import { createClient } from "@/lib/supabase/client"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
+import { Invoice, Patient, Doctor, InvoiceItem } from "@/types"
+
 interface Props {
-    invoice: any
-    patient: any
-    doctor: any
-    items: any[]
+    invoice: Invoice
+    patient: Patient
+    doctor: Doctor
+    items: InvoiceItem[]
 }
 
 export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props) {
@@ -104,7 +106,7 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                             </tr>
                         </thead>
                         <tbody className="text-sm">
-                            {items && items.map((item: any) => (
+                            {items && items.map((item) => (
                                 <tr key={item.id} className="border-b border-gray-100">
                                     <td className="py-3 pr-2 font-medium">{item.description}</td>
                                     <td className="py-3 text-center">{item.quantity}</td>
