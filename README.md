@@ -1,14 +1,6 @@
 # 🚀 Skincare Clinic Management System
 
 <p align="center">
-  <!-- Repo Stats -->
-  <img src="https://img.shields.io/github/stars/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/forks/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/issues/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/license/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-</p>
-
-<p align="center">
   <!-- Tech Stack -->
   <img src="https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js" />
   <img src="https://img.shields.io/badge/TypeScript-Enabled-blue?style=for-the-badge&logo=typescript" />
@@ -297,21 +289,19 @@ Secure authentication supports:
 
 ## 📊 Dashboard Preview
 
-*Add screenshots of your system UI below*
+System interface snapshots:
+
+![Login Screen](https://github.com/user-attachments/assets/c44555ba-b0c8-4302-9ba4-bbd4f292f77d)
+
+---
+
+*Add more screenshots below as the system grows*
 
 ```md
-![Admin Dashboard](<img width="1917" height="935" alt="login" src="https://github.com/user-attachments/assets/c44555ba-b0c8-4302-9ba4-bbd4f292f77d" />
-)
+![Admin Dashboard](./public/screenshots/admin.png)
 ![Doctor Panel](./public/screenshots/doctor.png)
 ![Reception Desk](./public/screenshots/reception.png)
 ```
-
-Suggested captures:
-
-* Appointment calendar
-* Patient records table
-* Billing panel
-* Treatment history view
 
 ---
 
@@ -374,4 +364,4 @@ If you find this starter useful, consider starring ⭐ the repo — it helps mor
 
 ---
 
-**Built with ❤️ using Next.js**
+**Built By Akai-Abd ❤️ using Next.js**
