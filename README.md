@@ -1,12 +1,23 @@
 # 🚀 Skincare Clinic Management System
 
 <p align="center">
-  <!-- Repo Stats -->
-  <img src="https://img.shields.io/github/stars/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/forks/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/issues/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/license/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
+  <a href="https://github.com/Akai-Abd/skincare-clinic-management/stargazers">
+    <img src="https://img.shields.io/github/stars/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
+  </a>
+  
+  <a href="https://github.com/Akai-Abd/skincare-clinic-management/network/members">
+    <img src="https://img.shields.io/github/forks/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
+  </a>
+  
+  <a href="https://github.com/Akai-Abd/skincare-clinic-management/issues">
+    <img src="https://img.shields.io/github/issues/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
+  </a>
+  
+  <a href="https://github.com/Akai-Abd/skincare-clinic-management/blob/main/LICENSE">
+    <img src="https://img.shields.io/github/license/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
+  </a>
 </p>
+
 
 <p align="center">
   <!-- Tech Stack -->
