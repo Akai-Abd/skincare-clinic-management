@@ -1,12 +1,26 @@
 # 🚀 Skincare Clinic Management System
 
 <p align="center">
+  <!-- Repo Stats -->
   <img src="https://img.shields.io/github/stars/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
   <img src="https://img.shields.io/github/forks/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
+  <img src="https://img.shields.io/github/issues/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
   <img src="https://img.shields.io/github/license/Akai-Abd/skincare-clinic-management?style=for-the-badge" />
-  <img src="https://img.shields.io/github/actions/workflow/status/Akai-Abd/skincare-clinic-management/ci.yml?style=for-the-badge" />
+</p>
+
+<p align="center">
+  <!-- Tech Stack -->
   <img src="https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js" />
   <img src="https://img.shields.io/badge/TypeScript-Enabled-blue?style=for-the-badge&logo=typescript" />
+  <img src="https://img.shields.io/badge/TailwindCSS-Optional-38B2AC?style=for-the-badge&logo=tailwind-css" />
+  <img src="https://img.shields.io/badge/Node.js-Runtime-339933?style=for-the-badge&logo=node.js" />
+</p>
+
+<p align="center">
+  <!-- Deploy / Platform -->
+  <img src="https://img.shields.io/badge/Deploy-Vercel-black?style=for-the-badge&logo=vercel" />
+  <img src="https://img.shields.io/badge/Status-Active-success?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Maintained-Yes-blue?style=for-the-badge" />
 </p>
 
 An enhanced, production‑ready **Next.js Skincare Clinic Management System** built with modern tooling, optimized performance, and scalable architecture.
