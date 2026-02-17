@@ -300,7 +300,8 @@ Secure authentication supports:
 *Add screenshots of your system UI below*
 
 ```md
-![Admin Dashboard](./public/screenshots/admin.png)
+![Admin Dashboard](<img width="1917" height="935" alt="login" src="https://github.com/user-attachments/assets/c44555ba-b0c8-4302-9ba4-bbd4f292f77d" />
+)
 ![Doctor Panel](./public/screenshots/doctor.png)
 ![Reception Desk](./public/screenshots/reception.png)
 ```
