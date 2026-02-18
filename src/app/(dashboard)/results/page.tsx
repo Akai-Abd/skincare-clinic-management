@@ -1,7 +1,5 @@
 import { createClient } from "@/lib/supabase/server"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Calendar, User } from "lucide-react"
+import { GalleryCard } from "@/components/app/GalleryCard"
 
 export default async function ResultsPage() {
     const supabase = await createClient()
@@ -37,57 +35,7 @@ export default async function ResultsPage() {
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {galleryItems.map((item) => (
-                        <Card key={item.id} className="overflow-hidden">
-                            <CardHeader className="pb-3">
-                                <div className="flex justify-between items-start">
-                                    <div>
-                                        <CardTitle className="text-lg">{item.treatment_name}</CardTitle>
-                                        <CardDescription className="flex items-center mt-1">
-                                            <User className="mr-1 h-3 w-3" /> {item.patients?.full_name}
-                                        </CardDescription>
-                                    </div>
-                                    <Badge variant="outline">{item.treatment_type}</Badge>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div className="space-y-1">
-                                        <span className="text-xs font-semibold text-muted-foreground uppercase">Before</span>
-                                        <div className="aspect-square bg-muted rounded-md overflow-hidden relative">
-                                            {item.before_photos?.[0] ? (
-                                                // eslint-disable-next-line @next/next/no-img-element
-                                                <img
-                                                    src={item.before_photos[0]}
-                                                    alt="Before"
-                                                    className="object-cover w-full h-full hover:scale-105 transition-transform"
-                                                />
-                                            ) : (
-                                                <div className="flex items-center justify-center h-full text-xs text-muted-foreground">No Photo</div>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <span className="text-xs font-semibold text-muted-foreground uppercase">After</span>
-                                        <div className="aspect-square bg-muted rounded-md overflow-hidden relative">
-                                            {item.after_photos?.[0] ? (
-                                                // eslint-disable-next-line @next/next/no-img-element
-                                                <img
-                                                    src={item.after_photos[0]}
-                                                    alt="After"
-                                                    className="object-cover w-full h-full hover:scale-105 transition-transform"
-                                                />
-                                            ) : (
-                                                <div className="flex items-center justify-center h-full text-xs text-muted-foreground">No Photo</div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="flex items-center text-xs text-muted-foreground">
-                                    <Calendar className="mr-1 h-3 w-3" />
-                                    {new Date(item.treatment_date).toLocaleDateString()}
-                                </div>
-                            </CardContent>
-                        </Card>
+                        <GalleryCard key={item.id} item={item} />
                     ))}
                 </div>
             )}
