@@ -57,7 +57,7 @@ export default async function ResultsPage() {
                                             {item.before_photos?.[0] ? (
                                                 // eslint-disable-next-line @next/next/no-img-element
                                                 <img
-                                                    src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/treatment-photos/${item.before_photos[0]}`}
+                                                    src={item.before_photos[0]}
                                                     alt="Before"
                                                     className="object-cover w-full h-full hover:scale-105 transition-transform"
                                                 />
@@ -72,7 +72,7 @@ export default async function ResultsPage() {
                                             {item.after_photos?.[0] ? (
                                                 // eslint-disable-next-line @next/next/no-img-element
                                                 <img
-                                                    src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/treatment-photos/${item.after_photos[0]}`}
+                                                    src={item.after_photos[0]}
                                                     alt="After"
                                                     className="object-cover w-full h-full hover:scale-105 transition-transform"
                                                 />
