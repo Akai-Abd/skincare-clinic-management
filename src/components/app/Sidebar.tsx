@@ -19,7 +19,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
-const sidebarItems = [
+export const sidebarItems = [
     { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
     { icon: Users, label: 'Patients', href: '/patients' },
     { icon: Calendar, label: 'Appointments', href: '/appointments' },

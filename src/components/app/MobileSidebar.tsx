@@ -1,0 +1,92 @@
+'use client'
+
+import React, { useState } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+import { cn } from '@/lib/utils'
+import {
+    Sheet,
+    SheetContent,
+    SheetTrigger,
+    SheetHeader,
+    SheetTitle,
+    SheetDescription
+} from '@/components/ui/sheet'
+import { Button } from '@/components/ui/button'
+import { Menu, LogOut } from 'lucide-react'
+import { sidebarItems } from './Sidebar'
+import { createClient } from '@/lib/supabase/client'
+import { toast } from 'sonner'
+import { VisuallyHidden } from '@radix-ui/react-visually-hidden'
+
+export function MobileSidebar() {
+    const pathname = usePathname()
+    const [open, setOpen] = useState(false)
+    const router = useRouter()
+    const supabase = createClient()
+
+    const handleLogout = async () => {
+        const { error } = await supabase.auth.signOut()
+        if (error) {
+            toast.error(error.message)
+        } else {
+            setOpen(false)
+            router.push('/login')
+        }
+    }
+
+    return (
+        <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+                <Button variant="ghost" size="icon" className="md:hidden">
+                    <Menu className="w-5 h-5" />
+                    <span className="sr-only">Toggle menu</span>
+                </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[300px] sm:w-[400px] p-0 flex flex-col">
+                <SheetHeader className="p-6 border-b text-left">
+                    <SheetTitle className="text-2xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
+                        SkinCare
+                    </SheetTitle>
+                    <SheetDescription>
+                        Clinic Management System
+                    </SheetDescription>
+                </SheetHeader>
+                <nav className="flex-1 overflow-y-auto py-4">
+                    <div className="flex flex-col space-y-1 px-2">
+                        {sidebarItems.map((item) => {
+                            const Icon = item.icon
+                            const isActive = pathname.startsWith(item.href)
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    onClick={() => setOpen(false)}
+                                    className={cn(
+                                        "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
+                                        isActive
+                                            ? "bg-primary/10 text-primary"
+                                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    )}
+                                >
+                                    <Icon className="w-5 h-5" />
+                                    {item.label}
+                                </Link>
+                            )
+                        })}
+                    </div>
+                </nav>
+                <div className="p-4 border-t mt-auto">
+                    <Button
+                        variant="ghost"
+                        className="w-full justify-start text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                        onClick={handleLogout}
+                    >
+                        <LogOut className="w-5 h-5 mr-3" />
+                        Logout
+                    </Button>
+                </div>
+            </SheetContent>
+        </Sheet>
+    )
+}

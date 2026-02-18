@@ -90,7 +90,7 @@ export function PatientsTable({ patients: initialPatients }: PatientsTableProps)
                     />
                 </div>
             </div>
-            <div className="border rounded-lg">
+            <div className="border rounded-lg overflow-x-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>
