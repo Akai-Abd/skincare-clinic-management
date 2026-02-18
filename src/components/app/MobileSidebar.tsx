@@ -51,11 +51,13 @@ export function MobileSidebar() {
                         <div className="flex items-center gap-3">
                             <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
                                 <Image
-                                    src="/SkinCare.png"
+                                    src="/logo.png"
                                     alt="SkinCare Logo"
                                     width={40}
                                     height={40}
                                     className="object-contain"
+                                    priority
+                                    unoptimized
                                 />
                             </div>
                             <div>

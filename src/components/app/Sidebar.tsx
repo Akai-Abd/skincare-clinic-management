@@ -48,23 +48,27 @@ export function Sidebar() {
     return (
         <div className="flex flex-col h-full border-r bg-card">
             <div className="p-6 flex items-center gap-3">
-                <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
-                    <Image
-                        src="/SkinCare.png"
-                        alt="SkinCare Logo"
-                        width={40}
-                        height={40}
-                        className="object-contain"
-                    />
-                </div>
-                <div>
-                    <h1 className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
-                        SkinCare
-                    </h1>
-                    <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
-                        Clinic Management
-                    </p>
-                </div>
+                <Link href="/dashboard" className="flex items-center gap-3">
+                    <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
+                        <Image
+                            src="/logo.png"
+                            alt="SkinCare Logo"
+                            width={40}
+                            height={40}
+                            className="object-contain"
+                            priority
+                            unoptimized
+                        />
+                    </div>
+                    <div>
+                        <h1 className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
+                            SkinCare
+                        </h1>
+                        <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
+                            Clinic Management
+                        </p>
+                    </div>
+                </Link>
             </div>
             <nav className="flex-1 px-4 space-y-2 overflow-y-auto">
                 {sidebarItems.map((item) => {
