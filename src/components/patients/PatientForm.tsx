@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
@@ -20,7 +20,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { toast } from "sonner"
 import { createClient } from '@/lib/supabase/client'
-import { Loader2 } from "lucide-react"
+import { Loader2, Camera, X } from "lucide-react"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Patient } from "@/types"
 
 const patientSchema = z.object({
@@ -47,6 +48,30 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
     const supabase = createClient()
+    const fileInputRef = useRef<HTMLInputElement>(null)
+    const [photoFile, setPhotoFile] = useState<File | null>(null)
+    const [photoPreview, setPhotoPreview] = useState<string | null>(initialData?.profile_photo_url || null)
+    const [removePhoto, setRemovePhoto] = useState(false)
+
+    const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (file) {
+            if (file.size > 5 * 1024 * 1024) {
+                toast.error('Image must be less than 5MB')
+                return
+            }
+            setPhotoFile(file)
+            setPhotoPreview(URL.createObjectURL(file))
+            setRemovePhoto(false)
+        }
+    }
+
+    const handleRemovePhoto = () => {
+        setPhotoFile(null)
+        setPhotoPreview(null)
+        setRemovePhoto(true)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+    }
 
     const form = useForm<PatientFormValues>({
         resolver: zodResolver(patientSchema),
@@ -89,6 +114,44 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 }
             }
 
+            // Handle photo upload
+            let profilePhotoUrl = initialData?.profile_photo_url || null
+
+            if (photoFile) {
+                const fileExt = photoFile.name.split('.').pop()
+                const filePath = `${user.id}/${initialData?.id || crypto.randomUUID()}.${fileExt}`
+
+                // Delete old photo if replacing
+                if (initialData?.profile_photo_url) {
+                    const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]
+                    if (oldPath) {
+                        await supabase.storage.from('patient-photos').remove([decodeURIComponent(oldPath)])
+                    }
+                }
+
+                const { error: uploadError } = await supabase.storage
+                    .from('patient-photos')
+                    .upload(filePath, photoFile, { upsert: true })
+
+                if (uploadError) {
+                    toast.error('Failed to upload photo: ' + uploadError.message)
+                    return
+                }
+
+                const { data: publicUrlData } = supabase.storage
+                    .from('patient-photos')
+                    .getPublicUrl(filePath)
+
+                profilePhotoUrl = publicUrlData.publicUrl
+            } else if (removePhoto && initialData?.profile_photo_url) {
+                // Remove existing photo from storage
+                const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]
+                if (oldPath) {
+                    await supabase.storage.from('patient-photos').remove([decodeURIComponent(oldPath)])
+                }
+                profilePhotoUrl = null
+            }
+
             const dataToUpsert = {
                 doctor_id: user.id,
                 full_name: values.full_name,
@@ -102,6 +165,7 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 skin_type: values.skin_type,
                 medical_history: values.medical_history,
                 allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
+                profile_photo_url: profilePhotoUrl,
             }
 
             let error;
@@ -139,6 +203,48 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
     return (
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+                {/* Profile Photo Upload */}
+                <div className="flex flex-col items-center gap-4 py-4">
+                    <div className="relative group">
+                        <Avatar className="w-28 h-28 border-4 border-background shadow-md">
+                            <AvatarImage src={photoPreview || undefined} />
+                            <AvatarFallback className="text-3xl bg-muted">
+                                {form.watch('full_name')?.substring(0, 2).toUpperCase() || <Camera className="h-8 w-8 text-muted-foreground" />}
+                            </AvatarFallback>
+                        </Avatar>
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="absolute inset-0 flex items-center justify-center bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                        >
+                            <Camera className="h-6 w-6 text-white" />
+                        </button>
+                        {photoPreview && (
+                            <button
+                                type="button"
+                                onClick={handleRemovePhoto}
+                                className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full p-1 shadow-sm hover:bg-destructive/90 cursor-pointer"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        )}
+                    </div>
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handlePhotoChange}
+                        className="hidden"
+                    />
+                    <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="text-sm text-primary hover:underline cursor-pointer"
+                    >
+                        {photoPreview ? 'Change Photo' : 'Upload Photo'}
+                    </button>
+                </div>
+
                 <div className="grid gap-4 md:grid-cols-2">
                     <FormField
                         control={form.control}
