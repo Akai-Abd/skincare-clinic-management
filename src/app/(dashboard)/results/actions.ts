@@ -7,7 +7,7 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
     const supabase = await createClient()
 
     try {
-        // 1. Fetch current treatment (only before_photos exists in DB)
+        // 1. Fetch current treatment
         const { data: treatment, error: fetchError } = await supabase
             .from('treatments')
             .select('before_photos')
@@ -15,7 +15,6 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
             .single()
 
         if (fetchError || !treatment) {
-            console.error('deleteTreatmentPhoto: fetch error', fetchError)
             throw new Error('Treatment not found')
         }
 
@@ -29,31 +28,20 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
             .eq('id', treatmentId)
 
         if (updateError) {
-            console.error('deleteTreatmentPhoto: update error', updateError)
             throw new Error('Failed to update treatment record')
         }
 
         // 4. Delete from Supabase Storage
-        // The photoUrl is a full public URL like:
+        // Extract storage path from full public URL:
         // https://xxx.supabase.co/storage/v1/object/public/treatment-photos/userId/filename.jpg
-        // We need to extract: userId/filename.jpg
+        // -> userId/filename.jpg
         const marker = '/treatment-photos/'
         const markerIndex = photoUrl.indexOf(marker)
         if (markerIndex !== -1) {
             const storagePath = decodeURIComponent(photoUrl.substring(markerIndex + marker.length))
-            console.log('deleteTreatmentPhoto: deleting from storage:', storagePath)
-
-            const { data: storageData, error: storageError } = await supabase.storage
+            await supabase.storage
                 .from('treatment-photos')
                 .remove([storagePath])
-
-            if (storageError) {
-                console.error('deleteTreatmentPhoto: storage delete error:', storageError)
-            } else {
-                console.log('deleteTreatmentPhoto: storage delete success:', storageData)
-            }
-        } else {
-            console.log('deleteTreatmentPhoto: no storage path found in URL, skipping storage delete')
         }
 
         // 5. Revalidate
