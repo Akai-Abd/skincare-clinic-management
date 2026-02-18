@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -32,10 +32,7 @@ export function Header() {
             </div>
             <div className="flex items-center gap-2 md:gap-4 ml-auto md:ml-0">
                 <ModeToggle />
-                <Button variant="ghost" size="icon" className="relative">
-                    <Bell className="w-5 h-5" />
-                    <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />
-                </Button>
+
                 <div className="flex items-center gap-3 pl-4 border-l">
                     <div className="text-right hidden md:block">
                         <p className="text-sm font-medium">Dr. RIYAZ</p>
