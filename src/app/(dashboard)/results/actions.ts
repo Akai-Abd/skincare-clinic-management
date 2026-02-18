@@ -33,12 +33,27 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
             throw new Error('Failed to update treatment record')
         }
 
-        // 4. Delete from Storage (Best effort)
-        const storagePath = photoUrl.split('/treatment-photos/')[1]
-        if (storagePath) {
-            await supabase.storage
+        // 4. Delete from Supabase Storage
+        // The photoUrl is a full public URL like:
+        // https://xxx.supabase.co/storage/v1/object/public/treatment-photos/userId/filename.jpg
+        // We need to extract: userId/filename.jpg
+        const marker = '/treatment-photos/'
+        const markerIndex = photoUrl.indexOf(marker)
+        if (markerIndex !== -1) {
+            const storagePath = decodeURIComponent(photoUrl.substring(markerIndex + marker.length))
+            console.log('deleteTreatmentPhoto: deleting from storage:', storagePath)
+
+            const { data: storageData, error: storageError } = await supabase.storage
                 .from('treatment-photos')
                 .remove([storagePath])
+
+            if (storageError) {
+                console.error('deleteTreatmentPhoto: storage delete error:', storageError)
+            } else {
+                console.log('deleteTreatmentPhoto: storage delete success:', storageData)
+            }
+        } else {
+            console.log('deleteTreatmentPhoto: no storage path found in URL, skipping storage delete')
         }
 
         // 5. Revalidate
