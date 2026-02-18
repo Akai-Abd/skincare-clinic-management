@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import {
@@ -12,8 +13,7 @@ import {
     FileText, // Invoice
     Settings,
     LogOut,
-    ImageIcon,
-    Leaf
+    ImageIcon
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
@@ -48,8 +48,14 @@ export function Sidebar() {
     return (
         <div className="flex flex-col h-full border-r bg-card">
             <div className="p-6 flex items-center gap-3">
-                <div className="flex bg-gradient-to-br from-teal-400 to-blue-500 rounded-lg p-2 text-white shadow-lg">
-                    <Leaf className="w-6 h-6" />
+                <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
+                    <Image
+                        src="/SkinCare.png"
+                        alt="SkinCare Logo"
+                        width={40}
+                        height={40}
+                        className="object-contain"
+                    />
                 </div>
                 <div>
                     <h1 className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">

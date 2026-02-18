@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import {
@@ -13,7 +14,7 @@ import {
     SheetDescription
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
-import { Menu, LogOut, Leaf } from 'lucide-react'
+import { Menu, LogOut } from 'lucide-react'
 import { sidebarItems } from './Sidebar'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
@@ -48,8 +49,14 @@ export function MobileSidebar() {
                     <SheetTitle>
                         <VisuallyHidden>SkinCare</VisuallyHidden>
                         <div className="flex items-center gap-3">
-                            <div className="flex bg-gradient-to-br from-teal-400 to-blue-500 rounded-lg p-2 text-white shadow-lg">
-                                <Leaf className="w-6 h-6" />
+                            <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
+                                <Image
+                                    src="/SkinCare.png"
+                                    alt="SkinCare Logo"
+                                    width={40}
+                                    height={40}
+                                    className="object-contain"
+                                />
                             </div>
                             <div>
                                 <div className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
