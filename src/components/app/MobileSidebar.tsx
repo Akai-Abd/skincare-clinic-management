@@ -13,7 +13,7 @@ import {
     SheetDescription
 } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
-import { Menu, LogOut } from 'lucide-react'
+import { Menu, LogOut, Leaf } from 'lucide-react'
 import { sidebarItems } from './Sidebar'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
@@ -45,11 +45,24 @@ export function MobileSidebar() {
             </SheetTrigger>
             <SheetContent side="left" className="w-[300px] sm:w-[400px] p-0 flex flex-col">
                 <SheetHeader className="p-6 border-b text-left">
-                    <SheetTitle className="text-2xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
-                        SkinCare
+                    <SheetTitle>
+                        <VisuallyHidden>SkinCare</VisuallyHidden>
+                        <div className="flex items-center gap-3">
+                            <div className="flex bg-gradient-to-br from-teal-400 to-blue-500 rounded-lg p-2 text-white shadow-lg">
+                                <Leaf className="w-6 h-6" />
+                            </div>
+                            <div>
+                                <div className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
+                                    SkinCare
+                                </div>
+                                <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
+                                    Clinic Management
+                                </p>
+                            </div>
+                        </div>
                     </SheetTitle>
                     <SheetDescription>
-                        Clinic Management System
+                        <VisuallyHidden>Clinic Management System Navigation</VisuallyHidden>
                     </SheetDescription>
                 </SheetHeader>
                 <nav className="flex-1 overflow-y-auto py-4">

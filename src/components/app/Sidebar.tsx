@@ -12,7 +12,8 @@ import {
     FileText, // Invoice
     Settings,
     LogOut,
-    ImageIcon
+    ImageIcon,
+    Leaf
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
@@ -46,11 +47,18 @@ export function Sidebar() {
 
     return (
         <div className="flex flex-col h-full border-r bg-card">
-            <div className="p-6">
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
-                    SkinCare
-                </h1>
-                <p className="text-sm text-muted-foreground">Clinic Management</p>
+            <div className="p-6 flex items-center gap-3">
+                <div className="flex bg-gradient-to-br from-teal-400 to-blue-500 rounded-lg p-2 text-white shadow-lg">
+                    <Leaf className="w-6 h-6" />
+                </div>
+                <div>
+                    <h1 className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
+                        SkinCare
+                    </h1>
+                    <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
+                        Clinic Management
+                    </p>
+                </div>
             </div>
             <nav className="flex-1 px-4 space-y-2 overflow-y-auto">
                 {sidebarItems.map((item) => {
