@@ -68,7 +68,7 @@ export default async function InvoicesPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">
-                            ${chartData.reduce((acc, curr) => acc + curr.total, 0).toFixed(2)}
+                            ₹{chartData.reduce((acc, curr) => acc + curr.total, 0).toFixed(2)}
                         </div>
                     </CardContent>
                 </Card>

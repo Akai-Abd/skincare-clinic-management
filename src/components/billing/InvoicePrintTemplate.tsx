@@ -110,8 +110,8 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                                 <tr key={item.id} className="border-b border-gray-100">
                                     <td className="py-3 pr-2 font-medium">{item.description}</td>
                                     <td className="py-3 text-center">{item.quantity}</td>
-                                    <td className="py-3 text-right">${item.unit_price.toFixed(2)}</td>
-                                    <td className="py-3 text-right font-bold">${(item.quantity * item.unit_price).toFixed(2)}</td>
+                                    <td className="py-3 text-right">₹{item.unit_price.toFixed(2)}</td>
+                                    <td className="py-3 text-right font-bold">₹{(item.quantity * item.unit_price).toFixed(2)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -123,7 +123,7 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                     <div className="w-64 space-y-2">
                         <div className="flex justify-between text-sm py-2 border-b border-gray-100">
                             <span className="font-medium text-gray-600">Subtotal</span>
-                            <span>${invoice.total?.toFixed(2) || "0.00"}</span>
+                            <span>₹{invoice.total?.toFixed(2) || "0.00"}</span>
                         </div>
                         {/* Tax example
                         <div className="flex justify-between text-sm py-2 border-b border-gray-100">
@@ -133,7 +133,7 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                         */}
                         <div className="flex justify-between text-xl font-bold py-4 border-t-2 border-black">
                             <span>Total</span>
-                            <span>${invoice.total?.toFixed(2) || "0.00"}</span>
+                            <span>₹{invoice.total?.toFixed(2) || "0.00"}</span>
                         </div>
                     </div>
                 </div>

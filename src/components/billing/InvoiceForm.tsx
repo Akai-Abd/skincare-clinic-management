@@ -77,12 +77,16 @@ export function InvoiceForm() {
     async function onSubmit(data: InvoiceFormValues) {
         setLoading(true)
         try {
+            const { data: { user } } = await supabase.auth.getUser()
+            
+            if (!user) throw new Error("Not authenticated")
+
             // 1. Create Invoice
             const { data: invoice, error: invError } = await supabase
                 .from('invoices')
                 .insert({
                     patient_id: data.patient_id,
-                    doctor_id: data.doctor_id,
+                    doctor_id: user.id,
                     invoice_number: `INV-${Date.now().toString().slice(-6)}`,
                     total: subtotal, // Changed from total_amount to total to match schema
                     amount_paid: data.status === 'paid' ? subtotal : 0,

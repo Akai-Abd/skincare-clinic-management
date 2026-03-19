@@ -1,7 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { createClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 import {
     Table,
     TableBody,
@@ -13,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Printer, Search } from "lucide-react"
+import { Printer, Search, Trash2, Loader2 } from "lucide-react"
 import { format } from "date-fns"
 import { InvoiceWithPatient } from "@/types"
 
@@ -23,8 +26,34 @@ interface InvoicesTableProps {
 
 export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps) {
     const [searchQuery, setSearchQuery] = useState("")
+    const [invoices, setInvoices] = useState<InvoiceWithPatient[]>(initialInvoices)
+    const [deletingId, setDeletingId] = useState<string | null>(null)
+    const router = useRouter()
+    const supabase = createClient()
 
-    const filteredInvoices = initialInvoices.filter(invoice =>
+    useEffect(() => {
+        setInvoices(initialInvoices)
+    }, [initialInvoices])
+
+    const handleDelete = async (id: string) => {
+        if (!window.confirm("Are you sure you want to delete this invoice? This action cannot be undone.")) return
+        
+        setDeletingId(id)
+        try {
+            const { error } = await supabase.from('invoices').delete().eq('id', id)
+            if (error) throw error
+            
+            toast.success("Invoice deleted successfully")
+            setInvoices(prev => prev.filter(inv => inv.id !== id))
+            router.refresh()
+        } catch (error: any) {
+            toast.error("Failed to delete invoice: " + error.message)
+        } finally {
+            setDeletingId(null)
+        }
+    }
+
+    const filteredInvoices = invoices.filter(invoice =>
         invoice.patient?.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         invoice.invoice_number?.toLowerCase().includes(searchQuery.toLowerCase())
     )
@@ -85,12 +114,25 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
                                             {invoice.status}
                                         </Badge>
                                     </TableCell>
-                                    <TableCell>${invoice.total}</TableCell>
-                                    <TableCell className="text-right">
+                                    <TableCell>₹{invoice.total}</TableCell>
+                                    <TableCell className="text-right flex justify-end gap-2">
                                         <Button variant="ghost" size="icon" asChild>
                                             <Link href={`/billing/${invoice.id}/print`}>
                                                 <Printer className="h-4 w-4" />
                                             </Link>
+                                        </Button>
+                                        <Button 
+                                            variant="ghost" 
+                                            size="icon" 
+                                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                            onClick={() => handleDelete(invoice.id)}
+                                            disabled={deletingId === invoice.id}
+                                        >
+                                            {deletingId === invoice.id ? (
+                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                            ) : (
+                                                <Trash2 className="h-4 w-4" />
+                                            )}
                                         </Button>
                                     </TableCell>
                                 </TableRow>

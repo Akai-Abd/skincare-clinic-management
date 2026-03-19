@@ -34,7 +34,7 @@ export function RevenueChart({ data }: Props) {
                                 fontSize={12}
                                 tickLine={false}
                                 axisLine={false}
-                                tickFormatter={(value) => `$${value}`}
+                                tickFormatter={(value) => `₹${value}`}
                             />
                             <Tooltip
                                 cursor={{ fill: 'transparent' }}

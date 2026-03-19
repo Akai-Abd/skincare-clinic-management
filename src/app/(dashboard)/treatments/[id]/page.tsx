@@ -102,7 +102,7 @@ export default async function TreatmentPage({ params }: PageProps) {
                             </div>
                             <div>
                                 <span className="font-semibold block text-muted-foreground">Cost</span>
-                                {treatment.cost ? `$${treatment.cost}` : "--"}
+                                {treatment.cost ? `₹${treatment.cost}` : "--"}
                             </div>
                             <div>
                                 <span className="font-semibold block text-muted-foreground">Session</span>
