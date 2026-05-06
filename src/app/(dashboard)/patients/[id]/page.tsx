@@ -12,6 +12,8 @@ import { PatientProfileActions } from "@/components/patients/PatientProfileActio
 import { PatientTreatmentsList } from "@/components/patients/PatientTreatmentsList"
 import { PatientPrescriptionsList } from "@/components/patients/PatientPrescriptionsList"
 import { PatientAppointmentsList } from "@/components/patients/PatientAppointmentsList"
+import { PatientCommunicationLog } from "@/components/patients/PatientCommunicationLog"
+import { PatientConsentForms } from "@/components/patients/PatientConsentForms"
 
 interface PageProps {
     params: Promise<{
@@ -27,12 +29,16 @@ export default async function PatientProfilePage({ params }: PageProps) {
         { data: patient, error: patientError },
         { data: appointments },
         { data: treatments },
-        { data: prescriptions }
+        { data: prescriptions },
+        { data: communicationLogs },
+        { data: consentForms }
     ] = await Promise.all([
         supabase.from('patients').select('*').eq('id', id).single(),
         supabase.from('appointments').select('*').eq('patient_id', id).order('appointment_date', { ascending: false }),
         supabase.from('treatments').select('*').eq('patient_id', id).order('treatment_date', { ascending: false }),
-        supabase.from('prescriptions').select('*').eq('patient_id', id).order('created_at', { ascending: false })
+        supabase.from('prescriptions').select('*').eq('patient_id', id).order('created_at', { ascending: false }),
+        supabase.from('communication_logs').select('*').eq('patient_id', id).order('log_date', { ascending: false }),
+        supabase.from('consent_forms').select('*').eq('patient_id', id).order('created_at', { ascending: false })
     ])
 
     if (patientError || !patient) {
@@ -133,6 +139,8 @@ export default async function PatientProfilePage({ params }: PageProps) {
                             <TabsTrigger value="treatments">Treatments</TabsTrigger>
                             <TabsTrigger value="medicines">Medicines</TabsTrigger>
                             <TabsTrigger value="appointments">Appointments</TabsTrigger>
+                            <TabsTrigger value="communications">Communications</TabsTrigger>
+                            <TabsTrigger value="consent">Consent</TabsTrigger>
                             <TabsTrigger value="documents">Documents</TabsTrigger>
                         </TabsList>
                         <TabsContent value="overview" className="space-y-4">
@@ -197,6 +205,28 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardHeader>
                                 <CardContent>
                                     <PatientAppointmentsList appointments={appointments || []} />
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                        <TabsContent value="communications">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Communication History</CardTitle>
+                                    <CardDescription>Calls, WhatsApp messages, emails, and SMS logs.</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <PatientCommunicationLog patientId={id} logs={communicationLogs || []} />
+                                </CardContent>
+                            </Card>
+                        </TabsContent>
+                        <TabsContent value="consent">
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Consent Forms</CardTitle>
+                                    <CardDescription>Consent forms for this patient.</CardDescription>
+                                </CardHeader>
+                                <CardContent>
+                                    <PatientConsentForms consentForms={consentForms || []} patientId={id} />
                                 </CardContent>
                             </Card>
                         </TabsContent>

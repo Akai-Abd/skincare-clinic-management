@@ -8,28 +8,51 @@ import {
     LayoutDashboard,
     Users,
     Calendar,
-    Syringe, // Treatment
-    Pill, // Medicine
-    FileText, // Invoice
+    Syringe,
+    Pill,
+    FileText,
     Settings,
     LogOut,
-    ImageIcon
+    ImageIcon,
+    BookTemplate,
+    ClipboardList,
+    ShieldCheck,
+    ChevronRight,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
-export const sidebarItems = [
-    { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard' },
-    { icon: Users, label: 'Patients', href: '/patients' },
-    { icon: Calendar, label: 'Appointments', href: '/appointments' },
-    { icon: Syringe, label: 'Treatments', href: '/treatments' },
-    { icon: Pill, label: 'Medicines', href: '/medicines' }, // Or catalog
-    { icon: ImageIcon, label: 'Gallery', href: '/results' },
-    { icon: FileText, label: 'Billing', href: '/billing' },
-    { icon: Settings, label: 'Settings', href: '/settings' },
+const navGroups = [
+    {
+        label: 'Core',
+        items: [
+            { icon: LayoutDashboard, label: 'Dashboard', href: '/dashboard', color: 'text-teal-400', glow: 'shadow-[0_0_12px_rgba(45,212,191,0.6)]', bg: 'bg-teal-500/10' },
+            { icon: Users, label: 'Patients', href: '/patients', color: 'text-blue-400', glow: 'shadow-[0_0_12px_rgba(59,130,246,0.6)]', bg: 'bg-blue-500/10' },
+            { icon: Calendar, label: 'Appointments', href: '/appointments', color: 'text-indigo-400', glow: 'shadow-[0_0_12px_rgba(99,102,241,0.6)]', bg: 'bg-indigo-500/10' },
+        ],
+    },
+    {
+        label: 'Clinical',
+        items: [
+            { icon: Syringe, label: 'Treatments', href: '/treatments', color: 'text-purple-400', glow: 'shadow-[0_0_12px_rgba(168,85,247,0.6)]', bg: 'bg-purple-500/10' },
+            { icon: Pill, label: 'Medicines', href: '/medicines', color: 'text-pink-400', glow: 'shadow-[0_0_12px_rgba(236,72,153,0.6)]', bg: 'bg-pink-500/10' },
+            { icon: ClipboardList, label: 'Treatment Catalog', href: '/treatment-catalog', color: 'text-cyan-400', glow: 'shadow-[0_0_12px_rgba(34,211,238,0.6)]', bg: 'bg-cyan-500/10' },
+            { icon: BookTemplate, label: 'Rx Templates', href: '/prescription-templates', color: 'text-emerald-400', glow: 'shadow-[0_0_12px_rgba(52,211,153,0.6)]', bg: 'bg-emerald-500/10' },
+            { icon: ImageIcon, label: 'Gallery', href: '/results', color: 'text-violet-400', glow: 'shadow-[0_0_12px_rgba(139,92,246,0.6)]', bg: 'bg-violet-500/10' },
+        ],
+    },
+    {
+        label: 'Admin',
+        items: [
+            { icon: FileText, label: 'Billing', href: '/billing', color: 'text-amber-400', glow: 'shadow-[0_0_12px_rgba(251,191,36,0.6)]', bg: 'bg-amber-500/10' },
+            { icon: ShieldCheck, label: 'Consents', href: '/consent-forms', color: 'text-rose-400', glow: 'shadow-[0_0_12px_rgba(251,113,133,0.6)]', bg: 'bg-rose-500/10' },
+            { icon: Settings, label: 'Settings', href: '/settings', color: 'text-slate-400', glow: 'shadow-[0_0_12px_rgba(148,163,184,0.6)]', bg: 'bg-slate-500/10' },
+        ],
+    },
 ]
+
+export const sidebarItems = navGroups.flatMap(g => g.items)
 
 export function Sidebar() {
     const pathname = usePathname()
@@ -46,60 +69,102 @@ export function Sidebar() {
     }
 
     return (
-        <div className="flex flex-col h-full border-r bg-card">
-            <div className="p-6 flex items-center gap-3">
-                <Link href="/dashboard" className="flex items-center gap-3">
-                    <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
+        <div className="flex flex-col h-full border-r border-white/8 bg-sidebar relative overflow-hidden">
+            {/* Ambient glow */}
+            <div className="absolute top-0 left-0 w-full h-48 bg-gradient-to-b from-teal-500/5 to-transparent pointer-events-none" />
+
+            {/* Logo */}
+            <div className="p-5 flex items-center gap-3 border-b border-white/8 relative z-10">
+                <Link href="/dashboard" className="flex items-center gap-3 group">
+                    <div className="relative flex items-center justify-center w-10 h-10 rounded-xl overflow-hidden shadow-lg ring-2 ring-teal-400/30 group-hover:ring-teal-400/60 transition-all duration-300">
                         <Image
                             src="/logo.png"
                             alt="SkinCare Logo"
                             width={40}
                             height={40}
-                            className="object-contain"
+                            className="object-contain bg-white p-0.5"
                             priority
                             unoptimized
                         />
                     </div>
                     <div>
-                        <h1 className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
+                        <h1 className="text-lg font-bold bg-gradient-to-r from-teal-400 to-blue-400 bg-clip-text text-transparent leading-none tracking-tight">
                             SkinCare
                         </h1>
-                        <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
-                            Clinic Management
+                        <p className="text-[10px] text-muted-foreground font-medium tracking-widest uppercase mt-0.5">
+                            Clinic Pro
                         </p>
                     </div>
                 </Link>
             </div>
-            <nav className="flex-1 px-4 space-y-2 overflow-y-auto">
-                {sidebarItems.map((item) => {
-                    const Icon = item.icon
-                    const isActive = pathname.startsWith(item.href)
-                    return (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            className={cn(
-                                "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors",
-                                isActive
-                                    ? "bg-primary/10 text-primary hover:bg-primary/20"
-                                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                            )}
-                        >
-                            <Icon className="w-5 h-5" />
-                            {item.label}
-                        </Link>
-                    )
-                })}
+
+            {/* Nav */}
+            <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto relative z-10">
+                {navGroups.map((group) => (
+                    <div key={group.label}>
+                        <p className="text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest px-3 mb-2">
+                            {group.label}
+                        </p>
+                        <div className="space-y-0.5">
+                            {group.items.map((item) => {
+                                const Icon = item.icon
+                                const isActive = pathname.startsWith(item.href)
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        className={cn(
+                                            'group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 relative overflow-hidden',
+                                            isActive
+                                                ? `${item.bg} ${item.color} font-semibold`
+                                                : 'text-muted-foreground hover:text-foreground hover:bg-white/5'
+                                        )}
+                                    >
+                                        {/* Active left bar */}
+                                        {isActive && (
+                                            <span className={cn('absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 rounded-r-full', item.bg.replace('/10', ''), item.color.replace('text-', 'bg-'))} />
+                                        )}
+                                        <span className={cn(
+                                            'flex items-center justify-center w-7 h-7 rounded-lg transition-all duration-200',
+                                            isActive ? `${item.bg} ${item.glow}` : 'group-hover:bg-white/8'
+                                        )}>
+                                            <Icon className={cn('w-4 h-4 transition-all duration-200 group-hover:scale-110', isActive ? item.color : '')} />
+                                        </span>
+                                        <span className="transition-all duration-200 group-hover:translate-x-0.5">{item.label}</span>
+                                        {isActive && (
+                                            <ChevronRight className={cn('ml-auto w-3 h-3 opacity-50', item.color)} />
+                                        )}
+                                    </Link>
+                                )
+                            })}
+                        </div>
+                    </div>
+                ))}
             </nav>
-            <div className="p-4 border-t">
-                <Button
-                    variant="ghost"
-                    className="w-full justify-start text-red-500 hover:text-red-600 hover:bg-red-500/10"
+
+            {/* Profile + Logout */}
+            <div className="p-3 border-t border-white/8 relative z-10 space-y-1">
+                <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/4 border border-white/6">
+                    <div className="relative">
+                        <div className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-teal-400/40">
+                            <Image src="/Dr.png" alt="Dr. RIYAZ" width={32} height={32} className="object-cover" unoptimized />
+                        </div>
+                        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-sidebar" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold truncate">Dr. RIYAZ</p>
+                        <p className="text-[10px] text-muted-foreground truncate">Dermatologist</p>
+                    </div>
+                </div>
+                <button
                     onClick={handleLogout}
+                    className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-muted-foreground hover:text-rose-400 hover:bg-rose-500/8 transition-all duration-200 group"
                 >
-                    <LogOut className="w-5 h-5 mr-3" />
+                    <span className="flex items-center justify-center w-7 h-7 rounded-lg group-hover:bg-rose-500/10 transition-colors">
+                        <LogOut className="w-4 h-4" />
+                    </span>
                     Logout
-                </Button>
+                </button>
             </div>
         </div>
     )

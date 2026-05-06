@@ -3,9 +3,11 @@ import { notFound } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Calendar, User, FileText, Pill } from "lucide-react"
+import { ArrowLeft, Calendar, User, FileText } from "lucide-react"
 import Link from "next/link"
 import { format } from "date-fns"
+import { TreatmentMedicines } from "@/components/treatments/TreatmentMedicines"
+import { TreatmentMedicine } from "@/types"
 
 interface PageProps {
     params: Promise<{
@@ -35,6 +37,9 @@ export default async function TreatmentPage({ params }: PageProps) {
         .from('treatment_medicines')
         .select('*')
         .eq('treatment_id', id)
+        .order('created_at', { ascending: true })
+
+    const typedMedicines = (medicines as unknown as TreatmentMedicine[]) || []
 
     return (
         <div className="space-y-6">
@@ -131,49 +136,18 @@ export default async function TreatmentPage({ params }: PageProps) {
                         </div>
                         {treatment.doctor_notes && (
                             <div>
-                                <span className="font-semibold block text-muted-foreground mb-1">Doctor's Internal Notes</span>
+                                <span className="font-semibold block text-muted-foreground mb-1">Doctor&apos;s Internal Notes</span>
                                 <p className="italic text-muted-foreground">{treatment.doctor_notes}</p>
                             </div>
                         )}
                     </CardContent>
                 </Card>
 
-                {medicines && medicines.length > 0 && (
-                    <Card className="md:col-span-2">
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Pill className="h-5 w-5" />
-                                Prescribed Medicines
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="border rounded-md">
-                                <table className="w-full text-sm text-left">
-                                    <thead className="bg-muted/50 text-muted-foreground">
-                                        <tr>
-                                            <th className="p-3 font-medium">Medicine</th>
-                                            <th className="p-3 font-medium">Dosage</th>
-                                            <th className="p-3 font-medium">Frequency</th>
-                                            <th className="p-3 font-medium">Duration</th>
-                                            <th className="p-3 font-medium">Instructions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {medicines.map((med) => (
-                                            <tr key={med.id} className="border-t last:border-0 hover:bg-muted/50 transition-colors">
-                                                <td className="p-3 font-medium">{med.medicine_name}</td>
-                                                <td className="p-3">{med.dosage}</td>
-                                                <td className="p-3">{med.frequency}</td>
-                                                <td className="p-3">{med.duration}</td>
-                                                <td className="p-3 text-muted-foreground">{med.special_instructions || "-"}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
+                <TreatmentMedicines
+                    treatmentId={id}
+                    patientId={treatment.patient_id}
+                    medicines={typedMedicines}
+                />
             </div>
         </div>
     )

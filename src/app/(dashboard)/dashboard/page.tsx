@@ -1,107 +1,186 @@
 import { createClient } from "@/lib/supabase/server"
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts"
 import Link from "next/link"
-import { Users, Calendar, Syringe, DollarSign } from "lucide-react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { format, subMonths, isSameMonth } from "date-fns"
+import { KPICard } from "@/components/dashboard/KPICard"
+import { WelcomeBanner } from "@/components/dashboard/WelcomeBanner"
+import { QuickActions } from "@/components/dashboard/QuickActions"
+import {
+    format, subMonths, subWeeks, startOfWeek, endOfWeek,
+    getMonth, getYear, parseISO
+} from "date-fns"
 
 export default async function DashboardPage() {
     const supabase = await createClient()
 
-    // Get today's date in IST (India Standard Time)
     const today = new Date()
-    const options: Intl.DateTimeFormatOptions = {
+    const formatter = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Kolkata',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-    }
-    // format returns dd/mm/yyyy or similar depending on locale, so we specific parts
-    const formatter = new Intl.DateTimeFormat('en-CA', { ...options, calendar: 'gregory' }) // en-CA is yyyy-mm-dd
+        year: 'numeric', month: '2-digit', day: '2-digit',
+    })
     const formattedToday = formatter.format(today)
 
-    // Parallel data fetching
     const [
         { count: totalPatients },
         { count: appointmentsToday },
         { count: totalTreatments },
         { data: invoices },
         { data: treatments },
-        { data: recentTreatments }
+        { data: recentTreatments },
+        { data: allAppointments },
+        { data: upcomingAppointments },
+        { data: patients },
     ] = await Promise.all([
         supabase.from('patients').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('invoices').select('total'),
-        supabase.from('treatments').select('treatment_date, cost, treatment_name').order('treatment_date', { ascending: true }),
-        supabase.from('treatments').select('*, patient:patients(*)').order('treatment_date', { ascending: false }).limit(5)
+        supabase.from('invoices').select('total, invoice_date'),
+        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').order('treatment_date', { ascending: true }),
+        supabase.from('treatments').select('*, patient:patients(*)').order('treatment_date', { ascending: false }).limit(5),
+        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').order('appointment_date', { ascending: false }),
+        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
+        supabase.from('patients').select('created_at').order('created_at', { ascending: true }),
     ])
 
-    // Calculate details
-    const totalRevenue = invoices?.reduce((sum, invoice) => sum + (invoice.total || 0), 0) || 0
+    const totalRevenue = invoices?.reduce((sum, inv) => sum + (inv.total || 0), 0) || 0
 
+    // Sparklines + trend calculations
+    const now = new Date()
+    const currentMonth = getMonth(now)
+    const currentYear = getYear(now)
+    const lastMonth = subMonths(now, 1)
+    const lastMonthNum = getMonth(lastMonth)
+    const lastMonthYear = getYear(lastMonth)
 
+    const mkWeekly = (data: { created_at?: string; appointment_date?: string; invoice_date?: string; total?: number }[], dateKey: 'created_at' | 'appointment_date' | 'invoice_date', isRevenue = false) =>
+        Array.from({ length: 7 }, (_, i) => {
+            const ws = startOfWeek(subWeeks(now, 6 - i), { weekStartsOn: 1 })
+            const we = endOfWeek(ws, { weekStartsOn: 1 })
+            const filtered = (data || []).filter(d => {
+                const raw = d[dateKey]
+                if (!raw) return false
+                const dt = parseISO(raw)
+                return dt >= ws && dt <= we
+            })
+            return isRevenue ? filtered.reduce((s, d) => s + ((d as { total?: number }).total || 0), 0) : filtered.length
+        })
+
+    const patientSparkline = mkWeekly(patients || [], 'created_at')
+    const appointmentSparkline = mkWeekly(allAppointments || [], 'appointment_date')
+    const treatmentSparkline = mkWeekly(treatments || [], 'treatment_date')
+    const revenueSparkline = mkWeekly(invoices || [], 'invoice_date', true)
+
+    const trendPct = (thisM: number, lastM: number) =>
+        lastM > 0 ? Math.round(((thisM - lastM) / lastM) * 100) : (thisM > 0 ? 100 : 0)
+
+    const patientsThisMonth = (patients || []).filter(p => { const d = parseISO(p.created_at); return getMonth(d) === currentMonth && getYear(d) === currentYear }).length
+    const patientsLastMonth = (patients || []).filter(p => { const d = parseISO(p.created_at); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).length
+
+    const aptsThisMonth = (allAppointments || []).filter(a => { const d = parseISO(a.appointment_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).length
+    const aptsLastMonth = (allAppointments || []).filter(a => { const d = parseISO(a.appointment_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).length
+
+    const txThisMonth = (treatments || []).filter(t => { const d = parseISO(t.treatment_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).length
+    const txLastMonth = (treatments || []).filter(t => { const d = parseISO(t.treatment_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).length
+
+    const revThisMonth = (invoices || []).filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).reduce((s, inv) => s + (inv.total || 0), 0)
+    const revLastMonth = (invoices || []).filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).reduce((s, inv) => s + (inv.total || 0), 0)
+
+    const kpiCards = [
+        {
+            title: "Total Patients",
+            value: totalPatients || 0,
+            subtitle: "Registered patients",
+            icon: "Users",
+            trend: trendPct(patientsThisMonth, patientsLastMonth),
+            sparklineData: patientSparkline,
+            gradientFrom: "from-teal-400",
+            gradientTo: "to-emerald-400",
+            borderColor: "border-teal-400",
+            glowColor: "0 0 28px rgba(45,212,191,0.35)",
+            href: "/patients",
+        },
+        {
+            title: "Appointments",
+            value: appointmentsToday || 0,
+            subtitle: "For today",
+            icon: "Calendar",
+            trend: trendPct(aptsThisMonth, aptsLastMonth),
+            sparklineData: appointmentSparkline,
+            gradientFrom: "from-blue-400",
+            gradientTo: "to-indigo-500",
+            borderColor: "border-blue-500",
+            glowColor: "0 0 28px rgba(59,130,246,0.35)",
+            href: "/appointments",
+        },
+        {
+            title: "Treatments",
+            value: totalTreatments || 0,
+            subtitle: "Total performed",
+            icon: "Syringe",
+            trend: trendPct(txThisMonth, txLastMonth),
+            sparklineData: treatmentSparkline,
+            gradientFrom: "from-purple-400",
+            gradientTo: "to-pink-500",
+            borderColor: "border-purple-500",
+            glowColor: "0 0 28px rgba(168,85,247,0.35)",
+            href: "/treatments",
+        },
+        {
+            title: "Revenue",
+            value: totalRevenue,
+            subtitle: "Total revenue",
+            icon: "DollarSign",
+            trend: trendPct(revThisMonth, revLastMonth),
+            sparklineData: revenueSparkline,
+            gradientFrom: "from-amber-400",
+            gradientTo: "to-orange-500",
+            borderColor: "border-amber-500",
+            glowColor: "0 0 28px rgba(251,191,36,0.35)",
+            href: "/billing",
+        },
+    ]
+
+    const formatINR = (v: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 }).format(v)
 
     return (
-        <div className="space-y-6">
-            <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">Dashboard</h1>
+        <div className="space-y-5 animate-fade-in">
+            {/* Welcome Banner */}
+            <WelcomeBanner
+                patientCount={totalPatients || 0}
+                appointmentsToday={appointmentsToday || 0}
+                revenueThisMonth={revThisMonth}
+            />
 
+            {/* Quick Actions */}
+            <QuickActions />
+
+            {/* KPI Cards */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <Link href="/patients">
-                    <Card className="border-t-4 border-teal-400 bg-gradient-to-br from-background to-muted/20 hover:scale-105 transition-transform cursor-pointer">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Total Patients</CardTitle>
-                            <Users className="h-4 w-4 text-teal-400" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold bg-gradient-to-r from-teal-400 to-emerald-400 bg-clip-text text-transparent">{totalPatients || 0}</div>
-                            <p className="text-xs text-muted-foreground">Registered patients</p>
-                        </CardContent>
-                    </Card>
-                </Link>
-                <Link href="/appointments">
-                    <Card className="border-t-4 border-blue-500 bg-gradient-to-br from-background to-muted/20 hover:scale-105 transition-transform cursor-pointer">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Appointments</CardTitle>
-                            <Calendar className="h-4 w-4 text-blue-500" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent">{appointmentsToday || 0}</div>
-                            <p className="text-xs text-muted-foreground">For today</p>
-                        </CardContent>
-                    </Card>
-                </Link>
-                <Link href="/treatments">
-                    <Card className="border-t-4 border-purple-500 bg-gradient-to-br from-background to-muted/20 hover:scale-105 transition-transform cursor-pointer">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Treatments</CardTitle>
-                            <Syringe className="h-4 w-4 text-purple-500" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent">{totalTreatments || 0}</div>
-                            <p className="text-xs text-muted-foreground">Total performed</p>
-                        </CardContent>
-                    </Card>
-                </Link>
-                <Link href="/billing">
-                    <Card className="border-t-4 border-orange-500 bg-gradient-to-br from-background to-muted/20 hover:scale-105 transition-transform cursor-pointer">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Revenue</CardTitle>
-                            <DollarSign className="h-4 w-4 text-orange-500" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold bg-gradient-to-r from-orange-400 to-red-500 bg-clip-text text-transparent">
-                                {new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(totalRevenue)}
-                            </div>
-                            <p className="text-xs text-muted-foreground">Total revenue</p>
-                        </CardContent>
-                    </Card>
-                </Link>
+                {kpiCards.map((card, i) => (
+                    <Link key={card.href} href={card.href} style={{ animationDelay: `${i * 60}ms` }}>
+                        <KPICard
+                            title={card.title}
+                            value={card.title === "Revenue" ? formatINR(card.value as number) : card.value}
+                            subtitle={card.subtitle}
+                            icon={card.icon}
+                            trend={card.trend}
+                            sparklineData={card.sparklineData}
+                            gradientFrom={card.gradientFrom}
+                            gradientTo={card.gradientTo}
+                            borderColor={card.borderColor}
+                            glowColor={card.glowColor}
+                        />
+                    </Link>
+                ))}
             </div>
 
+            {/* Charts */}
             <DashboardCharts
                 recentTreatments={recentTreatments || []}
                 allTreatments={treatments || []}
+                invoices={invoices || []}
+                appointments={allAppointments || []}
+                upcomingAppointments={upcomingAppointments || []}
+                patients={patients || []}
             />
         </div>
     )

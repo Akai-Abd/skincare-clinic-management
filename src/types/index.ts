@@ -119,3 +119,67 @@ export interface Prescription {
     notes?: string
     medicines?: Medicine[] | Json // JSON or related table
 }
+
+export interface PrescriptionTemplate {
+    id: string
+    doctor_id?: string
+    template_name?: string
+    skin_concern?: string
+    medicines?: Json // JSONB array of medicine items
+    created_at?: string
+}
+
+export interface TreatmentCatalogItem {
+    id: string
+    doctor_id?: string
+    name?: string
+    description?: string
+    default_cost?: number
+    duration_minutes?: number
+    category?: string
+    created_at?: string
+}
+
+export interface CommunicationLog {
+    id: string
+    patient_id?: string
+    doctor_id?: string
+    type?: string // call, whatsapp, email, sms
+    note?: string
+    log_date?: string
+    created_at?: string
+    patients?: Patient // Joined relation
+}
+
+export interface TreatmentMedicine {
+    id: string
+    treatment_id?: string
+    patient_id?: string
+    medicine_name: string
+    medicine_type?: string
+    dosage?: string
+    frequency?: string
+    duration?: string
+    timing?: string[]
+    special_instructions?: string
+    quantity?: string
+    created_at?: string
+}
+
+export interface ConsentForm {
+    id: string
+    doctor_id?: string
+    patient_id?: string
+    treatment_id?: string
+    form_type: string // 'general', 'treatment', 'photography', 'anesthesia'
+    title: string
+    content?: string // Rich text / markdown body
+    status: string // 'pending', 'signed', 'declined', 'expired'
+    signed_at?: string
+    signature_data?: string // Base64 canvas signature
+    signed_by_name?: string
+    expires_at?: string
+    created_at?: string
+    patients?: Patient // Joined relation
+    treatments?: Treatment // Joined relation
+}
