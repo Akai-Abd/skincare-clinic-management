@@ -17,7 +17,15 @@ export async function getCatalogItems() {
     return data
 }
 
-export async function createCatalogItem(data: Record<string, any>) {
+interface CatalogItemData {
+    name: string
+    description?: string
+    default_cost?: string
+    duration_minutes?: string
+    category?: string
+}
+
+export async function createCatalogItem(data: CatalogItemData) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Not authenticated' }
@@ -39,7 +47,7 @@ export async function createCatalogItem(data: Record<string, any>) {
     return { success: true }
 }
 
-export async function updateCatalogItem(id: string, data: Record<string, any>) {
+export async function updateCatalogItem(id: string, data: CatalogItemData) {
     const supabase = await createClient()
 
     const { error } = await supabase

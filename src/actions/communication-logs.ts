@@ -18,7 +18,14 @@ export async function getLogsForPatient(patientId: string) {
     return data
 }
 
-export async function createLog(data: Record<string, any>) {
+interface CreateLogData {
+    patient_id: string
+    type: string
+    note: string
+    log_date?: string
+}
+
+export async function createLog(data: CreateLogData) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Not authenticated' }

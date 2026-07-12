@@ -58,7 +58,7 @@ const CustomPieTooltip = ({ active, payload }: any) => {
 }
 
 export function TreatmentBreakdownChart({ treatments }: TreatmentBreakdownChartProps) {
-    const [activeIndex, setActiveIndex] = useState<number | undefined>(undefined)
+    const [_activeIndex, setActiveIndex] = useState<number | undefined>(undefined)
 
     const chartData = useMemo(() => {
         const counts: Record<string, number> = {}
@@ -92,7 +92,7 @@ export function TreatmentBreakdownChart({ treatments }: TreatmentBreakdownChartP
                     <div className="flex flex-col gap-4 flex-1">
                         {/* Donut */}
                         <div className="relative flex-1 min-h-[180px]">
-                            <ResponsiveContainer width="100%" height="100%">
+                            <ResponsiveContainer width="100%" height={180}>
                                 <PieChart>
                                     <Pie
                                         data={chartDataWithTotal}
@@ -103,7 +103,6 @@ export function TreatmentBreakdownChart({ treatments }: TreatmentBreakdownChartP
                                         paddingAngle={3}
                                         dataKey="value"
                                         stroke="none"
-                                        activeIndex={activeIndex}
                                         activeShape={renderActiveShape}
                                         onMouseEnter={(_, index) => setActiveIndex(index)}
                                         onMouseLeave={() => setActiveIndex(undefined)}

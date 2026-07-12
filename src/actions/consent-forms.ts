@@ -26,7 +26,7 @@ export async function getConsentForms(filters?: {
         query = query.eq('patient_id', filters.patient_id)
     }
     if (filters?.search) {
-        query = query.or(`title.ilike.%${filters.search}%,patients.full_name.ilike.%${filters.search}%`)
+        query = query.ilike('title', `%${filters.search}%`)
     }
 
     const { data, error } = await query

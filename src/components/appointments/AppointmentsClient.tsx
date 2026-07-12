@@ -26,19 +26,19 @@ export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
 
     return (
         <div className="flex flex-col gap-6 p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">Appointments</h1>
                     <p className="text-muted-foreground">Manage your schedule and patient visits.</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 w-full sm:w-auto">
                     <Tabs value={view} onValueChange={(v) => setView(v as 'list' | 'calendar')}>
                         <TabsList>
                             <TabsTrigger value="list"><List className="h-4 w-4 mr-2" />List</TabsTrigger>
                             <TabsTrigger value="calendar"><CalendarIcon className="h-4 w-4 mr-2" />Calendar</TabsTrigger>
                         </TabsList>
                     </Tabs>
-                    <Button asChild>
+                    <Button asChild className="ml-auto sm:ml-0">
                         <Link href="/appointments/new">
                             <Plus className="mr-2 h-4 w-4" /> New Appointment
                         </Link>

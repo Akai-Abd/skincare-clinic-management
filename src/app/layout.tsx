@@ -8,8 +8,21 @@ import { SpeedInsights } from "@vercel/speed-insights/next"
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Skincare Clinic Management",
+  title: {
+    default: "SkinCare Clinic Management",
+    template: "%s | SkinCare Clinic",
+  },
   description: "Comprehensive management system for dermatology clinics.",
+  robots: { index: false, follow: false },
+};
+
+export const viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a0f23' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
 };
 
 export default function RootLayout({

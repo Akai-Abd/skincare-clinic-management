@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { createClient } from "@/lib/supabase/server"
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts"
 import Link from "next/link"
@@ -5,9 +6,11 @@ import { KPICard } from "@/components/dashboard/KPICard"
 import { WelcomeBanner } from "@/components/dashboard/WelcomeBanner"
 import { QuickActions } from "@/components/dashboard/QuickActions"
 import {
-    format, subMonths, subWeeks, startOfWeek, endOfWeek,
+    subMonths, subWeeks, startOfWeek, endOfWeek,
     getMonth, getYear, parseISO
 } from "date-fns"
+
+export const metadata: Metadata = { title: "Dashboard" }
 
 export default async function DashboardPage() {
     const supabase = await createClient()
@@ -18,6 +21,11 @@ export default async function DashboardPage() {
         year: 'numeric', month: '2-digit', day: '2-digit',
     })
     const formattedToday = formatter.format(today)
+
+    // Bound data queries to last 6 months for sparklines/trends
+    const sixMonthsAgo = new Date()
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+    const sixMonthsAgoStr = formatter.format(sixMonthsAgo)
 
     const [
         { count: totalPatients },
@@ -33,12 +41,12 @@ export default async function DashboardPage() {
         supabase.from('patients').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('invoices').select('total, invoice_date').order('invoice_date', { ascending: false }).limit(1000),
-        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').order('treatment_date', { ascending: false }).limit(1000),
-        supabase.from('treatments').select('*, patient:patients(*)').order('treatment_date', { ascending: false }).limit(5),
-        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').order('appointment_date', { ascending: false }).limit(1000),
+        supabase.from('invoices').select('total, invoice_date').gte('invoice_date', sixMonthsAgoStr).order('invoice_date', { ascending: false }),
+        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').gte('treatment_date', sixMonthsAgoStr).order('treatment_date', { ascending: false }),
+        supabase.from('treatments').select('id, treatment_date, treatment_name, cost, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
+        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', sixMonthsAgoStr).order('appointment_date', { ascending: false }),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
-        supabase.from('patients').select('created_at').order('created_at', { ascending: false }).limit(1000),
+        supabase.from('patients').select('created_at').gte('created_at', sixMonthsAgo.toISOString()).order('created_at', { ascending: false }),
     ])
 
     const totalRevenue = invoices?.reduce((sum, inv) => sum + (inv.total || 0), 0) || 0
@@ -51,23 +59,23 @@ export default async function DashboardPage() {
     const lastMonthNum = getMonth(lastMonth)
     const lastMonthYear = getYear(lastMonth)
 
-    const mkWeekly = (data: { created_at?: string; appointment_date?: string; invoice_date?: string; total?: number }[], dateKey: 'created_at' | 'appointment_date' | 'invoice_date', isRevenue = false) =>
+    const mkWeekly = (data: Record<string, unknown>[], dateKey: string, isRevenue = false) =>
         Array.from({ length: 7 }, (_, i) => {
             const ws = startOfWeek(subWeeks(now, 6 - i), { weekStartsOn: 1 })
             const we = endOfWeek(ws, { weekStartsOn: 1 })
             const filtered = (data || []).filter(d => {
-                const raw = d[dateKey]
+                const raw = d[dateKey] as string | undefined
                 if (!raw) return false
                 const dt = parseISO(raw)
                 return dt >= ws && dt <= we
             })
-            return isRevenue ? filtered.reduce((s, d) => s + ((d as { total?: number }).total || 0), 0) : filtered.length
+            return isRevenue ? filtered.reduce((s, d) => s + ((d.total as number) || 0), 0) : filtered.length
         })
 
-    const patientSparkline = mkWeekly(patients || [], 'created_at')
-    const appointmentSparkline = mkWeekly(allAppointments || [], 'appointment_date')
-    const treatmentSparkline = mkWeekly(treatments || [], 'treatment_date')
-    const revenueSparkline = mkWeekly(invoices || [], 'invoice_date', true)
+    const patientSparkline = mkWeekly((patients || []) as Record<string, unknown>[], 'created_at')
+    const appointmentSparkline = mkWeekly((allAppointments || []) as Record<string, unknown>[], 'appointment_date')
+    const treatmentSparkline = mkWeekly((treatments || []) as Record<string, unknown>[], 'treatment_date')
+    const revenueSparkline = mkWeekly((invoices || []) as Record<string, unknown>[], 'invoice_date', true)
 
     const trendPct = (thisM: number, lastM: number) =>
         lastM > 0 ? Math.round(((thisM - lastM) / lastM) * 100) : (thisM > 0 ? 100 : 0)
@@ -174,12 +182,13 @@ export default async function DashboardPage() {
             </div>
 
             {/* Charts */}
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
             <DashboardCharts
-                recentTreatments={recentTreatments || []}
-                allTreatments={treatments || []}
+                recentTreatments={(recentTreatments || []) as any}
+                allTreatments={(treatments || []) as any}
                 invoices={invoices || []}
-                appointments={allAppointments || []}
-                upcomingAppointments={upcomingAppointments || []}
+                appointments={(allAppointments || []) as any}
+                upcomingAppointments={(upcomingAppointments || []) as any}
                 patients={patients || []}
             />
         </div>

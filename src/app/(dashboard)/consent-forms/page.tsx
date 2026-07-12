@@ -1,4 +1,7 @@
+import type { Metadata } from "next"
 import { createClient } from "@/lib/supabase/server"
+
+export const metadata: Metadata = { title: "Consent Forms" }
 import { ConsentFormsTable } from "@/components/consent-forms/ConsentFormsTable"
 import { ShieldCheck } from "lucide-react"
 

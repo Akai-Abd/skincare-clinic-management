@@ -1,4 +1,7 @@
+import type { Metadata } from "next"
 import { createClient } from "@/lib/supabase/server"
+
+export const metadata: Metadata = { title: "Treatments" }
 import { Button } from "@/components/ui/button"
 import { Plus, FileDown } from "lucide-react"
 import Link from "next/link"

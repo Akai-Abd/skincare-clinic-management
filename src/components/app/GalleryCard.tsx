@@ -7,11 +7,19 @@ import { Button } from "@/components/ui/button"
 import { Calendar, User, Trash2, Loader2 } from "lucide-react"
 import { deleteTreatmentPhoto } from "@/app/(dashboard)/results/actions"
 import { toast } from "sonner"
-// eslint-disable-next-line @next/next/no-img-element
-import Image from "next/image"
+
+interface GalleryItem {
+    id: string
+    treatment_name: string
+    treatment_type?: string
+    treatment_date: string
+    before_photos?: string[]
+    after_photos?: string[]
+    patients?: { full_name: string }
+}
 
 interface GalleryCardProps {
-    item: any // Using specific type would be better, but 'any' is flexible for now
+    item: GalleryItem
 }
 
 export function GalleryCard({ item }: GalleryCardProps) {
@@ -55,7 +63,7 @@ export function GalleryCard({ item }: GalleryCardProps) {
                                 <>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
-                                        src={item.before_photos[0]}
+                                        src={item.before_photos![0]}
                                         alt="Before"
                                         className="object-cover w-full h-full hover:scale-105 transition-transform"
                                     />
@@ -64,10 +72,10 @@ export function GalleryCard({ item }: GalleryCardProps) {
                                             variant="destructive"
                                             size="icon-xs"
                                             className="h-6 w-6"
-                                            onClick={() => handleDelete(item.before_photos[0], 'before')}
-                                            disabled={isPending && deletingUrl === item.before_photos[0]}
+                                            onClick={() => handleDelete(item.before_photos![0], 'before')}
+                                            disabled={isPending && deletingUrl === item.before_photos![0]}
                                         >
-                                            {isPending && deletingUrl === item.before_photos[0] ? (
+                                            {isPending && deletingUrl === item.before_photos![0] ? (
                                                 <Loader2 className="h-3 w-3 animate-spin" />
                                             ) : (
                                                 <Trash2 className="h-3 w-3" />
@@ -87,7 +95,7 @@ export function GalleryCard({ item }: GalleryCardProps) {
                                 <>
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
-                                        src={item.after_photos[0]}
+                                        src={item.after_photos![0]}
                                         alt="After"
                                         className="object-cover w-full h-full hover:scale-105 transition-transform"
                                     />
@@ -96,10 +104,10 @@ export function GalleryCard({ item }: GalleryCardProps) {
                                             variant="destructive"
                                             size="icon-xs"
                                             className="h-6 w-6"
-                                            onClick={() => handleDelete(item.after_photos[0], 'after')}
-                                            disabled={isPending && deletingUrl === item.after_photos[0]}
+                                            onClick={() => handleDelete(item.after_photos![0], 'after')}
+                                            disabled={isPending && deletingUrl === item.after_photos![0]}
                                         >
-                                            {isPending && deletingUrl === item.after_photos[0] ? (
+                                            {isPending && deletingUrl === item.after_photos![0] ? (
                                                 <Loader2 className="h-3 w-3 animate-spin" />
                                             ) : (
                                                 <Trash2 className="h-3 w-3" />

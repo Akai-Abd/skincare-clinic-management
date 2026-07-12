@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { BarChart, Bar, ResponsiveContainer, XAxis, YAxis, Tooltip, Cell } from "recharts"
+// Recharts imports removed — this component uses custom HTML bars
 
 interface TreatmentData {
     treatment_name?: string | null

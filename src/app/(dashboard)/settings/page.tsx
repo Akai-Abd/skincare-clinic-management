@@ -45,7 +45,7 @@ export default function SettingsPage() {
     const [fetching, setFetching] = useState(true)
     const [uploading, setUploading] = useState(false)
     const supabase = createClient()
-    const [user, setUser] = useState<any>(null)
+    const [user, setUser] = useState<string | null>(null)
 
     const form = useForm<z.infer<typeof profileSchema>>({
         resolver: zodResolver(profileSchema),
@@ -106,7 +106,8 @@ export default function SettingsPage() {
             setFetching(false)
         }
         fetchProfile()
-    }, [supabase, form])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form])
 
     async function onLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
         if (!e.target.files || e.target.files.length === 0) return
@@ -258,80 +259,6 @@ export default function SettingsPage() {
 
                 <TabsContent value="printing" className="space-y-6 mt-6">
                     <Form {...form}>
-                        {/* We need to use the SAME form ID so the button works for this tab too, 
-                             BUT we can't have duplicate IDs in DOM if both tabs rendered? 
-                             Actually Radix Tabs unmounts content by default usually, but let's check. 
-                             Better approach: Wrap the TabsContent inside the ONE form? 
-                             
-                             Wait, if I wrap TabsContent in form, I can't wrap Security.
-                             
-                             Strategy: The form should wrap General and Printing content, but NOT Security.
-                             However, visual layout requires Tabs -> TabsList -> TabsContent.
-                             
-                             If I put <form> inside TabsContent, the submit button outside won't observe fields in other tabs if they aren't mounted/rendered.
-                             
-                             If profile schema covers General + Printing, they are one data unit.
-                             The button is global.
-                             
-                             Solution: 
-                             The <Form> and <form> should wrap the TABS, but exclude Security content? No, structure is rigid.
-                             
-                             Actually, the standard logical fix is:
-                             The "Save All Settings" button ONLY saves General + Printing (the profileSchema).
-                             Security has its own "Change Password" button inside it.
-                             
-                             So, I should wrap the TABS in the Form Provider, but the <form> tag itself...
-                             
-                             If I move <form> to be inside TabsContent for General, then switching to Printing disables the form? 
-                             No, `react-hook-form` state is preserved if the FormProvider is high up.
-                             
-                             Let's keep FormProvider high up (wrapping Tabs).
-                             But where to put the `<form>` tag?
-                             If I put it around Tabs, it wraps Security form -> ERROR.
-                             
-                             If I put `<form>` inside `TabsContent value="general"`, and another `<form>` inside `TabsContent value="printing"` linked to same `onSubmit`?
-                             That works for submission, but they are technically separate HTML forms. 
-                             Wait, separating them might mean `onSubmit` only grabs fields from the *active* form element?
-                             No, `handleSubmit` grabs values from the `form` store (state), not the DOM.
-                             So as long as inputs are registered to the `form` store (via `control`), it doesn't matter if they are in the DOM or not (unless unregister logic is on).
-                             `shouldUnregister: false` is set.
-                             
-                             So:
-                             1. FormProvider wraps the Tabs (or the whole page div).
-                             2. "Save" button is outside.
-                             3. We don't necessarily need a `<form>` tag for `handleSubmit` to work if we just call it? 
-                                No, visual "Enter" key submission requires a form.
-                                But the user clicks the button.
-                                
-                             If I use `onClick={form.handleSubmit(onSubmit)}` on the button, I don't need a `<form>` tag wrapping everything!
-                             I just need `<form>` tags for accessibility/semantics maybe?
-                             
-                             Actually, removing the global `<form>` tag and just making the button trigger `form.handleSubmit(onSubmit)` is the cleanest way to avoid nesting issues with Security form.
-                             
-                             Let's do that.
-                             - Remove global `<form>`.
-                             - Use `div` interactions or individual `<form>` where purely semantic.
-                             - But wait, `SecuritySettings` *does* use a form.
-                             
-                             For General/Printing, I will NOT use a `<form>` tag wrapping them. I'll just rely on `FormProvider` and the custom Save button.
-                             BUT, typical Inputs expect to be in a form? No, they just need `name` and `control`.
-                             
-                             Let's verify.
-                             */
-                        }
-
-                        {/* 
-                          Actually, using `form="profile-form"` requires a `<form id="profile-form">` to exist.
-                          If I put `<form id="profile-form">` inside General, and another inside Printing?
-                          Duplicate IDs is invalid HTML.
-                          
-                          Alternatives:
-                          1. "Save All" button has `onClick={form.handleSubmit(onSubmit)}`.
-                             - Remove `<form>` wrapper entirely for Profile stuff.
-                             - Verify `SecuritySettings` works fine (it has its own form).
-                             
-                          This is the robust solution.
-                        */}
                         <div className="space-y-6">
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                                 <div className="space-y-6">

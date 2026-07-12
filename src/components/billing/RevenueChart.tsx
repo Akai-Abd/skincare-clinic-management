@@ -20,7 +20,7 @@ export function RevenueChart({ data }: Props) {
             </CardHeader>
             <CardContent className="pl-2">
                 <div className="h-[200px]">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height={200}>
                         <BarChart data={data}>
                             <XAxis
                                 dataKey="date"

@@ -18,6 +18,13 @@ interface Notification {
     icon: 'calendar' | 'syringe' | 'billing'
 }
 
+function NotificationIcon({ icon, color }: { icon: Notification['icon']; color: string }) {
+    const cls = 'w-4 h-4'
+    if (icon === 'calendar') return <Calendar className={cls} style={{ color }} />
+    if (icon === 'syringe') return <Syringe className={cls} style={{ color }} />
+    return <Bell className={cls} style={{ color }} />
+}
+
 export function NotificationDropdown() {
     const [open, setOpen] = useState(false)
     const [notifications, setNotifications] = useState<Notification[]>([])
@@ -26,9 +33,9 @@ export function NotificationDropdown() {
     const panelRef = useRef<HTMLDivElement>(null)
     const btnRef = useRef<HTMLButtonElement>(null)
 
-    // Close on outside click
+    // Close on outside click and Escape key
     useEffect(() => {
-        const handler = (e: MouseEvent) => {
+        const handleClick = (e: MouseEvent) => {
             if (
                 panelRef.current && !panelRef.current.contains(e.target as Node) &&
                 btnRef.current && !btnRef.current.contains(e.target as Node)
@@ -36,8 +43,15 @@ export function NotificationDropdown() {
                 setOpen(false)
             }
         }
-        document.addEventListener('mousedown', handler)
-        return () => document.removeEventListener('mousedown', handler)
+        const handleKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setOpen(false)
+        }
+        document.addEventListener('mousedown', handleClick)
+        document.addEventListener('keydown', handleKey)
+        return () => {
+            document.removeEventListener('mousedown', handleClick)
+            document.removeEventListener('keydown', handleKey)
+        }
     }, [])
 
     // Fetch notifications when opening
@@ -125,12 +139,6 @@ export function NotificationDropdown() {
         setReadIds(prev => new Set([...prev, id]))
     }
 
-    const IconComponent = ({ icon, color }: { icon: Notification['icon']; color: string }) => {
-        const cls = 'w-4 h-4'
-        if (icon === 'calendar') return <Calendar className={cls} style={{ color }} />
-        if (icon === 'syringe') return <Syringe className={cls} style={{ color }} />
-        return <Bell className={cls} style={{ color }} />
-    }
 
     return (
         <div className="relative">
@@ -141,6 +149,8 @@ export function NotificationDropdown() {
                 onClick={() => setOpen(prev => !prev)}
                 className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-white/5 border border-white/8 hover:bg-white/10 hover:border-white/15 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
                 aria-label="Notifications"
+                aria-expanded={open}
+                aria-haspopup="true"
             >
                 <Bell className="w-4 h-4 text-muted-foreground" />
                 {displayCount > 0 && (
@@ -154,6 +164,8 @@ export function NotificationDropdown() {
             {open && (
                 <div
                     ref={panelRef}
+                    role="menu"
+                    aria-label="Notifications"
                     className="absolute right-0 top-[calc(100%+10px)] w-80 z-[200] rounded-2xl overflow-hidden shadow-2xl animate-scale-in"
                     style={{
                         background: 'rgba(10, 15, 35, 0.97)',
@@ -229,7 +241,7 @@ export function NotificationDropdown() {
                                                 className="flex items-center justify-center w-8 h-8 rounded-lg shrink-0 mt-0.5"
                                                 style={{ background: `${notif.color}18`, boxShadow: `0 0 0 1px ${notif.color}30` }}
                                             >
-                                                <IconComponent icon={notif.icon} color={notif.color} />
+                                                <NotificationIcon icon={notif.icon} color={notif.color} />
                                             </div>
 
                                             {/* Text */}

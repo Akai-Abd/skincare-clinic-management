@@ -76,6 +76,8 @@ export default function LoginPage() {
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 required
+                                aria-required="true"
+                                autoComplete="email"
                                 className="bg-white/5 border-white/10 text-white placeholder:text-gray-600 focus:border-teal-500/50 focus:ring-teal-500/20 h-11"
                             />
                         </div>
@@ -90,6 +92,8 @@ export default function LoginPage() {
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 required
+                                aria-required="true"
+                                autoComplete="current-password"
                                 className="bg-white/5 border-white/10 text-white focus:border-teal-500/50 focus:ring-teal-500/20 h-11"
                             />
                         </div>

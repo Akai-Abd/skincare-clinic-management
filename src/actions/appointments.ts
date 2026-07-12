@@ -13,7 +13,7 @@ export async function getAppointments(start: Date, end: Date) {
             patient_id,
             doctor_id,
             appointment_date,
-            appointment_time, <!-- This might need concatenation with date for the calendar lib -->
+            appointment_time, /* May need concatenation with date for the calendar lib */
             duration,
             type,
             status,
@@ -31,7 +31,17 @@ export async function getAppointments(start: Date, end: Date) {
     return data
 }
 
-export async function createAppointment(data: Record<string, any>) {
+interface CreateAppointmentData {
+    patient_id: string
+    doctor_id?: string
+    appointment_date: string
+    appointment_time: string
+    duration?: number
+    type?: string
+    notes?: string
+}
+
+export async function createAppointment(data: CreateAppointmentData) {
     const supabase = await createClient()
 
     const { error } = await supabase
@@ -55,7 +65,16 @@ export async function createAppointment(data: Record<string, any>) {
     return { success: true }
 }
 
-export async function updateAppointment(id: string, data: Record<string, any>) {
+interface UpdateAppointmentData {
+    appointment_date?: string
+    appointment_time?: string
+    duration?: number
+    status?: string
+    notes?: string
+    type?: string
+}
+
+export async function updateAppointment(id: string, data: UpdateAppointmentData) {
     const supabase = await createClient()
 
     const { error } = await supabase

@@ -125,7 +125,7 @@ export function KPICard({
             {/* Sparkline */}
             {chartData.length > 0 && (
                 <div className="w-full h-14 -mx-1 relative z-10">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height={56}>
                         <AreaChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
                             <defs>
                                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">

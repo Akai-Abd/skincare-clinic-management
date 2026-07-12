@@ -1,12 +1,13 @@
 'use client'
 
-import { Search, Bell, Clock } from 'lucide-react'
+import { Search, Clock } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { ModeToggle } from "@/components/ui/mode-toggle"
 import { MobileSidebar } from './MobileSidebar'
 import { NotificationDropdown } from './NotificationDropdown'
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 
 function LiveTime() {
     const [time, setTime] = useState('')
@@ -34,6 +35,8 @@ function LiveTime() {
 }
 
 export function Header() {
+    const router = useRouter()
+
     return (
         <header className="relative flex items-center justify-between h-16 px-4 md:px-6 border-b border-white/8 bg-background/80 backdrop-blur-xl sticky top-0 z-50">
             {/* Gradient top border */}
@@ -53,7 +56,7 @@ export function Header() {
                             if (e.key === 'Enter') {
                                 const target = e.target as HTMLInputElement
                                 if (target.value) {
-                                    window.location.href = `/patients?q=${encodeURIComponent(target.value)}`
+                                    router.push(`/patients?q=${encodeURIComponent(target.value)}`)
                                 }
                             }
                         }}

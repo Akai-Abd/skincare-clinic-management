@@ -39,20 +39,17 @@ function AnimatedNumber({ value, prefix = '', suffix = '' }: { value: number; pr
 }
 
 export function WelcomeBanner({ patientCount, appointmentsToday, revenueThisMonth }: WelcomeBannerProps) {
-    const [greeting, setGreeting] = useState('')
-    const [dateStr, setDateStr] = useState('')
-
-    useEffect(() => {
-        setGreeting(getGreeting())
+    const [greeting] = useState(() => getGreeting())
+    const [dateStr] = useState(() => {
         const now = new Date()
-        setDateStr(now.toLocaleDateString('en-IN', {
+        return now.toLocaleDateString('en-IN', {
             timeZone: 'Asia/Kolkata',
             weekday: 'long',
             day: 'numeric',
             month: 'long',
             year: 'numeric',
-        }))
-    }, [])
+        })
+    })
 
     const stats = [
         { icon: Users, label: 'Total Patients', value: patientCount, prefix: '', suffix: '' },

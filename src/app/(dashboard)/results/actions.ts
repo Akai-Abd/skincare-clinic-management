@@ -7,10 +7,12 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
     const supabase = await createClient()
 
     try {
+        const column = type === 'before' ? 'before_photos' : 'after_photos'
+
         // 1. Fetch current treatment
         const { data: treatment, error: fetchError } = await supabase
             .from('treatments')
-            .select('before_photos')
+            .select('before_photos, after_photos')
             .eq('id', treatmentId)
             .single()
 
@@ -18,13 +20,15 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
             throw new Error('Treatment not found')
         }
 
-        // 2. Filter out the photo from before_photos
-        const updatedPhotos = (treatment.before_photos || []).filter((url: string) => url !== photoUrl)
+        // 2. Filter out the photo from the correct column
+        const record = treatment as Record<string, unknown>
+        const currentPhotos = ((record[column] as string[]) || [])
+        const updatedPhotos = currentPhotos.filter((url: string) => url !== photoUrl)
 
         // 3. Update database
         const { error: updateError } = await supabase
             .from('treatments')
-            .update({ before_photos: updatedPhotos })
+            .update({ [column]: updatedPhotos })
             .eq('id', treatmentId)
 
         if (updateError) {

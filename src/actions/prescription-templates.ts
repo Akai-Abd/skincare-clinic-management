@@ -17,7 +17,13 @@ export async function getTemplates() {
     return data
 }
 
-export async function createTemplate(data: Record<string, any>) {
+interface TemplateData {
+    template_name: string
+    skin_concern?: string
+    medicines?: unknown
+}
+
+export async function createTemplate(data: TemplateData) {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { error: 'Not authenticated' }
@@ -37,7 +43,7 @@ export async function createTemplate(data: Record<string, any>) {
     return { success: true }
 }
 
-export async function updateTemplate(id: string, data: Record<string, any>) {
+export async function updateTemplate(id: string, data: TemplateData) {
     const supabase = await createClient()
 
     const { error } = await supabase

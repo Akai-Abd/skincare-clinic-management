@@ -1,4 +1,7 @@
+import type { Metadata } from "next"
 import { createClient } from "@/lib/supabase/server"
+
+export const metadata: Metadata = { title: "Appointments" }
 import { AppointmentsClient } from "@/components/appointments/AppointmentsClient"
 
 import { Appointment } from "@/types"

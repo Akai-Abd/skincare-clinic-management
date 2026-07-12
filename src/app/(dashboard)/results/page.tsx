@@ -1,4 +1,7 @@
+import type { Metadata } from "next"
 import { createClient } from "@/lib/supabase/server"
+
+export const metadata: Metadata = { title: "Gallery & Results" }
 import { GalleryCard } from "@/components/app/GalleryCard"
 
 export default async function ResultsPage() {

@@ -18,7 +18,20 @@ export async function getMedicinesForTreatment(treatmentId: string) {
     return data
 }
 
-export async function addMedicineToTreatment(data: Record<string, any>) {
+interface AddMedicineData {
+    treatment_id: string
+    patient_id: string
+    medicine_name: string
+    medicine_type?: string
+    dosage?: string
+    frequency?: string
+    duration?: string
+    timing?: string[]
+    special_instructions?: string
+    quantity?: string
+}
+
+export async function addMedicineToTreatment(data: AddMedicineData) {
     const supabase = await createClient()
 
     const { error } = await supabase

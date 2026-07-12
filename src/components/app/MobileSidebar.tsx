@@ -57,7 +57,6 @@ export function MobileSidebar() {
                                     height={40}
                                     className="object-contain"
                                     priority
-                                    unoptimized
                                 />
                             </div>
                             <div>

@@ -84,7 +84,6 @@ export function Sidebar() {
                             height={40}
                             className="object-contain bg-white p-0.5"
                             priority
-                            unoptimized
                         />
                     </div>
                     <div>
@@ -99,7 +98,7 @@ export function Sidebar() {
             </div>
 
             {/* Nav */}
-            <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto relative z-10">
+            <nav aria-label="Main navigation" className="flex-1 px-3 py-4 space-y-5 overflow-y-auto relative z-10">
                 {navGroups.map((group) => (
                     <div key={group.label}>
                         <p className="text-[10px] font-semibold text-muted-foreground/60 uppercase tracking-widest px-3 mb-2">
@@ -113,6 +112,7 @@ export function Sidebar() {
                                     <Link
                                         key={item.href}
                                         href={item.href}
+                                        aria-current={isActive ? 'page' : undefined}
                                         className={cn(
                                             'group flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 relative overflow-hidden',
                                             isActive
@@ -147,7 +147,7 @@ export function Sidebar() {
                 <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/4 border border-white/6">
                     <div className="relative">
                         <div className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-teal-400/40">
-                            <Image src="/Dr.png" alt="Dr. RIYAZ" width={32} height={32} className="object-cover" unoptimized />
+                            <Image src="/Dr.png" alt="Dr. RIYAZ" width={32} height={32} className="object-cover" />
                         </div>
                         <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-sidebar" />
                     </div>
