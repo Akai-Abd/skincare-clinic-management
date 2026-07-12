@@ -89,11 +89,7 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
         },
     })
 
-    // Fix default values properly
-    if (initialData) {
-        // We need to map properly if keys differ
-        // But let's assume keys match mostly
-    }
+
 
     async function onSubmit(values: PatientFormValues) {
         setLoading(true)
@@ -176,7 +172,7 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
             } else {
                 const res = await supabase.from('patients').insert({
                     ...dataToUpsert,
-                    patient_code: `PT-${Date.now().toString().slice(-6)}`
+                    patient_code: `PT-${crypto.randomUUID().split('-')[0].toUpperCase()}`
                 })
                 error = res.error
             }

@@ -45,7 +45,7 @@ export default function NewPrescriptionTemplatePage() {
 
     useEffect(() => {
         const fetchMedicines = async () => {
-            const { data } = await supabase.from('medicine_catalog').select('id, name, default_dosage, default_frequency, default_instructions').order('name')
+            const { data } = await supabase.from('medicine_catalog').select('id, name, default_dosage, default_frequency, default_instructions').order('name').limit(100)
             if (data) setCatalogMedicines(data)
         }
         fetchMedicines()

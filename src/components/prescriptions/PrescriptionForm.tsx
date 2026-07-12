@@ -45,7 +45,7 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
     // Fetch medicines for dropdown
     useEffect(() => {
         async function fetchMedicines() {
-            const { data } = await supabase.from('medicine_catalog').select('*').order('name')
+            const { data } = await supabase.from('medicine_catalog').select('*').order('name').limit(100)
             if (data) setMedicines(data)
         }
         fetchMedicines()
@@ -67,18 +67,17 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
     async function onSubmit(data: PrescriptionFormValues) {
         setLoading(true)
         try {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (!user) throw new Error("Not authenticated")
+
             // 1. Create Prescription
             const { data: prescription, error: presError } = await supabase
                 .from('prescriptions')
                 .insert({
                     patient_id: patientId,
+                    doctor_id: user.id,
                     appointment_id: appointmentId || null,
                     notes: data.notes,
-                    // doctor_id is handled by RLS or defaulting to current user usually, 
-                    // but if table requires it explicitly and we have auth:
-                    // We'll rely on backend trigger or RLS defaults if possible, 
-                    // matches previous implementation style.
-                    // Actually, let's just get user id to be safe if table allows it.
                 })
                 .select()
                 .single()

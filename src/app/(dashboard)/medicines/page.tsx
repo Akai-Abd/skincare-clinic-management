@@ -13,6 +13,7 @@ export default async function MedicinesPage() {
         .from('medicine_catalog')
         .select('*')
         .order('name', { ascending: true })
+        .limit(100)
 
     const typedMedicines = (medicines as unknown as Medicine[]) || []
 

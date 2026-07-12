@@ -63,7 +63,7 @@ export default function NewConsentFormPage() {
 
     useEffect(() => {
         const supabase = createClient()
-        supabase.from('patients').select('id, full_name, patient_code').order('full_name').then(({ data }) => {
+        supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100).then(({ data }) => {
             setPatients(data || [])
             if (preselectedPatientId) {
                 setSelectedPatient(preselectedPatientId)
@@ -77,7 +77,7 @@ export default function NewConsentFormPage() {
             return
         }
         const supabase = createClient()
-        supabase.from('treatments').select('id, treatment_name').eq('patient_id', selectedPatient).order('treatment_date', { ascending: false }).then(({ data }) => {
+        supabase.from('treatments').select('id, treatment_name').eq('patient_id', selectedPatient).order('treatment_date', { ascending: false }).limit(100).then(({ data }) => {
             setTreatments(data || [])
         })
     }, [selectedPatient])

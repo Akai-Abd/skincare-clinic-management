@@ -14,6 +14,7 @@ export default async function ResultsPage() {
         .select('*, patients(full_name)')
         // .not('before_photos', 'is', null) // Filter where photos exist
         .order('treatment_date', { ascending: false })
+        .limit(100)
 
     // Simple check for photos
     const galleryItems = treatments?.filter(t =>

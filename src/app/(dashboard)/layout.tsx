@@ -11,12 +11,8 @@ export default async function DashboardLayout({
     const supabase = await createClient()
     const { data: { user: authUser } } = await supabase.auth.getUser()
 
-    // Fallback to Mock User if Auth Rate Limited
-    const user = authUser || { id: 'mock-doctor-id-123', email: 'doctor@demo.com' }
-
-    // Only redirect if we decide to enforce strict auth later. 
-    // For now, allow access.
-    if (!user) {
+    // Enforce strict authentication
+    if (!authUser) {
         return redirect("/login")
     }
 

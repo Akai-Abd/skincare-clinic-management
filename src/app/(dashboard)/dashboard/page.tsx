@@ -33,12 +33,12 @@ export default async function DashboardPage() {
         supabase.from('patients').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('invoices').select('total, invoice_date'),
-        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').order('treatment_date', { ascending: true }),
+        supabase.from('invoices').select('total, invoice_date').order('invoice_date', { ascending: false }).limit(1000),
+        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').order('treatment_date', { ascending: false }).limit(1000),
         supabase.from('treatments').select('*, patient:patients(*)').order('treatment_date', { ascending: false }).limit(5),
-        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').order('appointment_date', { ascending: false }),
+        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').order('appointment_date', { ascending: false }).limit(1000),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
-        supabase.from('patients').select('created_at').order('created_at', { ascending: true }),
+        supabase.from('patients').select('created_at').order('created_at', { ascending: false }).limit(1000),
     ])
 
     const totalRevenue = invoices?.reduce((sum, inv) => sum + (inv.total || 0), 0) || 0

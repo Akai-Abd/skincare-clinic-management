@@ -19,6 +19,7 @@ export default async function TreatmentsPage() {
       )
     `)
         .order('treatment_date', { ascending: false })
+        .limit(100)
 
     const typedTreatments = (treatments as unknown as TreatmentWithPatient[]) || []
 

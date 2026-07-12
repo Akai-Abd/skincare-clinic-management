@@ -9,6 +9,7 @@ export default async function ConsentFormsPage() {
         .from('consent_forms')
         .select('*, patients(full_name, patient_code, profile_photo_url), treatments(treatment_name)')
         .order('created_at', { ascending: false })
+        .limit(100)
 
     return (
         <div className="space-y-6">

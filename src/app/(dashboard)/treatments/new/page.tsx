@@ -49,7 +49,7 @@ export default function NewTreatmentPage() {
 
     useEffect(() => {
         const fetchPatients = async () => {
-            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name')
+            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100)
             if (data) setPatients(data)
         }
         fetchPatients()

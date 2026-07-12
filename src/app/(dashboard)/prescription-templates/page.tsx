@@ -12,6 +12,7 @@ export default async function PrescriptionTemplatesPage() {
         .from('prescription_templates')
         .select('*')
         .order('created_at', { ascending: false })
+        .limit(100)
 
     const typedTemplates = (templates as unknown as PrescriptionTemplate[]) || []
 

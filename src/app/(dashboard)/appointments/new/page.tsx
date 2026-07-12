@@ -43,7 +43,7 @@ export default function NewAppointmentPage() {
 
     useEffect(() => {
         const fetchPatients = async () => {
-            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name')
+            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100)
             if (data) setPatients(data)
         }
         fetchPatients()
@@ -64,12 +64,10 @@ export default function NewAppointmentPage() {
             // Mock ID check or real ID
             const { data: { user } } = await supabase.auth.getUser()
 
-            let doctorId = user?.id
+            const doctorId = user?.id
             if (!doctorId) {
-                // Check if we can find the mock profile
-                const { data: doc } = await supabase.from('doctors').select('id').eq('email', 'doctor@demo.com').single()
-                if (doc) doctorId = doc.id
-                else doctorId = 'mock-doctor-id-123' // Fallback
+                toast.error("Not authenticated")
+                return
             }
 
             const { error } = await supabase.from('appointments').insert({

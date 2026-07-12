@@ -11,6 +11,7 @@ export default async function AppointmentsPage() {
         .from('appointments')
         .select('*, patients(full_name, patient_code)')
         .order('appointment_date', { ascending: true })
+        .limit(100)
 
     return <AppointmentsClient appointments={(appointments as unknown as Appointment[]) || []} />
 }

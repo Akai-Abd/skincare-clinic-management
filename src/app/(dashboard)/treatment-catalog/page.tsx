@@ -12,6 +12,7 @@ export default async function TreatmentCatalogPage() {
         .from('treatment_catalog')
         .select('*')
         .order('name', { ascending: true })
+        .limit(100)
 
     const typedItems = (items as unknown as TreatmentCatalogItem[]) || []
 

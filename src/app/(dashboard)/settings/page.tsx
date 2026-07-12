@@ -78,8 +78,11 @@ export default function SettingsPage() {
         const fetchProfile = async () => {
             const { data: { user } } = await supabase.auth.getUser()
 
-            // Use authenticated user ID or fallback to the specific DB record ID for testing
-            const userId = user?.id || 'da73b47c-1f53-4cf4-9cdc-d687bbdfa761'
+            if (!user) {
+                setFetching(false)
+                return
+            }
+            const userId = user.id
             setUser(userId)
 
             const { data } = await supabase.from('doctors').select('*').eq('id', userId).single()

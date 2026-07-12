@@ -19,6 +19,7 @@ export default async function InvoicesPage() {
             patient:patients!patient_id (full_name)
         `)
         .order('created_at', { ascending: false })
+        .limit(100)
 
     const typedInvoices = (invoices as unknown as InvoiceWithPatient[]) || []
 

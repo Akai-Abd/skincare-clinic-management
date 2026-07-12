@@ -48,7 +48,7 @@ export function InvoiceForm() {
     // Fetch patients for dropdown
     useEffect(() => {
         async function fetchPatients() {
-            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name')
+            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100)
             if (data) setPatients(data)
         }
         fetchPatients()
@@ -87,7 +87,7 @@ export function InvoiceForm() {
                 .insert({
                     patient_id: data.patient_id,
                     doctor_id: user.id,
-                    invoice_number: `INV-${Date.now().toString().slice(-6)}`,
+                    invoice_number: `INV-${crypto.randomUUID().split('-')[0].toUpperCase()}`,
                     total: subtotal, // Changed from total_amount to total to match schema
                     amount_paid: data.status === 'paid' ? subtotal : 0,
                     status: data.status,

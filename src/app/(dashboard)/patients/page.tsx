@@ -13,6 +13,7 @@ export default async function PatientsPage() {
         .from('patients')
         .select('*')
         .order('created_at', { ascending: false })
+        .limit(50)
 
     const typedPatients = (patients as unknown as Patient[]) || []
 
