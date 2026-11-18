@@ -7,8 +7,8 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 export default function SetupPage() {
-    const [email, setEmail] = useState('doctor@demo.com')
-    const [password, setPassword] = useState('password123')
+    const [email, setEmail] = useState('riyaz@skincare.in')
+    const [password, setPassword] = useState('654550')
     const [loading, setLoading] = useState(false)
     const [msg, setMsg] = useState('')
     const supabase = createClient()
@@ -28,6 +28,12 @@ export default function SetupPage() {
             let userId = signUpData.user?.id
 
             if (signUpError) {
+                if (signUpError.message.toLowerCase().includes('signups not allowed') || signUpError.message.toLowerCase().includes('disabled')) {
+                    setMsg('⚠️ ERROR: Email logins/signups are DISABLED in Supabase.\n\nFix in Supabase Dashboard:\n1. Go to Authentication -> Providers -> Email\n2. Turn ON "Enable Email provider"\n3. Inside Email settings, turn OFF "Confirm email"\n4. Click Save and try again.')
+                    toast.error('Email provider disabled in Supabase')
+                    setLoading(false)
+                    return
+                }
                 setMsg('Signup result: ' + signUpError.message)
 
                 // If user already exists, try to Sign In
@@ -60,12 +66,32 @@ export default function SetupPage() {
                 return
             }
 
+            // Check if active session exists; if not, try signing in
+            const { data: sessionData } = await supabase.auth.getSession()
+            if (!sessionData.session) {
+                const { error: signInError } = await supabase.auth.signInWithPassword({
+                    email,
+                    password,
+                })
+                if (signInError) {
+                    if (signInError.message.toLowerCase().includes('email not confirmed')) {
+                        setMsg((prev) => prev + '\n\n⚠️ EMAIL NOT CONFIRMED:\nSupabase requires email confirmation.\nBecause "' + email + '" is a dummy address, you cannot receive the verification email.\n\nSolutions:\n1. Enter your REAL email above so you can click the confirmation email, OR\n2. In your Supabase Dashboard: Go to Authentication -> Providers -> Email -> toggle OFF "Confirm email".')
+                        toast.error('Email not confirmed in Supabase')
+                        setLoading(false)
+                        return
+                    }
+                    setMsg((prev) => prev + '\nLogin check: ' + signInError.message)
+                    setLoading(false)
+                    return
+                }
+            }
+
             // 2. Create Doctor Profile
             setMsg((prev) => prev + '\nCreating doctor profile...')
             const { error: dbError } = await supabase.from('doctors').upsert({
                 id: userId,
                 email,
-                full_name: 'Dr. Demo',
+                full_name: 'Dr. Riyaz',
                 specialization: 'Dermatologist',
                 clinic_name: 'SkinCare Clinic',
                 clinic_address: '123 Skin St',

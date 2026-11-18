@@ -11,8 +11,8 @@ import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 
 export default function LoginPage() {
-    const [email, setEmail] = useState('')
-    const [password, setPassword] = useState('')
+    const [email, setEmail] = useState('riyaz@skincare.in')
+    const [password, setPassword] = useState('654550')
     const [loading, setLoading] = useState(false)
     const router = useRouter()
     const supabase = createClient()
@@ -28,7 +28,13 @@ export default function LoginPage() {
             })
 
             if (error) {
-                toast.error(error.message)
+                if (error.message.toLowerCase().includes('email provider disabled') || error.message.toLowerCase().includes('email logins are disabled')) {
+                    toast.error('Email logins are disabled in Supabase. Please turn ON "Enable Email provider" in Supabase Auth.')
+                } else if (error.message.toLowerCase().includes('email not confirmed')) {
+                    toast.error('Email not confirmed. Check your inbox or turn off "Confirm email" in Supabase Auth.')
+                } else {
+                    toast.error(error.message)
+                }
                 return
             }
 
