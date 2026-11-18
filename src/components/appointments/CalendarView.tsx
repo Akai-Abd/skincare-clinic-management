@@ -6,7 +6,7 @@ import { format, parse, startOfWeek, getDay } from 'date-fns'
 import { enUS } from 'date-fns/locale'
 import 'react-big-calendar/lib/css/react-big-calendar.css'
 import { AppointmentDialog } from "./AppointmentDialog"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 
@@ -24,6 +24,15 @@ const localizer = dateFnsLocalizer({
 
 import { Appointment } from "@/types"
 
+interface CalendarEvent {
+    id: string
+    title: string
+    start: Date
+    end: Date
+    resource: Appointment
+    allDay: boolean
+}
+
 interface CalendarViewProps {
     appointments: Appointment[]
 }
@@ -34,7 +43,7 @@ export function CalendarView({ appointments }: CalendarViewProps) {
     const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
 
     // Transform appointments for Big Calendar
-    const events = appointments.map(apt => {
+    const events: CalendarEvent[] = appointments.map(apt => {
         const start = new Date(`${apt.appointment_date}T${apt.appointment_time}`)
         const end = new Date(start.getTime() + (apt.duration || 30) * 60000)
         const patientName = apt.patients?.full_name || 'Unknown Patient'
@@ -48,15 +57,15 @@ export function CalendarView({ appointments }: CalendarViewProps) {
         }
     })
 
-    const handleSelectSlot = (slotInfo: any) => {
+    const handleSelectSlot = (slotInfo: { start: Date }) => {
         setSelectedDate(slotInfo.start)
         setSelectedAppointment(null)
         setDialogOpen(true)
     }
 
-    const handleSelectEvent = (event: any) => { // Wrapper event from big-calendar is complex, keeping any for wrapper but resource is typed
+    const handleSelectEvent = (event: CalendarEvent) => {
         setSelectedAppointment({
-            ...(event.resource as Appointment),
+            ...event.resource,
             appointment_date: format(event.start, 'yyyy-MM-dd'),
             appointment_time: format(event.start, 'HH:mm')
         })

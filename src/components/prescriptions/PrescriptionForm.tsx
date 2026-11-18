@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, useFieldArray } from "react-hook-form"
 import { z } from "zod"
@@ -21,6 +21,7 @@ import { createClient } from "@/lib/supabase/client"
 import { Loader2, Plus, Trash2, Save } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Medicine } from "@/types"
 
 const prescriptionSchema = z.object({
     notes: z.string().optional(),
@@ -40,16 +41,16 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
     const router = useRouter()
     const supabase = createClient()
     const [loading, setLoading] = useState(false)
-    const [medicines, setMedicines] = useState<any[]>([])
+    const [medicines, setMedicines] = useState<Medicine[]>([])
 
     // Fetch medicines for dropdown
     useEffect(() => {
         async function fetchMedicines() {
             const { data } = await supabase.from('medicine_catalog').select('*').order('name').limit(100)
-            if (data) setMedicines(data)
+            if (data) setMedicines(data as Medicine[])
         }
         fetchMedicines()
-    }, [])
+    }, [supabase])
 
     const form = useForm<PrescriptionFormValues>({
         resolver: zodResolver(prescriptionSchema),
@@ -105,8 +106,9 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
             router.push(`/prescriptions/${prescription.id}/print`) // Redirect to print view
             router.refresh()
 
-        } catch (error: any) {
-            toast.error("Failed to save prescription: " + error.message)
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Failed to save prescription"
+            toast.error("Failed to save prescription: " + msg)
             console.error(error)
         } finally {
             setLoading(false)

@@ -40,6 +40,16 @@ import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 
+interface CatalogItem {
+    id: string
+    name: string
+    type?: string
+    default_dosage?: string
+    default_frequency?: string
+    default_instructions?: string
+    category?: string
+}
+
 interface TreatmentMedicinesProps {
     treatmentId: string
     patientId: string
@@ -50,7 +60,7 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
     const router = useRouter()
     const supabase = createClient()
     const [medicines, setMedicines] = useState(initialMedicines)
-    const [catalogMedicines, setCatalogMedicines] = useState<any[]>([])
+    const [catalogMedicines, setCatalogMedicines] = useState<CatalogItem[]>([])
     const [open, setOpen] = useState(false)
     const [loading, setLoading] = useState(false)
 
@@ -146,7 +156,7 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
             toast.success("Medicine removed")
             setMedicines(medicines.filter(m => m.id !== id))
             router.refresh()
-        } catch (error) {
+        } catch (_error) {
             toast.error("An error occurred")
         }
     }

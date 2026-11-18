@@ -17,11 +17,18 @@ import {
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { cn } from "@/lib/utils"
 import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
+
+interface CatalogMedicineItem {
+    id: string
+    name: string
+    default_dosage?: string
+    default_frequency?: string
+    default_instructions?: string
+}
 
 const medicineItemSchema = z.object({
     medicine_name: z.string().min(1, "Medicine name is required"),
@@ -40,13 +47,13 @@ const templateSchema = z.object({
 export default function NewPrescriptionTemplatePage() {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
-    const [catalogMedicines, setCatalogMedicines] = useState<any[]>([])
+    const [catalogMedicines, setCatalogMedicines] = useState<CatalogMedicineItem[]>([])
     const supabase = createClient()
 
     useEffect(() => {
         const fetchMedicines = async () => {
             const { data } = await supabase.from('medicine_catalog').select('id, name, default_dosage, default_frequency, default_instructions').order('name').limit(100)
-            if (data) setCatalogMedicines(data)
+            if (data) setCatalogMedicines(data as CatalogMedicineItem[])
         }
         fetchMedicines()
     }, [supabase])

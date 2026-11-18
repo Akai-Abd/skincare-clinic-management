@@ -36,13 +36,23 @@ const templateSchema = z.object({
     medicines: z.array(medicineItemSchema).min(1, "At least one medicine is required"),
 })
 
+interface CatalogMedicineItem {
+    id: string
+    name: string
+    default_dosage?: string
+    default_frequency?: string
+    default_instructions?: string
+}
+
+type MedicineItem = z.infer<typeof medicineItemSchema>
+
 export default function EditPrescriptionTemplatePage() {
     const router = useRouter()
     const params = useParams()
     const id = params.id as string
     const [loading, setLoading] = useState(false)
     const [pageLoading, setPageLoading] = useState(true)
-    const [catalogMedicines, setCatalogMedicines] = useState<any[]>([])
+    const [catalogMedicines, setCatalogMedicines] = useState<CatalogMedicineItem[]>([])
     const supabase = createClient()
 
     const form = useForm<z.infer<typeof templateSchema>>({
@@ -66,14 +76,14 @@ export default function EditPrescriptionTemplatePage() {
                 supabase.from('medicine_catalog').select('id, name, default_dosage, default_frequency, default_instructions').order('name'),
             ])
 
-            if (meds) setCatalogMedicines(meds)
+            if (meds) setCatalogMedicines(meds as CatalogMedicineItem[])
 
             if (template) {
                 form.reset({
                     template_name: template.template_name || "",
                     skin_concern: template.skin_concern || "",
                     medicines: Array.isArray(template.medicines) && template.medicines.length > 0
-                        ? template.medicines as any[]
+                        ? (template.medicines as unknown as MedicineItem[])
                         : [{ medicine_name: "", dosage: "", frequency: "", duration: "", instructions: "" }],
                 })
             }

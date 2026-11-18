@@ -188,7 +188,7 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 router.push('/patients')
                 router.refresh()
             }
-        } catch (error: any) {
+        } catch (error: unknown) {
             toast.error("Failed to save patient")
             console.error(error)
         } finally {

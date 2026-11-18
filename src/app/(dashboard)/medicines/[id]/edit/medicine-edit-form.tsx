@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
-import { MedicineForm } from "@/components/medicines/MedicineForm"
+import { MedicineForm, MedicineFormValues } from "@/components/medicines/MedicineForm"
 import { Medicine } from "@/types"
 
 interface MedicineEditFormProps {
@@ -17,7 +17,7 @@ export function MedicineEditForm({ medicine }: MedicineEditFormProps) {
     const router = useRouter()
     const supabase = createClient()
 
-    async function onSubmit(values: any) {
+    async function onSubmit(values: MedicineFormValues) {
         try {
             const { error } = await supabase
                 .from('medicine_catalog')
@@ -26,6 +26,7 @@ export function MedicineEditForm({ medicine }: MedicineEditFormProps) {
                     category: values.category,
                     stock: values.stock,
                     unit_price: values.unit_price,
+                    min_stock_alert: values.min_stock_alert ?? 10,
                     description: values.description,
                 })
                 .eq('id', medicine.id)

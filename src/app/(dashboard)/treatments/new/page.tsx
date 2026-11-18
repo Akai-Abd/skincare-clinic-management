@@ -27,12 +27,20 @@ import { toast } from "sonner"
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 
+interface PatientOption {
+    id: string
+    full_name: string
+    patient_code: string
+}
+
 const treatmentSchema = z.object({
     patient_id: z.string().min(1, "Please select a patient."),
     treatment_date: z.date(),
     treatment_name: z.string().min(2, "Treatment name is required"),
     skin_concern: z.string().optional(),
     cost: z.string().optional(),
+    session_number: z.number().min(1, "Session number must be at least 1"),
+    total_sessions: z.number().min(1, "Total sessions must be at least 1"),
     doctor_notes: z.string().optional(),
 })
 
@@ -42,7 +50,7 @@ export default function NewTreatmentPage() {
     const defaultPatientId = searchParams.get('patientId')
 
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<any[]>([])
+    const [patients, setPatients] = useState<PatientOption[]>([])
     const [openPatientSelect, setOpenPatientSelect] = useState(false)
     const [files, setFiles] = useState<FileList | null>(null)
     const supabase = createClient()
@@ -62,6 +70,8 @@ export default function NewTreatmentPage() {
             treatment_name: "",
             skin_concern: "",
             cost: "",
+            session_number: 1,
+            total_sessions: 1,
             doctor_notes: "",
         },
     })
@@ -105,6 +115,8 @@ export default function NewTreatmentPage() {
                 treatment_name: values.treatment_name,
                 skin_concern: values.skin_concern,
                 cost: values.cost ? parseFloat(values.cost) : null,
+                session_number: values.session_number,
+                total_sessions: values.total_sessions,
                 doctor_notes: values.doctor_notes,
                 status: 'Planned',
                 before_photos: photoUrls
@@ -291,6 +303,47 @@ export default function NewTreatmentPage() {
                                     <FormLabel>Cost</FormLabel>
                                     <FormControl>
                                         <Input type="number" placeholder="0.00" {...field} />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                        <FormField
+                            control={form.control}
+                            name="session_number"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Session Number</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            placeholder="1"
+                                            {...field}
+                                            onChange={(e) => field.onChange(parseInt(e.target.value, 10) || 1)}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
+                            name="total_sessions"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Total Sessions in Course</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            placeholder="1"
+                                            {...field}
+                                            onChange={(e) => field.onChange(parseInt(e.target.value, 10) || 1)}
+                                        />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>

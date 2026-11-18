@@ -12,11 +12,13 @@ import {
 } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Search, Trash2, Edit } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Search, Trash2, Edit, Download, AlertTriangle } from "lucide-react"
 import { Medicine } from "@/types"
 import { useRouter } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
+import { exportToCSV } from "@/lib/export-csv"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -67,16 +69,47 @@ export function MedicinesTable({ medicines: initialMedicines }: MedicinesTablePr
         med.description?.toLowerCase().includes(searchQuery.toLowerCase())
     )
 
+    function handleExportCSV() {
+        if (filteredMedicines.length === 0) {
+            toast.error("No medicines to export")
+            return
+        }
+        exportToCSV(
+            `medicines-${new Date().toISOString().slice(0, 10)}`,
+            [
+                { label: "Medicine Name", key: "name" },
+                { label: "Category", key: "category" },
+                { label: "Stock", key: "stock" },
+                { label: "Unit Price (₹)", key: "unit_price" },
+                { label: "Low Stock Alert", key: "min_stock_alert" },
+                { label: "Description", key: "description" },
+            ],
+            filteredMedicines as unknown as Record<string, unknown>[]
+        )
+        toast.success(`Exported ${filteredMedicines.length} medicines to CSV`)
+    }
+
     return (
         <div className="space-y-4">
-            <div className="flex items-center relative max-w-sm">
-                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                    placeholder="Search medicines..."
-                    className="pl-9"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                />
+            <div className="flex items-center justify-between gap-2">
+                <div className="relative flex-1 max-w-sm">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        placeholder="Search medicines..."
+                        className="pl-9"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportCSV}
+                    className="flex items-center gap-1.5"
+                >
+                    <Download className="h-4 w-4" />
+                    Export CSV
+                </Button>
             </div>
 
             <div className="rounded-md border">
@@ -104,7 +137,18 @@ export function MedicinesTable({ medicines: initialMedicines }: MedicinesTablePr
                                     <div className="text-xs text-muted-foreground truncate max-w-[200px]">{med.description}</div>
                                 </TableCell>
                                 <TableCell>{med.category}</TableCell>
-                                <TableCell>{med.stock}</TableCell>
+                                <TableCell>
+                                    <div className="flex items-center gap-1.5">
+                                        <span className={(med.stock ?? 0) <= (med.min_stock_alert ?? 10) ? "text-destructive font-semibold" : ""}>
+                                            {med.stock}
+                                        </span>
+                                        {(med.stock ?? 0) <= (med.min_stock_alert ?? 10) && (
+                                            <Badge variant="destructive" className="text-[10px] px-1.5 py-0 flex items-center gap-0.5">
+                                                <AlertTriangle className="h-2.5 w-2.5" /> Low
+                                            </Badge>
+                                        )}
+                                    </div>
+                                </TableCell>
                                 <TableCell>₹{med.unit_price}</TableCell>
                                 <TableCell className="text-right">
                                     <div className="flex justify-end items-center gap-2">

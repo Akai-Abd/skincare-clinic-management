@@ -12,7 +12,7 @@ import { TreatmentWithPatient } from "@/types"
 export default async function TreatmentsPage() {
     const supabase = await createClient()
 
-    const { data: treatments, error } = await supabase
+    const { data: treatments } = await supabase
         .from('treatments')
         .select(`
       *,

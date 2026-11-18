@@ -39,11 +39,17 @@ const invoiceSchema = z.object({
 
 type InvoiceFormValues = z.infer<typeof invoiceSchema>
 
+interface PatientSelectItem {
+    id: string
+    full_name: string
+    patient_code: string
+}
+
 export function InvoiceForm() {
     const router = useRouter()
     const supabase = createClient()
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<any[]>([])
+    const [patients, setPatients] = useState<PatientSelectItem[]>([])
 
     // Fetch patients for dropdown
     useEffect(() => {
@@ -52,10 +58,11 @@ export function InvoiceForm() {
             if (data) setPatients(data)
         }
         fetchPatients()
-    }, [])
+    }, [supabase])
 
     const form = useForm<InvoiceFormValues>({
-        resolver: zodResolver(invoiceSchema),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        resolver: zodResolver(invoiceSchema) as any,
         defaultValues: {
             patient_id: "",
             payment_method: "Cash",
@@ -78,7 +85,7 @@ export function InvoiceForm() {
         setLoading(true)
         try {
             const { data: { user } } = await supabase.auth.getUser()
-            
+
             if (!user) throw new Error("Not authenticated")
 
             // 1. Create Invoice
@@ -117,8 +124,9 @@ export function InvoiceForm() {
             router.push(`/billing/${invoice.id}/print`) // Redirect to print view
             router.refresh()
 
-        } catch (error: any) {
-            toast.error("Failed to save invoice: " + error.message)
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Unknown error"
+            toast.error("Failed to save invoice: " + msg)
             console.error(error)
         } finally {
             setLoading(false)

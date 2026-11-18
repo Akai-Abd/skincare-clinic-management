@@ -95,7 +95,6 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
         if (!canvas) return
         const ctx = canvas.getContext('2d')
         if (!ctx) return
-        const dpr = window.devicePixelRatio || 1
         ctx.clearRect(0, 0, canvas.width, canvas.height)
         // Redraw baseline
         ctx.strokeStyle = '#e2e8f0'

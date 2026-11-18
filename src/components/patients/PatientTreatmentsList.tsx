@@ -33,6 +33,8 @@ interface Treatment {
     treatment_name: string
     treatment_date: string
     status: string
+    session_number?: number
+    total_sessions?: number
 }
 
 interface PatientTreatmentsListProps {
@@ -78,8 +80,15 @@ export function PatientTreatmentsList({ treatments }: PatientTreatmentsListProps
             {treatments.map((treatment) => (
                 <div key={treatment.id} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
                     <div>
-                        <div className="font-medium hover:underline">
-                            <Link href={`/treatments/${treatment.id}`}>{treatment.treatment_name}</Link>
+                        <div className="flex items-center gap-2">
+                            <span className="font-medium hover:underline">
+                                <Link href={`/treatments/${treatment.id}`}>{treatment.treatment_name}</Link>
+                            </span>
+                            {treatment.total_sessions && treatment.total_sessions > 1 && (
+                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                    Session {treatment.session_number || 1}/{treatment.total_sessions}
+                                </Badge>
+                            )}
                         </div>
                         <div className="text-sm text-muted-foreground">{format(new Date(treatment.treatment_date), "dd MMM yyyy")}</div>
                     </div>

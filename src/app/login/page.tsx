@@ -41,7 +41,7 @@ export default function LoginPage() {
             toast.success('Logged in successfully')
             router.push('/dashboard')
             router.refresh()
-        } catch (error) {
+        } catch (_error) {
             toast.error('An unexpected error occurred')
         } finally {
             setLoading(false)

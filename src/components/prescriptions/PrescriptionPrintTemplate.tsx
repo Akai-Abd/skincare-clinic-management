@@ -5,7 +5,7 @@ import { Printer, ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { format } from "date-fns"
 
-import { Prescription, Patient, Doctor, Medicine } from "@/types"
+import { Patient, Doctor } from "@/types"
 
 interface PrescriptionItem {
     id: string

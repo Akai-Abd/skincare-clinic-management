@@ -16,9 +16,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Printer, Search, Trash2, Loader2 } from "lucide-react"
+import { Printer, Search, Trash2, Loader2, Download } from "lucide-react"
 import { format } from "date-fns"
 import { InvoiceWithPatient } from "@/types"
+import { exportToCSV } from "@/lib/export-csv"
 
 interface InvoicesTableProps {
     invoices: InvoiceWithPatient[]
@@ -46,8 +47,9 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
             toast.success("Invoice deleted successfully")
             setInvoices(prev => prev.filter(inv => inv.id !== id))
             router.refresh()
-        } catch (error: any) {
-            toast.error("Failed to delete invoice: " + error.message)
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Unknown error"
+            toast.error("Failed to delete invoice: " + msg)
         } finally {
             setDeletingId(null)
         }
@@ -58,9 +60,39 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
         invoice.invoice_number?.toLowerCase().includes(searchQuery.toLowerCase())
     )
 
+    function handleExportCSV() {
+        if (filteredInvoices.length === 0) {
+            toast.error("No invoices to export")
+            return
+        }
+        const rows = filteredInvoices.map(inv => ({
+            invoice_number: inv.invoice_number,
+            patient_name: inv.patient?.full_name || "",
+            invoice_date: inv.created_at ? format(new Date(inv.created_at), "yyyy-MM-dd") : "",
+            total: inv.total,
+            status: inv.status,
+            payment_status: inv.payment_status || "",
+            payment_method: inv.payment_method || "",
+        }))
+        exportToCSV(
+            `invoices-${new Date().toISOString().slice(0, 10)}`,
+            [
+                { label: "Invoice Number", key: "invoice_number" },
+                { label: "Patient Name", key: "patient_name" },
+                { label: "Date", key: "invoice_date" },
+                { label: "Total (₹)", key: "total" },
+                { label: "Status", key: "status" },
+                { label: "Payment Status", key: "payment_status" },
+                { label: "Payment Method", key: "payment_method" },
+            ],
+            rows
+        )
+        toast.success(`Exported ${filteredInvoices.length} invoices to CSV`)
+    }
+
     return (
         <div className="space-y-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
                 <div className="relative flex-1 max-w-sm">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -71,6 +103,15 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
                 </div>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportCSV}
+                    className="flex items-center gap-1.5"
+                >
+                    <Download className="h-4 w-4" />
+                    Export CSV
+                </Button>
             </div>
 
             <div className="border rounded-md">

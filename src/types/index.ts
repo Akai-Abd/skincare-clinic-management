@@ -34,6 +34,7 @@ export interface Medicine {
     category?: string
     stock?: number
     unit_price?: number
+    min_stock_alert?: number
     created_at?: string
 }
 
@@ -74,6 +75,8 @@ export interface Treatment {
     patient_id: string
     notes?: string
     cost?: number
+    session_number?: number
+    total_sessions?: number
     patients?: Patient // Joined relation
 }
 

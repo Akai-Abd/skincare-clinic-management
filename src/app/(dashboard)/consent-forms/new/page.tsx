@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/popover"
 import { toast } from "sonner"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft, ShieldCheck, FileText, Camera, Syringe, Heart, ChevronsUpDown, Check, Calendar } from "lucide-react"
+import { ArrowLeft, ShieldCheck, FileText, Camera, Syringe, Heart, ChevronsUpDown, Check } from "lucide-react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 

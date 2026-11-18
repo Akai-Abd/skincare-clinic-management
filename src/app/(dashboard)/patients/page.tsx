@@ -11,7 +11,7 @@ import { Patient } from "@/types"
 export default async function PatientsPage() {
     const supabase = await createClient()
 
-    const { data: patients, error } = await supabase
+    const { data: patients } = await supabase
         .from('patients')
         .select('*')
         .order('created_at', { ascending: false })

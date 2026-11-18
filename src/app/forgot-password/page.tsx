@@ -29,7 +29,7 @@ export default function ForgotPasswordPage() {
             } else {
                 toast.success('Check your email for the password reset link')
             }
-        } catch (error) {
+        } catch (_error) {
             toast.error('An unexpected error occurred')
         } finally {
             setLoading(false)

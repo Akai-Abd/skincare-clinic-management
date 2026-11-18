@@ -13,9 +13,11 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
-import { Search } from "lucide-react"
+import { Search, Download } from "lucide-react"
 import { format } from "date-fns"
 import { TreatmentWithPatient } from "@/types"
+import { exportToCSV } from "@/lib/export-csv"
+import { toast } from "sonner"
 
 interface TreatmentsTableProps {
     treatments: TreatmentWithPatient[]
@@ -30,9 +32,41 @@ export function TreatmentsTable({ treatments: initialTreatments }: TreatmentsTab
         t.patients?.patient_code?.toLowerCase().includes(searchQuery.toLowerCase())
     )
 
+    function handleExportCSV() {
+        if (filteredTreatments.length === 0) {
+            toast.error("No treatments to export")
+            return
+        }
+        const rows = filteredTreatments.map(t => ({
+            treatment_date: t.treatment_date ? format(new Date(t.treatment_date), "yyyy-MM-dd") : "",
+            patient_name: t.patients?.full_name || "",
+            patient_code: t.patients?.patient_code || "",
+            treatment_name: t.treatment_name,
+            session: t.total_sessions && t.total_sessions > 1 ? `Session ${t.session_number || 1}/${t.total_sessions}` : "Single",
+            skin_concern: t.skin_concern || "",
+            cost: t.cost || 0,
+            status: t.status,
+        }))
+        exportToCSV(
+            `treatments-${new Date().toISOString().slice(0, 10)}`,
+            [
+                { label: "Date", key: "treatment_date" },
+                { label: "Patient Name", key: "patient_name" },
+                { label: "Patient Code", key: "patient_code" },
+                { label: "Treatment", key: "treatment_name" },
+                { label: "Session", key: "session" },
+                { label: "Concern", key: "skin_concern" },
+                { label: "Cost (₹)", key: "cost" },
+                { label: "Status", key: "status" },
+            ],
+            rows
+        )
+        toast.success(`Exported ${filteredTreatments.length} treatments to CSV`)
+    }
+
     return (
         <div className="space-y-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
                 <div className="relative flex-1 max-w-sm">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -43,6 +77,15 @@ export function TreatmentsTable({ treatments: initialTreatments }: TreatmentsTab
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
                 </div>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportCSV}
+                    className="flex items-center gap-1.5"
+                >
+                    <Download className="h-4 w-4" />
+                    Export CSV
+                </Button>
             </div>
 
             <div className="border rounded-lg">
@@ -76,7 +119,16 @@ export function TreatmentsTable({ treatments: initialTreatments }: TreatmentsTab
                                             <span className="text-xs text-muted-foreground">{treatment.patients?.patient_code}</span>
                                         </div>
                                     </TableCell>
-                                    <TableCell>{treatment.treatment_name}</TableCell>
+                                    <TableCell>
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-medium">{treatment.treatment_name}</span>
+                                            {treatment.total_sessions && treatment.total_sessions > 1 && (
+                                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                                                    Session {treatment.session_number || 1}/{treatment.total_sessions}
+                                                </Badge>
+                                            )}
+                                        </div>
+                                    </TableCell>
                                     <TableCell>{treatment.skin_concern || "--"}</TableCell>
                                     <TableCell>
                                         <Badge variant={treatment.status === 'Completed' ? 'default' : 'outline'}>

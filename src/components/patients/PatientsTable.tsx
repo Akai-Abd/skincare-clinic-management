@@ -15,9 +15,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Edit, Trash2, Eye, Search } from "lucide-react"
+import { Edit, Trash2, Eye, Search, Download } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { toast } from "sonner"
+import { exportToCSV } from "@/lib/export-csv"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -76,9 +77,32 @@ export function PatientsTable({ patients: initialPatients }: PatientsTableProps)
         patient.phone?.includes(searchQuery)
     )
 
+    function handleExportCSV() {
+        if (filteredPatients.length === 0) {
+            toast.error("No patients to export")
+            return
+        }
+        exportToCSV(
+            `patients-${new Date().toISOString().slice(0, 10)}`,
+            [
+                { label: "Patient Code", key: "patient_code" },
+                { label: "Full Name", key: "full_name" },
+                { label: "Age", key: "age" },
+                { label: "Gender", key: "gender" },
+                { label: "Phone", key: "phone" },
+                { label: "Email", key: "email" },
+                { label: "Skin Type", key: "skin_type" },
+                { label: "Status", key: "status" },
+                { label: "Created At", key: "created_at" },
+            ],
+            filteredPatients as unknown as Record<string, unknown>[]
+        )
+        toast.success(`Exported ${filteredPatients.length} patients to CSV`)
+    }
+
     return (
         <div className="space-y-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
                 <div className="relative flex-1 max-w-sm">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -89,6 +113,15 @@ export function PatientsTable({ patients: initialPatients }: PatientsTableProps)
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
                 </div>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportCSV}
+                    className="flex items-center gap-1.5"
+                >
+                    <Download className="h-4 w-4" />
+                    Export CSV
+                </Button>
             </div>
             <div className="border rounded-lg overflow-x-auto">
                 <Table>
@@ -189,9 +222,10 @@ export function PatientsTable({ patients: initialPatients }: PatientsTableProps)
                                                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                                                         <AlertDialogAction
                                                             onClick={() => handleDelete(patient.id)}
+                                                            disabled={isDeleting}
                                                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                                         >
-                                                            Delete
+                                                            {isDeleting ? "Deleting..." : "Delete"}
                                                         </AlertDialogAction>
                                                     </AlertDialogFooter>
                                                 </AlertDialogContent>

@@ -1,27 +1,28 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Calendar, Syringe, X, Check, ChevronRight } from 'lucide-react'
+import { Bell, Calendar, Syringe, X, Check, ChevronRight, Pill } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { format, parseISO, isToday, isTomorrow, formatDistanceToNow } from 'date-fns'
 import Link from 'next/link'
 
 interface Notification {
     id: string
-    type: 'appointment' | 'treatment' | 'billing'
+    type: 'appointment' | 'treatment' | 'billing' | 'inventory'
     title: string
     subtitle: string
     time: string
     href: string
     read: boolean
     color: string
-    icon: 'calendar' | 'syringe' | 'billing'
+    icon: 'calendar' | 'syringe' | 'billing' | 'pill'
 }
 
 function NotificationIcon({ icon, color }: { icon: Notification['icon']; color: string }) {
     const cls = 'w-4 h-4'
     if (icon === 'calendar') return <Calendar className={cls} style={{ color }} />
     if (icon === 'syringe') return <Syringe className={cls} style={{ color }} />
+    if (icon === 'pill') return <Pill className={cls} style={{ color }} />
     return <Bell className={cls} style={{ color }} />
 }
 
@@ -80,8 +81,31 @@ export function NotificationDropdown() {
                 .select('id, treatment_date, treatment_name, cost, patient:patients(full_name)')
                 .order('treatment_date', { ascending: false })
                 .limit(3),
-        ]).then(([{ data: apts }, { data: txs }]) => {
+            // Low stock medicines
+            supabase
+                .from('medicine_catalog')
+                .select('id, name, stock, min_stock_alert')
+                .limit(50),
+        ]).then(([{ data: apts }, { data: txs }, { data: meds }]) => {
             const items: Notification[] = []
+
+            // Low-stock alerts first
+            ;(meds || []).forEach(med => {
+                const threshold = med.min_stock_alert ?? 10
+                if ((med.stock ?? 0) <= threshold) {
+                    items.push({
+                        id: `med-${med.id}`,
+                        type: 'inventory',
+                        title: `Low Stock: ${med.name}`,
+                        subtitle: `Only ${med.stock ?? 0} remaining in inventory (Threshold: ${threshold})`,
+                        time: 'Low Stock',
+                        href: '/medicines',
+                        read: false,
+                        color: '#f43f5e',
+                        icon: 'pill',
+                    })
+                }
+            })
 
             ;(apts || []).forEach(apt => {
                 const dateStr = apt.appointment_date

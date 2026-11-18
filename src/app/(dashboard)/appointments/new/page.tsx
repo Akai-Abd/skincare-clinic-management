@@ -14,7 +14,6 @@ import {
     FormLabel,
     FormMessage,
 } from "@/components/ui/form"
-import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command"
@@ -27,6 +26,12 @@ import { createClient } from "@/lib/supabase/client"
 import Link from "next/link"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
+interface PatientOption {
+    id: string
+    full_name: string
+    patient_code: string
+}
+
 const appointmentSchema = z.object({
     patient_id: z.string().min(1, "Please select a patient."),
     appointment_date: z.date(),
@@ -37,7 +42,7 @@ const appointmentSchema = z.object({
 export default function NewAppointmentPage() {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<any[]>([])
+    const [patients, setPatients] = useState<PatientOption[]>([])
     const [openPatientSelect, setOpenPatientSelect] = useState(false)
     const supabase = createClient()
 
@@ -50,7 +55,7 @@ export default function NewAppointmentPage() {
     }, [supabase])
 
     const form = useForm<z.infer<typeof appointmentSchema>>({
-        resolver: zodResolver(appointmentSchema) as any,
+        resolver: zodResolver(appointmentSchema),
         defaultValues: {
             patient_id: "",
             type: "",

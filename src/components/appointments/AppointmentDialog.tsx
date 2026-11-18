@@ -37,6 +37,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import { createClient } from "@/lib/supabase/client"
 import { createAppointment, updateAppointment, deleteAppointment } from "@/actions/appointments"
+import { Appointment } from "@/types"
 
 const appointmentSchema = z.object({
     patient_id: z.string().min(1, "Patient is required"),
@@ -51,11 +52,16 @@ const appointmentSchema = z.object({
 
 type AppointmentFormValues = z.infer<typeof appointmentSchema>
 
+interface PatientSelectOption {
+    id: string
+    full_name: string
+}
+
 interface AppointmentDialogProps {
     open: boolean
     onOpenChange: (open: boolean) => void
     initialDate?: Date
-    initialAppointment?: any // If editing
+    initialAppointment?: Appointment | null // If editing
     onSuccess?: () => void
 }
 
@@ -68,12 +74,12 @@ export function AppointmentDialog({
 }: AppointmentDialogProps) {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<any[]>([])
-    const supabase = createClient()
+    const [patients, setPatients] = useState<PatientSelectOption[]>([])
 
     // Fetch patients
     useEffect(() => {
         if (open) {
+            const supabase = createClient()
             const fetchPatients = async () => {
                 const { data } = await supabase.from('patients').select('id, full_name').order('full_name')
                 if (data) setPatients(data)
@@ -83,6 +89,7 @@ export function AppointmentDialog({
     }, [open])
 
     const form = useForm<AppointmentFormValues>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         resolver: zodResolver(appointmentSchema) as any,
         defaultValues: {
             patient_id: "",
@@ -104,8 +111,8 @@ export function AppointmentDialog({
                 appointment_date: initialAppointment.appointment_date,
                 appointment_time: initialAppointment.appointment_time, // Ensure this is HH:mm
                 duration: initialAppointment.duration || 30,
-                type: initialAppointment.type,
-                status: initialAppointment.status,
+                type: initialAppointment.type || "Consultation",
+                status: (initialAppointment.status as AppointmentFormValues['status']) || "scheduled",
                 notes: initialAppointment.notes || "",
             })
         } else if (initialDate) {
@@ -132,8 +139,9 @@ export function AppointmentDialog({
             onOpenChange(false)
             if (onSuccess) onSuccess()
             router.refresh()
-        } catch (error: any) {
-            toast.error(error.message)
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Failed to save appointment"
+            toast.error(msg)
         } finally {
             setLoading(false)
         }
@@ -151,8 +159,9 @@ export function AppointmentDialog({
             onOpenChange(false)
             if (onSuccess) onSuccess()
             router.refresh()
-        } catch (error: any) {
-            toast.error(error.message)
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Failed to delete appointment"
+            toast.error(msg)
         } finally {
             setLoading(false)
         }

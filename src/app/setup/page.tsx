@@ -105,8 +105,9 @@ export default function SetupPage() {
                 setTimeout(() => router.push('/dashboard'), 1500)
             }
 
-        } catch (e: any) {
-            setMsg('Error: ' + e.message)
+        } catch (e: unknown) {
+            const errorMsg = e instanceof Error ? e.message : 'Unknown error'
+            setMsg('Error: ' + errorMsg)
         } finally {
             setLoading(false)
         }

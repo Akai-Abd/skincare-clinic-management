@@ -1,7 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
@@ -25,10 +24,11 @@ const medicineSchema = z.object({
     category: z.string().min(1, "Category is required"),
     stock: z.coerce.number().min(0, "Stock cannot be negative"),
     unit_price: z.coerce.number().min(0, "Price cannot be negative"),
+    min_stock_alert: z.coerce.number().min(0, "Threshold cannot be negative").default(10),
     description: z.string().optional(),
 })
 
-type MedicineFormValues = z.infer<typeof medicineSchema>
+export type MedicineFormValues = z.infer<typeof medicineSchema>
 
 interface MedicineFormProps {
     initialData?: Medicine | null
@@ -40,12 +40,14 @@ export function MedicineForm({ initialData, onSubmit, submitLabel = "Save Medici
     const [loading, setLoading] = useState(false)
 
     const form = useForm<MedicineFormValues>({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         resolver: zodResolver(medicineSchema) as any,
         defaultValues: {
             name: initialData?.name || "",
             category: initialData?.category || "",
             stock: initialData?.stock || 0,
             unit_price: initialData?.unit_price || 0,
+            min_stock_alert: initialData?.min_stock_alert ?? 10,
             description: initialData?.description || "",
         },
     })
@@ -119,19 +121,35 @@ export function MedicineForm({ initialData, onSubmit, submitLabel = "Save Medici
                     />
                 </div>
 
-                <FormField
-                    control={form.control}
-                    name="unit_price"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel>Unit Price (₹)</FormLabel>
-                            <FormControl>
-                                <Input type="number" step="0.01" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                        </FormItem>
-                    )}
-                />
+                <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                        control={form.control}
+                        name="unit_price"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Unit Price (₹)</FormLabel>
+                                <FormControl>
+                                    <Input type="number" step="0.01" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+
+                    <FormField
+                        control={form.control}
+                        name="min_stock_alert"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Low Stock Alert Threshold</FormLabel>
+                                <FormControl>
+                                    <Input type="number" placeholder="10" {...field} />
+                                </FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )}
+                    />
+                </div>
 
                 <FormField
                     control={form.control}

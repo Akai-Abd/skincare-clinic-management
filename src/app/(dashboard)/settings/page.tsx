@@ -367,7 +367,7 @@ export default function SettingsPage() {
                                     <div className="sticky top-6">
                                         <div className="border rounded-lg shadow-sm overflow-hidden bg-gray-50/50 max-w-sm mx-auto">
                                             <PrintPreview
-                                                settings={watchedSettings as any}
+                                                settings={watchedSettings as Parameters<typeof PrintPreview>[0]['settings']}
                                                 logoUrl={watchedLogo}
                                                 clinicName={watchedClinicName}
                                                 clinicAddress={watchedClinicAddress}

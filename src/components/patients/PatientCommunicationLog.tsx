@@ -2,7 +2,6 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
@@ -38,7 +37,7 @@ interface PatientCommunicationLogProps {
     logs: CommunicationLog[]
 }
 
-const typeIcons: Record<string, any> = {
+const typeIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     call: Phone,
     whatsapp: MessageCircle,
     email: Mail,
@@ -120,7 +119,7 @@ export function PatientCommunicationLog({ patientId, logs: initialLogs }: Patien
             toast.success("Log deleted")
             setLogs(logs.filter(l => l.id !== id))
             router.refresh()
-        } catch (error) {
+        } catch (_error) {
             toast.error("An error occurred")
         }
     }

@@ -38,8 +38,9 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
             if (error) throw error
             toast.success("Invoice marked as paid")
             router.refresh()
-        } catch (error: any) {
-            toast.error("Error updating invoice: " + error.message)
+        } catch (error: unknown) {
+            const msg = error instanceof Error ? error.message : "Failed to update invoice"
+            toast.error("Error updating invoice: " + msg)
         } finally {
             setLoading(false)
         }

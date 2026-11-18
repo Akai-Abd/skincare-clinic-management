@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { createClient } from "@/lib/supabase/server"
+import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts"
 import Link from "next/link"
 import { KPICard } from "@/components/dashboard/KPICard"
@@ -13,14 +13,10 @@ import {
 export const metadata: Metadata = { title: "Dashboard" }
 
 export default async function DashboardPage() {
-    const supabase = await createClient()
-
-    const { data: { user } } = await supabase.auth.getUser()
-    let doctorName = user?.user_metadata?.full_name || ''
-    if (!doctorName && user?.id) {
-        const { data: doc } = await supabase.from('doctors').select('full_name').eq('id', user.id).maybeSingle()
-        if (doc?.full_name) doctorName = doc.full_name
-    }
+    const [supabase, user] = await Promise.all([
+        createClient(),
+        getAuthUser(),
+    ])
 
     const today = new Date()
     const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -29,10 +25,13 @@ export default async function DashboardPage() {
     })
     const formattedToday = formatter.format(today)
 
-    // Bound data queries to last 6 months for sparklines/trends
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
-    const sixMonthsAgoStr = formatter.format(sixMonthsAgo)
+    // Bound sparklines/trends query to 2 months (covers 7-week sparklines + MoM trend)
+    const trendWindow = subMonths(today, 2)
+    const trendWindowStr = formatter.format(trendWindow)
+
+    const docPromise = (!user?.user_metadata?.full_name && user?.id)
+        ? supabase.from('doctors').select('full_name').eq('id', user.id).maybeSingle()
+        : Promise.resolve({ data: null })
 
     const [
         { count: totalPatients },
@@ -44,17 +43,21 @@ export default async function DashboardPage() {
         { data: allAppointments },
         { data: upcomingAppointments },
         { data: patients },
+        docResult,
     ] = await Promise.all([
         supabase.from('patients').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('invoices').select('total, invoice_date').gte('invoice_date', sixMonthsAgoStr).order('invoice_date', { ascending: false }),
-        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').gte('treatment_date', sixMonthsAgoStr).order('treatment_date', { ascending: false }),
+        supabase.from('invoices').select('total, invoice_date').gte('invoice_date', trendWindowStr).order('invoice_date', { ascending: false }),
+        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern').gte('treatment_date', trendWindowStr).order('treatment_date', { ascending: false }),
         supabase.from('treatments').select('id, treatment_date, treatment_name, cost, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
-        supabase.from('appointments').select('appointment_date').gte('appointment_date', sixMonthsAgoStr).order('appointment_date', { ascending: false }),
+        supabase.from('appointments').select('appointment_date').gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
-        supabase.from('patients').select('created_at').gte('created_at', sixMonthsAgo.toISOString()).order('created_at', { ascending: false }),
+        supabase.from('patients').select('created_at').gte('created_at', trendWindow.toISOString()).order('created_at', { ascending: false }),
+        docPromise,
     ])
+
+    const doctorName = user?.user_metadata?.full_name || docResult?.data?.full_name || 'Doctor'
 
     const totalRevenue = invoices?.reduce((sum, inv) => sum + (inv.total || 0), 0) || 0
 
@@ -185,12 +188,11 @@ export default async function DashboardPage() {
             </div>
 
             {/* Charts */}
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
             <DashboardCharts
-                recentTreatments={(recentTreatments || []) as any}
-                allTreatments={(treatments || []) as any}
+                recentTreatments={(recentTreatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['recentTreatments']}
+                allTreatments={(treatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['allTreatments']}
                 invoices={invoices || []}
-                upcomingAppointments={(upcomingAppointments || []) as any}
+                upcomingAppointments={(upcomingAppointments || []) as unknown as Parameters<typeof DashboardCharts>[0]['upcomingAppointments']}
             />
         </div>
     )

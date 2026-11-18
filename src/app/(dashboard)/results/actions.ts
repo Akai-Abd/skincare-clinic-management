@@ -52,8 +52,9 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
         revalidatePath('/results')
         return { success: true }
 
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('deleteTreatmentPhoto error:', error)
-        return { success: false, error: error.message || 'Failed to delete photo' }
+        const msg = error instanceof Error ? error.message : 'Failed to delete photo'
+        return { success: false, error: msg }
     }
 }
