@@ -5,7 +5,7 @@
 | Field               | Value                                                |
 | ------------------- | ---------------------------------------------------- |
 | **Product Name**    | SkinCare Clinic Pro                                  |
-| **Version**         | 0.2.0                                                |
+| **Version**         | 0.2.1                                                |
 | **Repository**      | https://github.com/Akai-Abd/skincare-clinic-management |
 | **Author**          | Akai-Abd                                             |
 | **Last Updated**    | 2026-11-18                                           |

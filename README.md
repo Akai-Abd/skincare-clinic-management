@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Deploy-Vercel-black?style=for-the-badge&logo=vercel" alt="Vercel" />
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
-  <img src="https://img.shields.io/badge/Version-0.2.0-blue?style=for-the-badge" alt="Version 0.2.0" />
+  <img src="https://img.shields.io/badge/Version-0.2.1-blue?style=for-the-badge" alt="Version 0.2.1" />
 </p>
 
 A production-grade, full-stack clinic management system purpose-built for dermatologists and skincare practices. Built with Next.js 16 (App Router, Server Actions) and Supabase (PostgreSQL, Auth, Storage, RLS).
