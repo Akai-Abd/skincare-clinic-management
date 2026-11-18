@@ -12,7 +12,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Deploy-Vercel-black?style=for-the-badge&logo=vercel" alt="Vercel" />
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
-  <img src="https://img.shields.io/badge/Version-0.2.1-blue?style=for-the-badge" alt="Version 0.2.1" />
+  <img src="https://img.shields.io/badge/Version-0.2.2-blue?style=for-the-badge" alt="Version 0.2.2" />
 </p>
 
 A production-grade, full-stack clinic management system purpose-built for dermatologists and skincare practices. Built with Next.js 16 (App Router, Server Actions) and Supabase (PostgreSQL, Auth, Storage, RLS).
@@ -27,12 +27,13 @@ A production-grade, full-stack clinic management system purpose-built for dermat
 - **📊 Analytics Dashboard:** Glassmorphism UI with 4 KPI cards (Patients, Today's Appointments, Treatments, Revenue in ₹ INR), 7-week sparklines, revenue area charts, procedure breakdowns, and live activity feeds.
 - **👤 Patient Management:** Complete records with auto-generated patient codes (`PT-xxx`), skin types, medical history, allergies, and tabbed histories (appointments, treatments, prescriptions, consent forms, communication logs).
 - **📅 Appointment Scheduling:** Interactive calendar (`react-big-calendar`) with booking dialog, status tracking (scheduled, completed, cancelled, no-show), and patient quick-search.
-- **💉 Treatment Tracking & Medicines:** Clinical treatment logs with skin concerns, granular medicine administration (dosage, frequency, timing, duration), and before/after photo tracking.
+- **💉 Treatment Tracking & Medicines:** Clinical treatment logs with skin concerns, multi-session course counters (`session_number` of `total_sessions`), granular medicine administration (dosage, frequency, timing, duration), and before/after photo tracking.
 - **🖼️ Results & Photo Gallery:** Secure before/after clinical photo management stored in Supabase Storage (`treatment-photos`).
 - **📋 Consent Forms:** Digital consent forms (general, procedure, photography, anesthesia) with integrated HTML5 canvas signature pad capture.
 - **💊 Prescriptions & Rx Templates:** Reusable prescription templates by skin concern and printable Rx layouts featuring clinic branding.
-- **🏷️ Treatment Catalog & Medicine Inventory:** Configurable service catalog with duration/pricing and medicine stock inventory tracking.
+- **🏷️ Treatment Catalog & Medicine Inventory:** Configurable service catalog with duration/pricing and medicine stock inventory tracking with low-stock threshold alerts (`min_stock_alert`) and notification center badges.
 - **💰 Invoicing & Billing:** Line-item invoice generation, payment method and status tracking, INR currency formatting, and dedicated print views.
+- **📤 Data Export (CSV):** Zero-dependency browser CSV export across Patients, Invoices, Medicines, and Treatments for seamless accounting and reporting.
 - **📞 Communication Logs:** Patient contact logs across calls, WhatsApp, email, and SMS.
 - **⚙️ Clinic Branding & Print Settings:** Doctor profile, clinic logo upload, custom print headers/footers, and live print preview.
 - **🔒 Authentication & Security:** Supabase Auth (SSR session cookies), password reset/recovery, dedicated auth error handling, and PostgreSQL Row Level Security (RLS) policies on all tables.
@@ -94,6 +95,7 @@ Apply the SQL migrations to your Supabase project in order (via Supabase SQL Edi
 
 1. `supabase/migrations/20260101_initial_schema.sql` — Core tables, foreign keys, indexes, and RLS policies
 2. `supabase/migrations/20260507_consent_forms.sql` — Consent forms table and RLS policies
+3. `supabase/migrations/20261118_low_stock_and_sessions.sql` — Low-stock threshold alerts and multi-session course counters
 
 Ensure the following Supabase Storage buckets exist:
 - `treatment-photos` (Public or signed access for treatment before/after images)
@@ -132,6 +134,7 @@ Open [http://localhost:3000](http://localhost:3000). On first run, complete init
 │   │   ├── ui/                   # shadcn/ui primitives
 │   │   └── ...                   # Billing, prescriptions, inventory
 │   ├── lib/
+│   │   ├── export-csv.ts         # Zero-dependency browser CSV export utility
 │   │   ├── supabase/             # Supabase SSR client, server, and middleware
 │   │   └── utils.ts              # Styling & helper utilities
 │   └── types/                    # TypeScript interfaces

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.2.2] - 2026-11-19
+
+### 🔔 Inventory & Clinical Enhancements
+- **Low-Stock Inventory Alerts:** Added configurable `min_stock_alert` threshold to `medicines` table with database migration (`20261118_low_stock_and_sessions.sql`). Added visual amber warning badges to `MedicinesTable` when stock drops below threshold, and proactive alerts inside `NotificationDropdown` to prevent stockouts during clinical procedures.
+- **Multi-Session Treatment Tracking:** Added `session_number` and `total_sessions` to `treatments` table with database migration. Added inputs in `TreatmentForm`, session badges (e.g., `Session 2 of 5`) in `TreatmentsTable`, and course progress counters in patient treatment histories.
+
+### 📤 Data Export
+- **Zero-Dependency CSV Exports:** Added browser-based `exportToCSV` utility (`src/lib/export-csv.ts`) with custom column mappers and sanitization. Added one-click "Export CSV" buttons to `PatientsTable`, `InvoicesTable`, `MedicinesTable`, and `TreatmentsTable`.
+
+### ⚡ Performance & SSR Optimizations
+- **Auth Session Memoization:** Wrapped server-side `getAuthUser()` in React's `cache()` in `src/lib/supabase/server.ts` to deduplicate repetitive `auth.getUser()` network round-trips within the same SSR request lifecycle.
+- **Dashboard Server Parallelization:** Parallelized doctor profile lookup with dashboard metric aggregation using `Promise.all` and removed invalid column queries.
+- **Sparkline Query Optimization:** Reduced historical data aggregation window for sparklines from 6 months to 2 months, cutting query processing and payload sizes.
+
+### 🧹 Code Quality & Strict Type Safety
+- **Zero-Warning ESLint Clean-up:** Resolved all 56 ESLint warnings across 30+ files (unused variables, hooks dependencies, unescaped entities, explicit any casts).
+- **TypeScript Strictness:** Fixed schema variance with React Hook Form and Zod on treatment forms and medicine dialogues; verified 100% clean type compilation with `npx tsc --noEmit`.
+
+---
+
 ## [0.2.1] - 2026-11-18
 
 ### 🔒 Security & Authentication

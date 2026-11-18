@@ -5,10 +5,10 @@
 | Field               | Value                                                |
 | ------------------- | ---------------------------------------------------- |
 | **Product Name**    | SkinCare Clinic Pro                                  |
-| **Version**         | 0.2.1                                                |
+| **Version**         | 0.2.2                                                |
 | **Repository**      | https://github.com/Akai-Abd/skincare-clinic-management |
 | **Author**          | Akai-Abd                                             |
-| **Last Updated**    | 2026-11-18                                           |
+| **Last Updated**    | 2026-11-19                                           |
 | **Status**          | Active — In Production                               |
 | **License**         | MIT                                                  |
 | **Deployment**      | Vercel (Edge + Serverless)                           |
@@ -220,6 +220,7 @@ Each KPI card includes a 7-week sparkline (weekly aggregation) and gradient styl
 | Auto-generated patient codes         | ✅ Implemented |
 | Tabbed detail view (appointments, treatments, prescriptions, consent forms, communication logs) | ✅ Implemented |
 | Quick action buttons on profile      | ✅ Implemented |
+| CSV data export (patients list)      | ✅ Implemented (v0.2.2) |
 
 **Patient Data Model:**
 
@@ -307,6 +308,8 @@ interface Appointment {
 | Skin concern tracking                   | ✅ Implemented |
 | Cost per treatment                      | ✅ Implemented |
 | Status tracking (Completed, Scheduled)  | ✅ Implemented |
+| Multi-session course tracking (N of M)  | ✅ Implemented (v0.2.2) |
+| CSV data export (treatments list)       | ✅ Implemented (v0.2.2) |
 
 **Treatment Data Model:**
 
@@ -320,6 +323,8 @@ interface Treatment {
     patient_id: string
     notes?: string
     cost?: number
+    session_number?: number     // e.g. Session 2 of 5 (default: 1)
+    total_sessions?: number     // Total planned course sessions (default: 1)
     before_photos?: string[]    // Supabase Storage URLs
     after_photos?: string[]     // Supabase Storage URLs
     patients?: Patient
@@ -388,7 +393,10 @@ interface TreatmentCatalogItem {
 | Create / Edit medicines              | ✅ Implemented |
 | Category classification              | ✅ Implemented |
 | Stock tracking                       | ✅ Implemented |
+| Low-stock alerts (min_stock_alert)   | ✅ Implemented (v0.2.2) |
+| Low-stock badges & notification bell | ✅ Implemented (v0.2.2) |
 | Unit price                           | ✅ Implemented |
+| CSV data export (medicines list)     | ✅ Implemented (v0.2.2) |
 
 **Medicine Data Model:**
 
@@ -399,6 +407,7 @@ interface Medicine {
     description?: string
     category?: string
     stock?: number
+    min_stock_alert?: number    // Minimum threshold before triggering alert (default: 5)
     unit_price?: number
     created_at?: string
 }
@@ -473,6 +482,7 @@ interface PrescriptionTemplate {
 | Payment status tracking (paid, pending, cancelled) | ✅ Implemented |
 | Payment method recording             | ✅ Implemented |
 | INR currency formatting              | ✅ Implemented |
+| CSV data export (invoices list)      | ✅ Implemented (v0.2.2) |
 
 **Invoice Data Model:**
 
@@ -846,6 +856,8 @@ erDiagram
         text status
         text notes
         numeric cost
+        integer session_number
+        integer total_sessions
         text[] before_photos
         text[] after_photos
     }
@@ -882,6 +894,7 @@ erDiagram
         text description
         text category
         integer stock
+        integer min_stock_alert
         numeric unit_price
         timestamptz created_at
     }
@@ -965,10 +978,11 @@ erDiagram
 1. **`treatment-photos`** — Before/after treatment images
 2. **`clinic-assets`** — Clinic logos and branding assets
 
-### 8.4 Supabase Migrations (2)
+### 8.4 Supabase Migrations (3)
 
 1. **`20260101_initial_schema.sql`** — Comprehensive baseline migration creating 11 core tables (`doctors`, `patients`, `appointments`, `treatments`, `treatment_medicines`, `treatment_catalog`, `medicines`, `prescriptions`, `prescription_templates`, `invoices`, `communication_logs`), indexes, foreign key relationships with cascading deletes, and Row Level Security (RLS) policies.
 2. **`20260507_consent_forms.sql`** — Migration creating the `consent_forms` table, check constraints on form types and statuses, foreign keys, and RLS policies for doctor-scoped consent management.
+3. **`20261118_low_stock_and_sessions.sql`** — Migration adding `min_stock_alert` (INTEGER DEFAULT 5) to `medicines`, and `session_number` (INTEGER DEFAULT 1) and `total_sessions` (INTEGER DEFAULT 1) to `treatments` for dermatology course tracking.
 
 ---
 
@@ -1017,7 +1031,8 @@ skincare-clinic-management/
 ├── supabase/
 │   └── migrations/                 # SQL migration files
 │       ├── 20260101_initial_schema.sql # Core baseline schema (11 tables + RLS)
-│       └── 20260507_consent_forms.sql   # Consent forms schema + RLS
+│       ├── 20260507_consent_forms.sql   # Consent forms schema + RLS
+│       └── 20261118_low_stock_and_sessions.sql # Low-stock alerts & multi-session tracking
 └── src/
     ├── actions/                    # Next.js Server Actions
     │   ├── appointments.ts
@@ -1074,10 +1089,11 @@ skincare-clinic-management/
     │   ├── ui/                     # shadcn/ui primitives (25)
     │   └── theme-provider.tsx      # next-themes provider
     ├── lib/
+    │   ├── export-csv.ts           # Browser CSV export utility
     │   ├── utils.ts                # cn() utility (clsx + tailwind-merge)
     │   └── supabase/
     │       ├── client.ts           # Browser Supabase client
-    │       ├── server.ts           # Server Supabase client (cookies)
+    │       ├── server.ts           # Server Supabase client with React cache() memoization
     │       └── middleware.ts       # Session refresh logic
     └── types/
         └── index.ts                # All TypeScript interfaces (185 lines)
@@ -1089,7 +1105,7 @@ skincare-clinic-management/
 
 | Requirement          | Implementation                                              |
 | -------------------- | ----------------------------------------------------------- |
-| **Performance**      | Server Components for data fetching, `Promise.all` for parallel queries, Vercel Edge, `@vercel/speed-insights` |
+| **Performance**      | Server Components for data fetching, React `cache()` auth session memoization, `Promise.all` for parallel queries, Vercel Edge, `@vercel/speed-insights` |
 | **Security**         | Supabase RLS, server-side auth enforcement, middleware session validation, env vars via `.env.local` (git-ignored) |
 | **Accessibility**    | Radix UI primitives (ARIA-compliant), semantic HTML, keyboard navigation |
 | **Responsiveness**   | Mobile-first responsive grid, collapsible sidebar, mobile drawer |
@@ -1134,8 +1150,8 @@ npm run lint       # Run ESLint
 | P2       | Patient self-service portal                      | 🔲 Planned  |
 | P2       | Stripe / Razorpay payment integration            | 🔲 Planned  |
 | P3       | Multi-branch clinic support                      | 🔲 Planned  |
-| P3       | Inventory alerts (low stock)                     | 🔲 Planned  |
-| P3       | Export reports (PDF, CSV)                         | 🔲 Planned  |
+| P3       | Inventory alerts (low stock)                     | ✅ Implemented (v0.2.2) |
+| P3       | Export reports (CSV, PDF)                        | ✅ Implemented (CSV v0.2.2, PDF planned) |
 | P3       | Audit trail / activity log                       | 🔲 Planned  |
 | P4       | AI-powered skin analysis integration             | 🔲 Planned  |
 | P4       | Telemedicine / video consultation                | 🔲 Planned  |
