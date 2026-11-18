@@ -1,73 +1,77 @@
-# 🚀 Skincare Clinic Management System
+# 🩺 SkinCare Clinic Pro
 
 <p align="center">
-  <!-- Tech Stack -->
-  <img src="https://img.shields.io/badge/Next.js-15-black?style=for-the-badge&logo=next.js" />
-  <img src="https://img.shields.io/badge/TypeScript-Enabled-blue?style=for-the-badge&logo=typescript" />
-  <img src="https://img.shields.io/badge/TailwindCSS-Optional-38B2AC?style=for-the-badge&logo=tailwind-css" />
-  <img src="https://img.shields.io/badge/Node.js-Runtime-339933?style=for-the-badge&logo=node.js" />
+  <img src="https://img.shields.io/badge/Next.js-16.1.6-black?style=for-the-badge&logo=next.js" alt="Next.js" />
+  <img src="https://img.shields.io/badge/React-19.2.3-61DAFB?style=for-the-badge&logo=react" alt="React" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge&logo=typescript" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4.x-38B2AC?style=for-the-badge&logo=tailwind-css" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Supabase-Auth_%26_Postgres-3ECF8E?style=for-the-badge&logo=supabase" alt="Supabase" />
+  <img src="https://img.shields.io/badge/shadcn%2Fui-3.8.4-black?style=for-the-badge" alt="shadcn/ui" />
 </p>
 
 <p align="center">
-  <!-- Deploy / Platform -->
-  <img src="https://img.shields.io/badge/Deploy-Vercel-black?style=for-the-badge&logo=vercel" />
-  <img src="https://img.shields.io/badge/Status-Active-success?style=for-the-badge" />
-  <img src="https://img.shields.io/badge/Maintained-Yes-blue?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/Deploy-Vercel-black?style=for-the-badge&logo=vercel" alt="Vercel" />
+  <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
+  <img src="https://img.shields.io/badge/Version-0.2.0-blue?style=for-the-badge" alt="Version 0.2.0" />
 </p>
 
-An enhanced, production‑ready **Next.js Skincare Clinic Management System** built to streamline clinic operations, manage patients, track treatments, and handle appointments — all in one modern web platform.
+A production-grade, full-stack clinic management system purpose-built for dermatologists and skincare practices. Built with Next.js 16 (App Router, Server Actions) and Supabase (PostgreSQL, Auth, Storage, RLS).
 
-🔗 **Repository:** [https://github.com/Akai-Abd/skincare-clinic-management](https://github.com/Akai-Abd/skincare-clinic-management)
-
----
-
-## ✨ Overview
-
-The **Skincare Clinic Management System** is designed to digitize and automate daily clinic workflows.
-
-It helps clinics manage:
-
-* Patient records
-* Appointment scheduling
-* Treatment history
-* Staff coordination
-* Billing & service tracking
-
-Built with scalability and performance in mind, this system can evolve from a single‑clinic setup to a multi‑branch SaaS platform.
+🔗 **Repository:** [https://github.com/Akai-Abd/skincare-clinic-management](https://github.com/Akai-Abd/skincare-clinic-management)  
+📋 **Full PRD & Spec:** See [Skincare.md](Skincare.md) for complete architecture and functional specifications.
 
 ---
 
-## 🧠 Tech Stack
+## ✨ Features
 
-* **Framework:** Next.js (App Router)
-* **Language:** TypeScript
-* **Styling:** CSS / Tailwind (optional if added)
-* **Fonts:** next/font optimization
-* **Runtime:** Node.js / Bun
-* **Package Managers:** npm · yarn · pnpm · bun
+- **📊 Analytics Dashboard:** Glassmorphism UI with 4 KPI cards (Patients, Today's Appointments, Treatments, Revenue in ₹ INR), 7-week sparklines, revenue area charts, procedure breakdowns, and live activity feeds.
+- **👤 Patient Management:** Complete records with auto-generated patient codes (`PT-xxx`), skin types, medical history, allergies, and tabbed histories (appointments, treatments, prescriptions, consent forms, communication logs).
+- **📅 Appointment Scheduling:** Interactive calendar (`react-big-calendar`) with booking dialog, status tracking (scheduled, completed, cancelled, no-show), and patient quick-search.
+- **💉 Treatment Tracking & Medicines:** Clinical treatment logs with skin concerns, granular medicine administration (dosage, frequency, timing, duration), and before/after photo tracking.
+- **🖼️ Results & Photo Gallery:** Secure before/after clinical photo management stored in Supabase Storage (`treatment-photos`).
+- **📋 Consent Forms:** Digital consent forms (general, procedure, photography, anesthesia) with integrated HTML5 canvas signature pad capture.
+- **💊 Prescriptions & Rx Templates:** Reusable prescription templates by skin concern and printable Rx layouts featuring clinic branding.
+- **🏷️ Treatment Catalog & Medicine Inventory:** Configurable service catalog with duration/pricing and medicine stock inventory tracking.
+- **💰 Invoicing & Billing:** Line-item invoice generation, payment method and status tracking, INR currency formatting, and dedicated print views.
+- **📞 Communication Logs:** Patient contact logs across calls, WhatsApp, email, and SMS.
+- **⚙️ Clinic Branding & Print Settings:** Doctor profile, clinic logo upload, custom print headers/footers, and live print preview.
+- **🔒 Authentication & Security:** Supabase Auth (SSR session cookies), password reset/recovery, dedicated auth error handling, and PostgreSQL Row Level Security (RLS) policies on all tables.
 
 ---
 
-## 📂 Project Structure
+## 🛠️ Tech Stack
 
-```bash
-.
-├── app/
-│   ├── page.tsx        # Main entry page
-│   ├── layout.tsx      # Root layout
-│   └── globals.css     # Global styles
-│
-├── public/             # Static assets
-├── styles/             # Additional styling
-├── package.json
-└── next.config.js
-```
+| Layer | Technology |
+|---|---|
+| **Framework** | Next.js 16.1.6 (App Router, Server Components, Server Actions) |
+| **Language** | TypeScript 5.x (Strict) |
+| **Runtime** | Node.js ≥ 24.15.0 |
+| **Database & Auth** | Supabase (PostgreSQL + Auth + Storage + RLS) |
+| **Styling** | Tailwind CSS 4.x + `tw-animate-css` |
+| **UI Components** | shadcn/ui (Radix UI primitives) |
+| **Charts** | Recharts 3.x |
+| **Calendar** | react-big-calendar 1.x + date-fns 4.x |
+| **Forms & Validation** | React Hook Form 7.x + Zod 4.x |
+| **Deployment** | Vercel (Edge & Serverless) |
+
+---
+
+## 📸 Preview
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/c44555ba-b0c8-4302-9ba4-bbd4f292f77d" alt="SkinCare Clinic Pro Interface" width="850" />
+</p>
 
 ---
 
 ## ⚡ Getting Started
 
-Clone the repo and install dependencies:
+### Prerequisites
+
+- **Node.js** ≥ 24.15.0 (pinned in `.nvmrc`)
+- A **Supabase** project (free tier works)
+
+### 1. Clone & Install
 
 ```bash
 git clone https://github.com/Akai-Abd/skincare-clinic-management.git
@@ -75,293 +79,110 @@ cd skincare-clinic-management
 npm install
 ```
 
-Run the development server:
+### 2. Environment Setup
+
+Create a `.env.local` file in the project root:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+```
+
+### 3. Database Setup
+
+Apply the SQL migrations to your Supabase project in order (via Supabase SQL Editor or CLI):
+
+1. `supabase/migrations/20260101_initial_schema.sql` — Core tables, foreign keys, indexes, and RLS policies
+2. `supabase/migrations/20260507_consent_forms.sql` — Consent forms table and RLS policies
+
+Ensure the following Supabase Storage buckets exist:
+- `treatment-photos` (Public or signed access for treatment before/after images)
+- `clinic-assets` (Public for clinic logos)
+
+### 4. Run Development Server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open your browser:
-
-👉 [http://localhost:3000](http://localhost:3000)
-
-Live reload is enabled — edits update instantly.
+Open [http://localhost:3000](http://localhost:3000). On first run, complete initial clinic setup at `/setup`.
 
 ---
 
-## 🛠️ Development Guide
-
-Start editing here:
+## 📂 Project Structure
 
 ```bash
-app/page.tsx
+.
+├── src/
+│   ├── actions/                  # Server Actions (mutations & data fetching)
+│   ├── app/                      # Next.js App Router routes
+│   │   ├── (dashboard)/          # Authenticated clinic dashboard routes
+│   │   ├── auth/                 # Auth callback & error handling
+│   │   ├── forgot-password/      # Password reset request
+│   │   ├── login/                # Doctor login
+│   │   ├── setup/                # Initial onboarding wizard
+│   │   └── update-password/      # Password recovery update
+│   ├── components/               # React components
+│   │   ├── app/                  # Shell components (Header, Sidebar, Notifications)
+│   │   ├── dashboard/            # KPI cards & dynamic chart widgets
+│   │   ├── patients/             # Patient list, forms, detail tabs
+│   │   ├── appointments/         # BigCalendar & appointment dialogs
+│   │   ├── consent-forms/        # Table, viewer & signature pad
+│   │   ├── treatments/           # Treatment table & medicine administration
+│   │   ├── ui/                   # shadcn/ui primitives
+│   │   └── ...                   # Billing, prescriptions, inventory
+│   ├── lib/
+│   │   ├── supabase/             # Supabase SSR client, server, and middleware
+│   │   └── utils.ts              # Styling & helper utilities
+│   └── types/                    # TypeScript interfaces
+├── supabase/
+│   └── migrations/               # SQL schema & RLS migrations
+├── public/                       # Static assets
+├── Skincare.md                   # Full Product Requirements Document (PRD)
+└── package.json
 ```
-
-The App Router enables:
-
-* Nested layouts
-* Server Components
-* Streaming & Suspense
-* Colocation of data + UI
-
----
-
-## 🔤 Font Optimization
-
-This project uses **next/font** for automatic font optimization.
-
-Included font:
-
-* **Geist** — Vercel’s modern typeface
-
-Benefits:
-
-* Zero layout shift
-* Automatic subsetting
-* Built‑in performance optimization
-
----
-
-## 📚 Learn More
-
-Deep dive into the ecosystem:
-
-* Next.js Documentation — [https://nextjs.org/docs](https://nextjs.org/docs)
-* Interactive Tutorial — [https://nextjs.org/learn](https://nextjs.org/learn)
-* GitHub Repository — [https://github.com/vercel/next.js](https://github.com/vercel/next.js)
-
----
-
-## 🚀 Deployment
-
-The easiest deployment method is **Vercel** — built by the creators of Next.js.
-
-One‑click deploy:
-
-[https://vercel.com/new?filter=next.js](https://vercel.com/new?filter=next.js)
-
-Features:
-
-* Edge Functions
-* Analytics
-* Serverless scaling
-* Automatic CI/CD
-
----
-
-## 🔐 Environment Variables
-
-Create a `.env.local` file:
-
-```bash
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-API_KEY=your_api_key_here
-```
-
-Never commit env files — use `.gitignore`.
 
 ---
 
 ## 🧪 Scripts
 
 ```bash
-npm run dev        # Start dev server
-npm run build      # Production build
-npm run start      # Start production server
-npm run lint       # Run ESLint
+npm run dev      # Start development server
+npm run build    # Production build
+npm run start    # Start production server
+npm run lint     # Run ESLint check
 ```
 
 ---
 
-## 📸 Screenshots
+## 🗄️ Database Schema Overview
 
-*Add your project screenshots here*
-
-```md
-![Preview](./public/preview.png)
-```
-
----
-
----
-
-## 🧾 Features
-
-### 👑 Admin
-
-* Manage doctors & staff
-* Clinic service & treatment setup
-* View financial reports
-* Manage appointments globally
-* Patient database access
-* System configuration controls
-
-### 🩺 Doctor
-
-* View assigned appointments
-* Update treatment notes
-* Manage patient prescriptions
-* Track treatment progress
-* Access patient history
-
-### 🧑‍💼 Reception / Staff
-
-* Book & reschedule appointments
-* Register new patients
-* Manage billing & invoices
-* Check doctor availability
-* Handle walk‑ins & queues
-
----
-
-## 🗄️ Database Schema Preview
+The database runs on PostgreSQL with Supabase Row Level Security (RLS) enforcing single-tenant doctor isolation across 12 tables:
 
 ```mermaid
 erDiagram
-    PATIENT ||--o{ APPOINTMENT : books
-    DOCTOR ||--o{ APPOINTMENT : attends
-    PATIENT ||--o{ TREATMENT : receives
-    DOCTOR ||--o{ TREATMENT : performs
-    APPOINTMENT ||--|| BILLING : generates
+    DOCTORS ||--o{ PATIENTS : manages
+    DOCTORS ||--o{ APPOINTMENTS : schedules
+    DOCTORS ||--o{ TREATMENTS : performs
+    DOCTORS ||--o{ PRESCRIPTIONS : writes
+    DOCTORS ||--o{ CONSENT_FORMS : issues
+    DOCTORS ||--o{ INVOICES : generates
 
-    PATIENT {
-        string id
-        string name
-        string phone
-        string gender
-        date dob
-    }
+    PATIENTS ||--o{ APPOINTMENTS : books
+    PATIENTS ||--o{ TREATMENTS : receives
+    PATIENTS ||--o{ PRESCRIPTIONS : receives
+    PATIENTS ||--o{ CONSENT_FORMS : signs
+    PATIENTS ||--o{ INVOICES : billed
+    PATIENTS ||--o{ COMMUNICATION_LOGS : records
 
-    DOCTOR {
-        string id
-        string name
-        string specialization
-    }
-
-    APPOINTMENT {
-        string id
-        date appointment_date
-        string status
-    }
-
-    TREATMENT {
-        string id
-        string type
-        string notes
-    }
-
-    BILLING {
-        string id
-        float amount
-        string status
-    }
+    TREATMENTS ||--o{ TREATMENT_MEDICINES : prescribes
+    TREATMENTS ||--o{ CONSENT_FORMS : requires
 ```
 
----
-
-## 🔐 Authentication Flow
-
-```mermaid
-flowchart TD
-    A[User Login] --> B{Role Check}
-    B -->|Admin| C[Admin Dashboard]
-    B -->|Doctor| D[Doctor Panel]
-    B -->|Reception| E[Reception Desk]
-    C --> F[Manage System]
-    D --> G[Manage Treatments]
-    E --> H[Manage Appointments]
-```
-
-Secure authentication supports:
-
-* Role‑based access control (RBAC)
-* Protected routes
-* Session management
-* JWT / NextAuth ready integration
-
----
-
-## 📊 Dashboard Preview
-
-System interface snapshots:
-
-![Login Screen](https://github.com/user-attachments/assets/c44555ba-b0c8-4302-9ba4-bbd4f292f77d)
-
----
-
-*Add more screenshots below as the system grows*
-
-```md
-![Admin Dashboard](./public/screenshots/admin.png)
-![Doctor Panel](./public/screenshots/doctor.png)
-![Reception Desk](./public/screenshots/reception.png)
-```
-
----
-
-## 🧱 System Architecture
-
-```mermaid
-flowchart LR
-
-    UI[Next.js Frontend]
-    API[API Routes / Server Actions]
-    DB[(Database)]
-    AUTH[Auth System]
-
-    UI --> API
-    API --> DB
-    API --> AUTH
-    AUTH --> DB
-```
-
-**Architecture Highlights**
-
-* App Router + Server Components
-* API Route backend layer
-* Scalable DB design
-* Auth middleware protection
-* Ready for microservices expansion
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome.
-
-1. Fork the repo
-2. Create a feature branch
-3. Commit changes
-4. Open a PR
+*Tables:* `doctors`, `patients`, `appointments`, `treatments`, `treatment_medicines`, `treatment_catalog`, `medicines`, `prescriptions`, `prescription_templates`, `invoices`, `consent_forms`, `communication_logs`.
 
 ---
 
 ## 🪪 License
 
-MIT License — free to use, modify, and distribute.
-
----
-
-## 💡 Author Note
-
-If you find this starter useful, consider starring ⭐ the repo — it helps more than you think.
-
----
-
-## 🧭 Roadmap (Optional Ideas)
-
-* Authentication (NextAuth)
-* Database (Prisma + PostgreSQL)
-* Payments (Stripe)
-* Dashboard UI
-* API layer expansion
-
----
-
-**Built By Akai-Abd ❤️ using Next.js**
+This project is licensed under the [MIT License](LICENSE).
