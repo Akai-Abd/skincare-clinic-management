@@ -3,7 +3,6 @@
 import { useState, useMemo } from "react"
 import {
     Area,
-    AreaChart,
     Bar,
     ComposedChart,
     ResponsiveContainer,
@@ -13,7 +12,7 @@ import {
     CartesianGrid,
     ReferenceLine,
 } from "recharts"
-import { format, parseISO, subWeeks, startOfWeek, endOfWeek, eachMonthOfInterval, startOfYear, endOfYear, getYear, getMonth } from "date-fns"
+import { format, parseISO, subWeeks, subMonths, startOfWeek, endOfWeek, getYear, getMonth } from "date-fns"
 
 interface InvoiceData {
     total: number
@@ -30,7 +29,7 @@ interface RevenueAreaChartProps {
     treatments: TreatmentData[]
 }
 
-type Period = "weekly" | "monthly" | "yearly"
+type Period = "monthly" | "weekly"
 
 const CustomTooltip = ({ active, payload, label }: { active?: boolean; payload?: { value: number; name: string }[]; label?: string }) => {
     if (!active || !payload?.length) return null
@@ -77,22 +76,14 @@ export function RevenueAreaChart({ invoices, treatments }: RevenueAreaChartProps
             })
         }
 
-        if (period === "monthly") {
-            const year = now.getFullYear()
-            const months = eachMonthOfInterval({ start: startOfYear(new Date(year, 0, 1)), end: endOfYear(new Date(year, 0, 1)) })
-            return months.map(md => {
-                const m = getMonth(md); const y = getYear(md)
-                const mInv = invoices.filter(inv => inv.invoice_date && getMonth(parseISO(inv.invoice_date)) === m && getYear(parseISO(inv.invoice_date)) === y)
-                const mTx = treatments.filter(t => t.treatment_date && getMonth(parseISO(t.treatment_date)) === m && getYear(parseISO(t.treatment_date)) === y)
-                return { name: format(md, "MMM"), revenue: mInv.reduce((s, inv) => s + (inv.total || 0), 0), treatments: mTx.length }
-            })
-        }
-
-        return Array.from({ length: 5 }, (_, i) => {
-            const year = now.getFullYear() - 4 + i
-            const yInv = invoices.filter(inv => inv.invoice_date && getYear(parseISO(inv.invoice_date)) === year)
-            const yTx = treatments.filter(t => t.treatment_date && getYear(parseISO(t.treatment_date)) === year)
-            return { name: String(year), revenue: yInv.reduce((s, inv) => s + (inv.total || 0), 0), treatments: yTx.length }
+        // Monthly view: accurately displays the last 6 months passed from server
+        return Array.from({ length: 6 }, (_, i) => {
+            const md = subMonths(now, 5 - i)
+            const m = getMonth(md)
+            const y = getYear(md)
+            const mInv = invoices.filter(inv => inv.invoice_date && getMonth(parseISO(inv.invoice_date)) === m && getYear(parseISO(inv.invoice_date)) === y)
+            const mTx = treatments.filter(t => t.treatment_date && getMonth(parseISO(t.treatment_date)) === m && getYear(parseISO(t.treatment_date)) === y)
+            return { name: format(md, "MMM"), revenue: mInv.reduce((s, inv) => s + (inv.total || 0), 0), treatments: mTx.length }
         })
     }, [invoices, treatments, period])
 
@@ -109,17 +100,17 @@ export function RevenueAreaChart({ invoices, treatments }: RevenueAreaChartProps
                 <div className="flex items-center justify-between mb-5">
                     <div>
                         <h3 className="text-base font-bold bg-gradient-to-r from-teal-400 to-blue-400 bg-clip-text text-transparent">Revenue Trend</h3>
-                        <p className="text-xs text-muted-foreground mt-0.5">Revenue & treatment volume</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">Last 6 months revenue &amp; treatments</p>
                     </div>
                     {/* Segmented control */}
                     <div className="relative flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/8">
-                        {(["weekly", "monthly", "yearly"] as Period[]).map((p) => (
+                        {(["monthly", "weekly"] as Period[]).map((p) => (
                             <button
                                 key={p}
                                 onClick={() => setPeriod(p)}
                                 className={`relative px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 capitalize ${period === p ? 'bg-white/12 text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                             >
-                                {p}
+                                {p === 'monthly' ? '6 Months' : '12 Weeks'}
                             </button>
                         ))}
                     </div>

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react"
 import { TrendingUp, TrendingDown, Users, Calendar, Syringe, DollarSign } from "lucide-react"
-import { Area, AreaChart, ResponsiveContainer } from "recharts"
 import type { LucideIcon } from "lucide-react"
 
 const iconMap: Record<string, LucideIcon> = {
@@ -26,7 +25,7 @@ interface KPICardProps {
     href?: string
 }
 
-function useCountUp(target: number, duration = 1000) {
+function useCountUp(target: number, duration = 800) {
     const [count, setCount] = useState(0)
     const raf = useRef<number | null>(null)
     const start = useRef<number | null>(null)
@@ -52,6 +51,37 @@ function useCountUp(target: number, duration = 1000) {
     return count
 }
 
+function Sparkline({ data, strokeColor, id }: { data: number[]; strokeColor: string; id: string }) {
+    if (!data || data.length < 2) return null
+    const min = Math.min(...data)
+    const max = Math.max(...data)
+    const range = max - min || 1
+    const width = 140
+    const height = 40
+    const points = data.map((val, i) => {
+        const x = (i / (data.length - 1)) * width
+        const y = height - ((val - min) / range) * (height - 8) - 4
+        return `${x.toFixed(1)},${y.toFixed(1)}`
+    })
+    const polylinePoints = points.join(' ')
+    const fillPath = `M 0,${height} L ${points.join(' L ')} L ${width},${height} Z`
+
+    return (
+        <div className="w-full h-11 -mx-1 relative z-10">
+            <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible" preserveAspectRatio="none">
+                <defs>
+                    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={strokeColor} stopOpacity="0.3" />
+                        <stop offset="100%" stopColor={strokeColor} stopOpacity="0" />
+                    </linearGradient>
+                </defs>
+                <path d={fillPath} fill={`url(#${id})`} />
+                <polyline fill="none" stroke={strokeColor} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={polylinePoints} />
+            </svg>
+        </div>
+    )
+}
+
 export function KPICard({
     title,
     value,
@@ -61,24 +91,21 @@ export function KPICard({
     sparklineData = [],
     gradientFrom,
     gradientTo,
-    borderColor,
     glowColor,
 }: KPICardProps) {
     const Icon = iconMap[iconName] || Users
     const isNumeric = typeof value === 'number'
     const animatedValue = useCountUp(isNumeric ? (value as number) : 0)
     const displayValue = isNumeric ? animatedValue.toLocaleString('en-IN') : value
-    const chartData = sparklineData.map((v, i) => ({ value: v, index: i }))
     const isPositive = trend !== undefined && trend >= 0
     const strokeColor = isPositive ? '#10b981' : '#f43f5e'
     const gradientId = `spark-${title.replace(/\s/g, '')}`
 
-    // Extract a CSS color from the glowColor shadow string for use as border
     const glowRgba = glowColor.replace('0 0 28px ', '')
 
     return (
         <div
-            className={`group relative overflow-hidden rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1.5 cursor-pointer animate-float-up`}
+            className="group relative overflow-hidden rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1.5 cursor-pointer animate-float-up"
             style={{
                 background: 'var(--glass-bg)',
                 border: `1px solid ${glowRgba.replace('0.4)', '0.25)')}`,
@@ -117,7 +144,7 @@ export function KPICard({
             </div>
 
             {/* Subtitle + trend */}
-            <div className="flex items-center gap-2 mb-4 relative z-10">
+            <div className="flex items-center gap-2 mb-3 relative z-10">
                 <p className="text-xs text-muted-foreground">{subtitle}</p>
                 {trend !== undefined && (
                     <span className={`flex items-center gap-0.5 text-xs font-semibold px-2 py-0.5 rounded-full ${isPositive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}>
@@ -127,31 +154,8 @@ export function KPICard({
                 )}
             </div>
 
-            {/* Sparkline */}
-            {chartData.length > 0 && (
-                <div className="w-full h-14 -mx-1 relative z-10">
-                    <ResponsiveContainer width="100%" height={56}>
-                        <AreaChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
-                            <defs>
-                                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor={strokeColor} stopOpacity={0.3} />
-                                    <stop offset="95%" stopColor={strokeColor} stopOpacity={0} />
-                                </linearGradient>
-                            </defs>
-                            <Area
-                                type="monotone"
-                                dataKey="value"
-                                stroke={strokeColor}
-                                strokeWidth={2}
-                                fill={`url(#${gradientId})`}
-                                isAnimationActive={true}
-                                animationDuration={1200}
-                                dot={false}
-                            />
-                        </AreaChart>
-                    </ResponsiveContainer>
-                </div>
-            )}
+            {/* Sparkline (Inline SVG, 0 bundle weight) */}
+            <Sparkline data={sparklineData} strokeColor={strokeColor} id={gradientId} />
         </div>
     )
 }

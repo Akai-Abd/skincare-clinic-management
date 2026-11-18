@@ -4,27 +4,16 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import dynamic from 'next/dynamic'
 
-// Dynamically import heavy chart components to split the bundle and improve initial load time
+// Dynamically import primary chart widgets
 const RevenueAreaChart = dynamic(() => import('./RevenueAreaChart').then(mod => mod.RevenueAreaChart), { 
     ssr: false, 
     loading: () => <div className="col-span-4 h-[350px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
 })
-const TreatmentBreakdownChart = dynamic(() => import('./TreatmentBreakdownChart').then(mod => mod.TreatmentBreakdownChart), { 
+const TopTreatmentsChart = dynamic(() => import('./TopTreatmentsChart').then(mod => mod.TopTreatmentsChart), { 
     ssr: false, 
     loading: () => <div className="col-span-3 h-[350px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
 })
-const PatientGrowthChart = dynamic(() => import('./PatientGrowthChart').then(mod => mod.PatientGrowthChart), { 
-    ssr: false, 
-    loading: () => <div className="h-[300px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
-})
-const AppointmentHeatmap = dynamic(() => import('./AppointmentHeatmap').then(mod => mod.AppointmentHeatmap), { 
-    ssr: false, 
-    loading: () => <div className="h-[300px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
-})
-const TopTreatmentsChart = dynamic(() => import('./TopTreatmentsChart').then(mod => mod.TopTreatmentsChart), { 
-    ssr: false, 
-    loading: () => <div className="h-[300px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
-})
+
 import { Treatment, Patient } from "@/types"
 import { format, parseISO, formatDistanceToNow } from "date-fns"
 import { Calendar, Clock, ArrowRight, Activity } from "lucide-react"
@@ -51,9 +40,9 @@ interface DashboardChartsProps {
     recentTreatments: (Treatment & { patient: Patient })[]
     allTreatments: Treatment[]
     invoices: InvoiceData[]
-    appointments: AppointmentData[]
+    appointments?: AppointmentData[]
     upcomingAppointments: AppointmentData[]
-    patients: PatientData[]
+    patients?: PatientData[]
 }
 
 function getStatusColor(status?: string) {
@@ -81,26 +70,19 @@ export function DashboardCharts({
     recentTreatments,
     allTreatments,
     invoices,
-    appointments,
     upcomingAppointments,
-    patients,
 }: DashboardChartsProps) {
     return (
-        <div className="space-y-4">
-            {/* Row 1: Primary Charts */}
+        <div className="space-y-5">
+            {/* Row 1: Primary Insights (Revenue Trend + Top Procedures) */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
                 <RevenueAreaChart invoices={invoices} treatments={allTreatments} />
-                <TreatmentBreakdownChart treatments={allTreatments} />
+                <div className="col-span-3">
+                    <TopTreatmentsChart treatments={allTreatments} />
+                </div>
             </div>
 
-            {/* Row 2: Secondary Insights */}
-            <div className="grid gap-4 md:grid-cols-3">
-                <PatientGrowthChart patients={patients} />
-                <AppointmentHeatmap appointments={appointments} />
-                <TopTreatmentsChart treatments={allTreatments} />
-            </div>
-
-            {/* Row 3: Activity Feed */}
+            {/* Row 2: Live Activity Feed */}
             <div className="grid gap-4 md:grid-cols-2">
                 {/* Recent Treatments */}
                 <div

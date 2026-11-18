@@ -15,6 +15,13 @@ export const metadata: Metadata = { title: "Dashboard" }
 export default async function DashboardPage() {
     const supabase = await createClient()
 
+    const { data: { user } } = await supabase.auth.getUser()
+    let doctorName = user?.user_metadata?.full_name || ''
+    if (!doctorName && user?.id) {
+        const { data: doc } = await supabase.from('doctors').select('full_name').eq('id', user.id).maybeSingle()
+        if (doc?.full_name) doctorName = doc.full_name
+    }
+
     const today = new Date()
     const formatter = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Kolkata',
@@ -44,7 +51,7 @@ export default async function DashboardPage() {
         supabase.from('invoices').select('total, invoice_date').gte('invoice_date', sixMonthsAgoStr).order('invoice_date', { ascending: false }),
         supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern, treatment_type').gte('treatment_date', sixMonthsAgoStr).order('treatment_date', { ascending: false }),
         supabase.from('treatments').select('id, treatment_date, treatment_name, cost, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
-        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', sixMonthsAgoStr).order('appointment_date', { ascending: false }),
+        supabase.from('appointments').select('appointment_date').gte('appointment_date', sixMonthsAgoStr).order('appointment_date', { ascending: false }),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
         supabase.from('patients').select('created_at').gte('created_at', sixMonthsAgo.toISOString()).order('created_at', { ascending: false }),
     ])
@@ -135,7 +142,7 @@ export default async function DashboardPage() {
         {
             title: "Revenue",
             value: totalRevenue,
-            subtitle: "Total revenue",
+            subtitle: "Last 6 months",
             icon: "DollarSign",
             trend: trendPct(revThisMonth, revLastMonth),
             sparklineData: revenueSparkline,
@@ -152,11 +159,7 @@ export default async function DashboardPage() {
     return (
         <div className="space-y-5 animate-fade-in">
             {/* Welcome Banner */}
-            <WelcomeBanner
-                patientCount={totalPatients || 0}
-                appointmentsToday={appointmentsToday || 0}
-                revenueThisMonth={revThisMonth}
-            />
+            <WelcomeBanner doctorName={doctorName || 'Doctor'} />
 
             {/* Quick Actions */}
             <QuickActions />
@@ -187,9 +190,7 @@ export default async function DashboardPage() {
                 recentTreatments={(recentTreatments || []) as any}
                 allTreatments={(treatments || []) as any}
                 invoices={invoices || []}
-                appointments={(allAppointments || []) as any}
                 upcomingAppointments={(upcomingAppointments || []) as any}
-                patients={patients || []}
             />
         </div>
     )
