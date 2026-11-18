@@ -1180,4 +1180,4 @@ npm test           # Run Vitest unit tests
 
 ---
 
-> **Built by Akai-Abd ❤️ using Next.js + Supabase**
+> **Built by Abdurrahman ❤️**
