@@ -72,10 +72,7 @@ export default function NewConsentFormPage() {
     }, [preselectedPatientId])
 
     useEffect(() => {
-        if (!selectedPatient) {
-            setTreatments([])
-            return
-        }
+        if (!selectedPatient) return
         const supabase = createClient()
         supabase.from('treatments').select('id, treatment_name').eq('patient_id', selectedPatient).order('treatment_date', { ascending: false }).limit(100).then(({ data }) => {
             setTreatments(data || [])
@@ -148,6 +145,8 @@ export default function NewConsentFormPage() {
                                                 value={patient.full_name}
                                                 onSelect={() => {
                                                     setSelectedPatient(patient.id)
+                                                    setSelectedTreatment("")
+                                                    setTreatments([])
                                                     setPatientOpen(false)
                                                 }}
                                             >

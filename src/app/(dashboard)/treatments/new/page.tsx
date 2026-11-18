@@ -303,7 +303,7 @@ export default function NewTreatmentPage() {
                         name="doctor_notes"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Doctor's Notes</FormLabel>
+                                <FormLabel>Doctor&apos;s Notes</FormLabel>
                                 <FormControl>
                                     <Textarea
                                         placeholder="Observations, procedure details..."

@@ -21,16 +21,18 @@ export function PatientGrowthChart({ patients }: PatientGrowthChartProps) {
         const year = new Date().getFullYear()
         const months = eachMonthOfInterval({ start: startOfYear(new Date(year, 0, 1)), end: endOfYear(new Date(year, 0, 1)) })
         const beforeYear = patients.filter(p => getYear(parseISO(p.created_at)) < year).length
-        let cumulative = beforeYear
-        return months.map(md => {
+        let runningTotal = beforeYear
+        const data = []
+        for (const md of months) {
             const m = getMonth(md)
             const newCount = patients.filter(p => {
                 const d = parseISO(p.created_at)
                 return getMonth(d) === m && getYear(d) === year
             }).length
-            cumulative += newCount
-            return { name: format(md, "MMM"), new: newCount, total: cumulative }
-        })
+            runningTotal += newCount
+            data.push({ name: format(md, "MMM"), new: newCount, total: runningTotal })
+        }
+        return data
     }, [patients])
 
     const currentMonthIdx = new Date().getMonth()

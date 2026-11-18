@@ -41,11 +41,10 @@ export async function updateSession(request: NextRequest) {
     const user = await supabase.auth.getUser()
 
     // Protected routes logic
-    if (request.nextUrl.pathname.startsWith('/') &&
-        !request.nextUrl.pathname.startsWith('/login') &&
-        !request.nextUrl.pathname.startsWith('/auth') &&
-        !user.data.user
-    ) {
+    const publicPaths = ['/login', '/auth', '/setup', '/forgot-password', '/update-password']
+    const isPublic = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
+
+    if (!isPublic && !user.data.user) {
         return NextResponse.redirect(new URL('/login', request.url))
     }
 

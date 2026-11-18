@@ -241,7 +241,7 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
             </CardHeader>
             <CardContent>
                 {medicines.length === 0 ? (
-                    <p className="text-center text-muted-foreground text-sm py-6">No medicines added yet. Click "Add Medicine" to get started.</p>
+                    <p className="text-center text-muted-foreground text-sm py-6">No medicines added yet. Click &quot;Add Medicine&quot; to get started.</p>
                 ) : (
                     <div className="border rounded-md">
                         <Table>

@@ -57,7 +57,6 @@ export function NotificationDropdown() {
     // Fetch notifications when opening
     useEffect(() => {
         if (!open) return
-        setLoading(true)
         const supabase = createClient()
 
         const today = new Date()
@@ -146,7 +145,12 @@ export function NotificationDropdown() {
             <button
                 ref={btnRef}
                 id="header-notifications"
-                onClick={() => setOpen(prev => !prev)}
+                onClick={() => {
+                    setOpen(prev => {
+                        if (!prev) setLoading(true)
+                        return !prev
+                    })
+                }}
                 className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-white/5 border border-white/8 hover:bg-white/10 hover:border-white/15 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-teal-500/40"
                 aria-label="Notifications"
                 aria-expanded={open}

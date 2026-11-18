@@ -32,7 +32,12 @@ function useCountUp(target: number, duration = 1000) {
     const start = useRef<number | null>(null)
 
     useEffect(() => {
-        if (target === 0) { setCount(0); return }
+        if (target === 0) {
+            start.current = null
+            raf.current = requestAnimationFrame(() => setCount(0))
+            return () => { if (raf.current) cancelAnimationFrame(raf.current) }
+        }
+        start.current = null
         const step = (timestamp: number) => {
             if (!start.current) start.current = timestamp
             const progress = Math.min((timestamp - start.current) / duration, 1)
