@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { TrendingUp, TrendingDown, Users, Calendar, Syringe, DollarSign } from "lucide-react"
+import { TrendingUp, TrendingDown, Users, Calendar, Syringe, DollarSign, IndianRupee } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
 const iconMap: Record<string, LucideIcon> = {
@@ -9,6 +9,7 @@ const iconMap: Record<string, LucideIcon> = {
     Calendar,
     Syringe,
     DollarSign,
+    IndianRupee,
 }
 
 interface KPICardProps {

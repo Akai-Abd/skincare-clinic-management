@@ -7,23 +7,15 @@ import { GalleryCard } from "@/components/app/GalleryCard"
 export default async function ResultsPage() {
     const supabase = await createClient()
 
-    // Fetch treatments that have photos (either before or after)
-    // Note: we're doing a client-side filter or complex query might be needed if arrays are empty. 
-    // For now fetch all recent treatments and filter in render if minimal data, 
-    // or better: use .not('before_photos', 'is', null)
-
+    // Fetch treatments that have photos (either before or after) directly via Postgres array filtering
     const { data: treatments } = await supabase
         .from('treatments')
         .select('*, patients(full_name)')
-        // .not('before_photos', 'is', null) // Filter where photos exist
+        .or('before_photos.neq.{},after_photos.neq.{}')
         .order('treatment_date', { ascending: false })
         .limit(100)
 
-    // Simple check for photos
-    const galleryItems = treatments?.filter(t =>
-        (t.before_photos && t.before_photos.length > 0) ||
-        (t.after_photos && t.after_photos.length > 0)
-    ) || []
+    const galleryItems = treatments || []
 
     return (
         <div className="flex flex-col gap-6 p-6">

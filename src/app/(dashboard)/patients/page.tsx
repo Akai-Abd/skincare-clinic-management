@@ -1,21 +1,31 @@
 import type { Metadata } from "next"
 import { createClient } from "@/lib/supabase/server"
-
-export const metadata: Metadata = { title: "Patients" }
 import { Button } from "@/components/ui/button"
-import { Plus, FileDown } from "lucide-react"
+import { Plus } from "lucide-react"
 import Link from "next/link"
 import { PatientsTable } from "@/components/patients/PatientsTable"
 import { Patient } from "@/types"
 
-export default async function PatientsPage() {
+export const metadata: Metadata = { title: "Patients" }
+
+export default async function PatientsPage({
+    searchParams,
+}: {
+    searchParams?: Promise<{ page?: string; q?: string }>
+}) {
+    const params = await searchParams
+    const page = Math.max(1, parseInt(params?.page || '1', 10))
+    const pageSize = 50
+    const from = (page - 1) * pageSize
+    const to = from + pageSize - 1
+
     const supabase = await createClient()
 
-    const { data: patients } = await supabase
+    const { data: patients, count } = await supabase
         .from('patients')
-        .select('*')
+        .select('*', { count: 'exact' })
         .order('created_at', { ascending: false })
-        .limit(50)
+        .range(from, to)
 
     const typedPatients = (patients as unknown as Patient[]) || []
 
@@ -27,10 +37,6 @@ export default async function PatientsPage() {
                     <p className="text-muted-foreground">Manage your patient records and history.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm">
-                        <FileDown className="mr-2 h-4 w-4" />
-                        Export
-                    </Button>
                     <Button asChild size="sm">
                         <Link href="/patients/new">
                             <Plus className="mr-2 h-4 w-4" />
@@ -40,9 +46,12 @@ export default async function PatientsPage() {
                 </div>
             </div>
 
-
-
-            <PatientsTable patients={typedPatients} />
+            <PatientsTable
+                patients={typedPatients}
+                totalCount={count || typedPatients.length}
+                page={page}
+                pageSize={pageSize}
+            />
         </div>
     )
 }

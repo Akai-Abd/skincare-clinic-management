@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import Link from "next/link"
-import { Plus, Calendar as CalendarIcon, List } from "lucide-react"
+import { Plus, Calendar as CalendarIcon, List, MessageCircle } from "lucide-react"
 import { CalendarView } from "./CalendarView"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { buildWhatsAppLink, getAppointmentReminderMessage } from "@/lib/whatsapp"
 
 import { Appointment } from "@/types"
 
@@ -85,7 +86,34 @@ export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
                                         <TableCell>{apt.type}</TableCell>
                                         <TableCell className="capitalize">{apt.status}</TableCell>
                                         <TableCell className="text-right">
-                                            <Button variant="ghost" size="sm">View</Button>
+                                            <div className="flex items-center justify-end gap-1">
+                                                {apt.patients?.phone && apt.status === 'scheduled' && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10"
+                                                        asChild
+                                                        title="Send WhatsApp Reminder"
+                                                    >
+                                                        <a
+                                                            href={buildWhatsAppLink(
+                                                                apt.patients.phone,
+                                                                getAppointmentReminderMessage({
+                                                                    patientName: apt.patients.full_name || 'Patient',
+                                                                    date: new Date(apt.appointment_date).toLocaleDateString(),
+                                                                    time: apt.appointment_time,
+                                                                    type: apt.type,
+                                                                })
+                                                            )}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                        >
+                                                            <MessageCircle className="h-4 w-4" />
+                                                        </a>
+                                                    </Button>
+                                                )}
+                                                <Button variant="ghost" size="sm">View</Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 )))}

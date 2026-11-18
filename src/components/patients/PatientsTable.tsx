@@ -3,7 +3,6 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
 import {
     Table,
     TableBody,
@@ -31,28 +30,32 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Patient } from "@/types"
+import { deletePatient } from "@/actions/patients"
 
 interface PatientsTableProps {
     patients: Patient[]
+    totalCount?: number
+    page?: number
+    pageSize?: number
 }
 
-export function PatientsTable({ patients: initialPatients }: PatientsTableProps) {
+export function PatientsTable({
+    patients: initialPatients,
+    totalCount,
+    page = 1,
+    pageSize = 50,
+}: PatientsTableProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [patients, setPatients] = useState<Patient[]>(initialPatients)
     const [isDeleting, setIsDeleting] = useState(false)
 
     async function handleDelete(id: string) {
         setIsDeleting(true)
         try {
-            const { error } = await supabase
-                .from("patients")
-                .delete()
-                .eq("id", id)
+            const res = await deletePatient(id)
 
-            if (error) {
-                toast.error("Failed to delete patient")
-                console.error(error)
+            if (!res.success) {
+                toast.error(res.error || "Failed to delete patient")
                 return
             }
 
@@ -238,6 +241,43 @@ export function PatientsTable({ patients: initialPatients }: PatientsTableProps)
                     </TableBody>
                 </Table>
             </div>
+
+            {totalCount !== undefined && Math.ceil(totalCount / pageSize) > 1 && (
+                <div className="flex items-center justify-between text-sm text-muted-foreground px-2 py-2">
+                    <span>
+                        Showing {Math.min((page - 1) * pageSize + 1, totalCount)} to {Math.min(page * pageSize, totalCount)} of {totalCount} patients
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={page <= 1}
+                            asChild={page > 1}
+                        >
+                            {page > 1 ? (
+                                <Link href={`/patients?page=${page - 1}`}>Previous</Link>
+                            ) : (
+                                <span>Previous</span>
+                            )}
+                        </Button>
+                        <span className="text-xs font-medium">
+                            Page {page} of {Math.ceil(totalCount / pageSize)}
+                        </span>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={page >= Math.ceil(totalCount / pageSize)}
+                            asChild={page < Math.ceil(totalCount / pageSize)}
+                        >
+                            {page < Math.ceil(totalCount / pageSize) ? (
+                                <Link href={`/patients?page=${page + 1}`}>Next</Link>
+                            ) : (
+                                <span>Next</span>
+                            )}
+                        </Button>
+                    </div>
+                </div>
+            )}
         </div>
     )
 }

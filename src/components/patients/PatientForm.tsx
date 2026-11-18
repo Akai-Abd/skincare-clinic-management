@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Loader2, Camera, X } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Patient } from "@/types"
+import { savePatient } from '@/actions/patients'
 
 const patientSchema = z.object({
     full_name: z.string().min(2, { message: "Name must be at least 2 characters." }),
@@ -148,8 +149,8 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 profilePhotoUrl = null
             }
 
-            const dataToUpsert = {
-                doctor_id: user.id,
+            const res = await savePatient({
+                id: initialData?.id,
                 full_name: values.full_name,
                 phone: values.phone,
                 email: values.email || null,
@@ -162,23 +163,10 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 medical_history: values.medical_history,
                 allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
                 profile_photo_url: profilePhotoUrl,
-            }
+            })
 
-            let error;
-
-            if (initialData?.id) {
-                const res = await supabase.from('patients').update(dataToUpsert).eq('id', initialData.id)
-                error = res.error
-            } else {
-                const res = await supabase.from('patients').insert({
-                    ...dataToUpsert,
-                    patient_code: `PT-${crypto.randomUUID().split('-')[0].toUpperCase()}`
-                })
-                error = res.error
-            }
-
-            if (error) {
-                toast.error(error.message)
+            if (!res.success) {
+                toast.error(res.error || "Failed to save patient")
                 return
             }
 

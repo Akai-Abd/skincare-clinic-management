@@ -146,7 +146,7 @@ export default async function DashboardPage() {
             title: "Revenue",
             value: totalRevenue,
             subtitle: "Last 6 months",
-            icon: "DollarSign",
+            icon: "IndianRupee",
             trend: trendPct(revThisMonth, revLastMonth),
             sparklineData: revenueSparkline,
             gradientFrom: "from-amber-400",

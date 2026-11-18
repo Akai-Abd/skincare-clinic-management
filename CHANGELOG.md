@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### 🔒 Security & Multi-Tenancy
+- **Multi-Tenant RLS Scoping:** Added migration (`supabase/migrations/20261119_multi_tenant_rls.sql`) to safely backfill legacy unassigned records and enforce strict `doctor_id = auth.uid()` RLS policies across all clinical, patient, catalog, inventory, and invoice tables.
+
+### ⚡ Query Optimization & Bounds
+- **Postgres Array Filtering in Results:** Replaced in-memory JavaScript photo filtering with database-level array condition `.or('before_photos.neq.{},after_photos.neq.{}')`.
+- **Date-Bounded Appointments:** Scoped appointment queries to an active window (1 month back through upcoming schedule) with contact join.
+- **Server Pagination for Patients:** Added server-side pagination with Next.js 16 `searchParams` and range queries (`from`, `to`, `count`) with prev/next navigation.
+
+### 💬 WhatsApp Patient Engagement
+- **1-Click WhatsApp Reminders:** Created zero-dependency deep link utility (`src/lib/whatsapp.ts`) and integrated 1-click WhatsApp appointment reminder buttons into `AppointmentsClient`.
+
+### 🛡️ Architecture & Automated Verification
+- **Patient Server Actions:** Unified patient creation, updates, and deletion into `src/actions/patients.ts` with server-side validation and path revalidation.
+- **CSV Formula Injection Sanitization:** Hardened `export-csv.ts` to neutralize spreadsheet formula injection vulnerabilities (`=`, `+`, `-`, `@`).
+- **Vitest Test Suite:** Added Vitest with 11 automated unit tests across CSV sanitization, WhatsApp message construction, and invoice financial calculations.
+
 ## [0.2.2] - 2026-11-19
 
 ### 🔔 Inventory & Clinical Enhancements
