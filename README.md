@@ -54,7 +54,6 @@ A production-grade, full-stack clinic management system purpose-built for dermat
 | **Charts** | Recharts 3.x |
 | **Calendar** | react-big-calendar 1.x + date-fns 4.x |
 | **Forms & Validation** | React Hook Form 7.x + Zod 4.x |
-| **Testing** | Vitest 5.x (Automated unit test suite) |
 | **Deployment** | Vercel (Edge & Serverless) |
 
 ---
@@ -157,7 +156,6 @@ npm run dev      # Start development server
 npm run build    # Production build
 npm run start    # Start production server
 npm run lint     # Run ESLint check
-npm test         # Run Vitest unit tests
 ```
 
 ---

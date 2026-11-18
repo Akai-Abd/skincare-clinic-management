@@ -60,7 +60,6 @@ This system solves these gaps with a unified, modern, domain-specific platform.
 | **Component Library**  | shadcn/ui (Radix UI primitives) v3.8.4                     |
 | **Icons**              | Lucide React                                                |
 | **Forms**              | React Hook Form 7.x + Zod 4.x validation                   |
-| **Testing**            | Vitest 5.x (Automated unit test suite)                      |
 | **Charts**             | Recharts 3.x                                                |
 | **Calendar**           | react-big-calendar 1.x                                      |
 | **Date Utilities**     | date-fns 4.x                                                |
@@ -1142,7 +1141,6 @@ npm run dev        # Start development server
 npm run build      # Production build
 npm run start      # Start production server
 npm run lint       # Run ESLint
-npm test           # Run Vitest unit tests
 ```
 
 ---
