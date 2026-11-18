@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 
 export default function SetupPage() {
     const [email, setEmail] = useState('riyaz@skincare.in')
-    const [password, setPassword] = useState('654550')
+    const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const [msg, setMsg] = useState('')
     const supabase = createClient()

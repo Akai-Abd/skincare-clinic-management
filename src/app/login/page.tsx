@@ -12,7 +12,7 @@ import { Loader2 } from 'lucide-react'
 
 export default function LoginPage() {
     const [email, setEmail] = useState('riyaz@skincare.in')
-    const [password, setPassword] = useState('654550')
+    const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const router = useRouter()
     const supabase = createClient()
