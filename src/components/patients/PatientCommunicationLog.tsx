@@ -25,7 +25,8 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
-import { Plus, Phone, MessageCircle, Mail, MessageSquare, Trash2, Loader2 } from "lucide-react"
+import { Plus, Phone, Mail, MessageSquare, Trash2, Loader2 } from "lucide-react"
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import { CommunicationLog } from "@/types"
 import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
@@ -39,7 +40,7 @@ interface PatientCommunicationLogProps {
 
 const typeIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     call: Phone,
-    whatsapp: MessageCircle,
+    whatsapp: WhatsAppIcon,
     email: Mail,
     sms: MessageSquare,
 }
