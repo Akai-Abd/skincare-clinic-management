@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.2.3] - 2026-11-19
 
 ### 🔒 Security & Multi-Tenancy
 - **Multi-Tenant RLS Scoping:** Added migration (`supabase/migrations/20261119_multi_tenant_rls.sql`) to safely backfill legacy unassigned records and enforce strict `doctor_id = auth.uid()` RLS policies across all clinical, patient, catalog, inventory, and invoice tables.
@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Patient Server Actions:** Unified patient creation, updates, and deletion into `src/actions/patients.ts` with server-side validation and path revalidation.
 - **CSV Formula Injection Sanitization:** Hardened `export-csv.ts` to neutralize spreadsheet formula injection vulnerabilities (`=`, `+`, `-`, `@`).
 - **Vitest Test Suite:** Added Vitest with 11 automated unit tests across CSV sanitization, WhatsApp message construction, and invoice financial calculations.
+
+### 🎨 UI & Localization Polish
+- **INR Currency Symbol:** Standardized Revenue KPI card on dashboard with `lucide-react` `IndianRupee` icon for consistent INR currency representation.
+
+---
 
 ## [0.2.2] - 2026-11-19
 

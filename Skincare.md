@@ -5,7 +5,7 @@
 | Field               | Value                                                |
 | ------------------- | ---------------------------------------------------- |
 | **Product Name**    | SkinCare Clinic Pro                                  |
-| **Version**         | 0.2.2                                                |
+| **Version**         | 0.2.3                                                |
 | **Repository**      | https://github.com/Akai-Abd/skincare-clinic-management |
 | **Author**          | Akai-Abd                                             |
 | **Last Updated**    | 2026-11-19                                           |
@@ -60,6 +60,7 @@ This system solves these gaps with a unified, modern, domain-specific platform.
 | **Component Library**  | shadcn/ui (Radix UI primitives) v3.8.4                     |
 | **Icons**              | Lucide React                                                |
 | **Forms**              | React Hook Form 7.x + Zod 4.x validation                   |
+| **Testing**            | Vitest 5.x (Automated unit test suite)                      |
 | **Charts**             | Recharts 3.x                                                |
 | **Calendar**           | react-big-calendar 1.x                                      |
 | **Date Utilities**     | date-fns 4.x                                                |
@@ -196,6 +197,7 @@ Middleware (middleware.ts):
 | Recent treatments live feed      | ✅ Implemented |
 | Month-over-month trend % calc    | ✅ Implemented |
 | Streamlined dashboard UI & performance optimization | ✅ Implemented |
+| Revenue KPI card INR icon (IndianRupee) | ✅ Implemented (v0.2.3) |
 
 **KPI Cards:**
 - Total Patients (with MoM trend)
@@ -221,6 +223,8 @@ Each KPI card includes a 7-week sparkline (weekly aggregation) and gradient styl
 | Tabbed detail view (appointments, treatments, prescriptions, consent forms, communication logs) | ✅ Implemented |
 | Quick action buttons on profile      | ✅ Implemented |
 | CSV data export (patients list)      | ✅ Implemented (v0.2.2) |
+| Server-side pagination (searchParams & range queries) | ✅ Implemented (v0.2.3) |
+| Server Actions for mutations (create/update/delete)   | ✅ Implemented (v0.2.3) |
 
 **Patient Data Model:**
 
@@ -272,6 +276,8 @@ interface Patient {
 | Appointment type categorisation        | ✅ Implemented |
 | Date & time picking                    | ✅ Implemented |
 | Notes per appointment                  | ✅ Implemented |
+| 1-Click WhatsApp appointment reminders | ✅ Implemented (v0.2.3) |
+| Date-bounded query optimization (1 mo) | ✅ Implemented (v0.2.3) |
 
 **Appointment Data Model:**
 
@@ -1136,6 +1142,7 @@ npm run dev        # Start development server
 npm run build      # Production build
 npm run start      # Start production server
 npm run lint       # Run ESLint
+npm test           # Run Vitest unit tests
 ```
 
 ---
@@ -1144,9 +1151,9 @@ npm run lint       # Run ESLint
 
 | Priority | Feature                                         | Status      |
 | -------- | ----------------------------------------------- | ----------- |
-| P1       | Multi-doctor support (RBAC)                     | 🔲 Planned  |
+| P1       | Multi-doctor support (RBAC)                     | 🔄 In Progress (RLS isolation v0.2.3) |
 | P1       | Staff / receptionist role                        | 🔲 Planned  |
-| P2       | SMS / WhatsApp appointment reminders             | 🔲 Planned  |
+| P2       | SMS / WhatsApp appointment reminders             | ✅ Implemented (WhatsApp 1-Click v0.2.3) |
 | P2       | Patient self-service portal                      | 🔲 Planned  |
 | P2       | Stripe / Razorpay payment integration            | 🔲 Planned  |
 | P3       | Multi-branch clinic support                      | 🔲 Planned  |
