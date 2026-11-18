@@ -5,10 +5,10 @@
 | Field               | Value                                                |
 | ------------------- | ---------------------------------------------------- |
 | **Product Name**    | SkinCare Clinic Pro                                  |
-| **Version**         | 0.1.2                                                |
+| **Version**         | 0.2.0                                                |
 | **Repository**      | https://github.com/Akai-Abd/skincare-clinic-management |
 | **Author**          | Akai-Abd                                             |
-| **Last Updated**    | 2026-07-12                                           |
+| **Last Updated**    | 2026-11-18                                           |
 | **Status**          | Active — In Production                               |
 | **License**         | MIT                                                  |
 | **Deployment**      | Vercel (Edge + Serverless)                           |
@@ -118,6 +118,12 @@ User → /login → Supabase Auth (signInWithPassword)
                      ├─ Success → Session cookie (SSR) → /dashboard
                      └─ Failure → Error toast
 
+Password Reset Flow:
+/forgot-password → reset link email → /auth/callback → /update-password → Supabase Auth (updateUser)
+
+Auth Code Error Handling:
+Callback failure / expired code → /auth/auth-code-error (user guidance + retry)
+
 Middleware (middleware.ts):
   - Runs on every request (except static assets)
   - Calls updateSession() to refresh/validate JWT
@@ -129,12 +135,14 @@ Middleware (middleware.ts):
 ```
 /                           → Redirect to /login
 /login                      → Email/password authentication
-/forgot-password            → Password reset via email
+/forgot-password            → Password reset request via email
+/update-password            → Set new password after reset verification
 /setup                      → Initial account + doctor profile creation
-/auth/callback              → Supabase OAuth/magic-link callback
+/auth/callback              → Supabase OAuth/recovery callback route handler
+/auth/auth-code-error       → Dedicated auth failure / expired link fallback
 
 /(dashboard)/               → Protected layout (Sidebar + Header)
-  ├── dashboard             → KPI cards, charts, analytics
+  ├── dashboard             → KPI cards, sparklines, charts, analytics
   ├── patients              → Patient list (table view)
   │   ├── new               → Create patient form
   │   └── [id]              → Patient detail (profile, tabs)
@@ -146,10 +154,11 @@ Middleware (middleware.ts):
   │   └── [id]              → Treatment detail + medicine list
   ├── medicines             → Medicine inventory table
   │   ├── new               → Add medicine form
-  │   └── [id]              → Edit medicine
+  │   └── [id]/edit         → Edit medicine form
   ├── prescriptions         → (Route group)
   │   ├── new               → Create prescription form
-  │   └── [id]              → Prescription detail + print
+  │   └── [id]              → Prescription detail view
+  │       └── print         → Standalone printable prescription
   ├── prescription-templates → Template list table
   │   ├── new               → Create template
   │   └── [id]              → Edit template
@@ -158,7 +167,8 @@ Middleware (middleware.ts):
   │   └── [id]              → Edit catalog item
   ├── billing               → Invoices table + revenue chart
   │   ├── new               → Create invoice form
-  │   └── [id]              → Invoice detail + print
+  │   └── [id]              → Invoice detail view
+  │       └── print         → Standalone printable invoice
   ├── consent-forms         → Consent forms table
   │   ├── new               → Create consent form
   │   └── [id]              → View / sign consent form
@@ -178,16 +188,14 @@ Middleware (middleware.ts):
 | -------------------------------- | ------------- |
 | Welcome banner (dynamic greeting, date, stats) | ✅ Implemented |
 | Quick action buttons (New Patient, Book Appointment, etc.) | ✅ Implemented |
-| KPI cards with sparkline charts  | ✅ Implemented |
-| Revenue area chart               | ✅ Implemented |
-| Treatment breakdown chart        | ✅ Implemented |
-| Top treatments chart             | ✅ Implemented |
-| Patient growth chart             | ✅ Implemented |
-| Appointment heatmap              | ✅ Implemented |
-| Treatment statistics panel       | ✅ Implemented |
-| Upcoming appointments list       | ✅ Implemented |
-| Recent treatments list           | ✅ Implemented |
+| 4 KPI cards with 7-week sparkline trends | ✅ Implemented |
+| Revenue area chart (dynamic SSR/lazy) | ✅ Implemented |
+| Top treatments chart (dynamic SSR/lazy) | ✅ Implemented |
+| Modular charts (Patient Growth, Treatment Breakdown, Heatmap) | ✅ Implemented |
+| Upcoming appointments live feed  | ✅ Implemented |
+| Recent treatments live feed      | ✅ Implemented |
 | Month-over-month trend % calc    | ✅ Implemented |
+| Streamlined dashboard UI & performance optimization | ✅ Implemented |
 
 **KPI Cards:**
 - Total Patients (with MoM trend)
@@ -662,12 +670,15 @@ interface Doctor {
 | ------------------------------------------ | ------------- |
 | Email/password login                       | ✅ Implemented |
 | Forgot password (email reset link)         | ✅ Implemented |
+| Password update page (`/update-password`)   | ✅ Implemented |
 | Auth callback handler                      | ✅ Implemented |
+| Auth error page (`/auth/auth-code-error`)  | ✅ Implemented |
 | Session management via Supabase SSR        | ✅ Implemented |
 | Middleware-based session refresh            | ✅ Implemented |
 | Protected dashboard routes (server-side redirect) | ✅ Implemented |
 | Password change in settings                | ✅ Implemented |
 | Initial account setup page (`/setup`)      | ✅ Implemented |
+| Sanitized credentials (no default passwords) | ✅ Implemented |
 | Supabase RLS policies per table            | ✅ Implemented |
 
 ---
@@ -954,6 +965,11 @@ erDiagram
 1. **`treatment-photos`** — Before/after treatment images
 2. **`clinic-assets`** — Clinic logos and branding assets
 
+### 8.4 Supabase Migrations (2)
+
+1. **`20260101_initial_schema.sql`** — Comprehensive baseline migration creating 11 core tables (`doctors`, `patients`, `appointments`, `treatments`, `treatment_medicines`, `treatment_catalog`, `medicines`, `prescriptions`, `prescription_templates`, `invoices`, `communication_logs`), indexes, foreign key relationships with cascading deletes, and Row Level Security (RLS) policies.
+2. **`20260507_consent_forms.sql`** — Migration creating the `consent_forms` table, check constraints on form types and statuses, foreign keys, and RLS policies for doctor-scoped consent management.
+
 ---
 
 ## 9. Server Actions (API Layer)
@@ -1000,7 +1016,8 @@ skincare-clinic-management/
 ├── public/                         # Static assets (logo, favicon)
 ├── supabase/
 │   └── migrations/                 # SQL migration files
-│       └── 20260507_consent_forms.sql
+│       ├── 20260101_initial_schema.sql # Core baseline schema (11 tables + RLS)
+│       └── 20260507_consent_forms.sql   # Consent forms schema + RLS
 └── src/
     ├── actions/                    # Next.js Server Actions
     │   ├── appointments.ts
@@ -1016,9 +1033,11 @@ skincare-clinic-management/
     │   ├── loading.tsx             # Root loading skeleton
     │   ├── page.tsx                # Root redirect
     │   ├── login/page.tsx          # Login page
-    │   ├── forgot-password/page.tsx
+    │   ├── forgot-password/page.tsx # Password recovery request
+    │   ├── update-password/page.tsx # Password update form
     │   ├── setup/page.tsx          # Initial setup wizard
-    │   ├── auth/callback/          # Auth callback handler
+    │   ├── auth/callback/route.ts  # Auth callback handler
+    │   ├── auth/auth-code-error/page.tsx # Auth error fallback
     │   └── (dashboard)/            # Protected route group
     │       ├── layout.tsx          # Sidebar + Header shell
     │       ├── loading.tsx         # Dashboard loading state
@@ -1041,7 +1060,7 @@ skincare-clinic-management/
     │   │   ├── MobileSidebar.tsx
     │   │   ├── NotificationDropdown.tsx
     │   │   └── GalleryCard.tsx
-    │   ├── dashboard/              # Dashboard widgets (10)
+    │   ├── dashboard/              # Dashboard widgets (9)
     │   ├── patients/               # Patient components (8)
     │   ├── appointments/           # Calendar + dialogs (3)
     │   ├── treatments/             # Treatment components (2)
@@ -1061,7 +1080,7 @@ skincare-clinic-management/
     │       ├── server.ts           # Server Supabase client (cookies)
     │       └── middleware.ts       # Session refresh logic
     └── types/
-        └── index.ts                # All TypeScript interfaces (186 lines)
+        └── index.ts                # All TypeScript interfaces (185 lines)
 ```
 
 ---
