@@ -136,3 +136,57 @@ describe('landing data module', () => {
         }
     })
 })
+
+describe('interactive landing UI islands', () => {
+    it('should provide accessible LandingNavbar with theme toggle and auth links', () => {
+        const navbar = readRepoFile('src/components/landing/LandingNavbar.tsx')
+        assert.match(navbar, /'use client'/)
+        assert.match(navbar, /<header[\s>]/)
+        assert.match(navbar, /aria-label=/)
+        assert.match(navbar, /ModeToggle/)
+        assert.match(navbar, /href="\/login"/)
+        assert.match(navbar, /href="\/signup"/)
+        assert.match(navbar, /#features/)
+        assert.match(navbar, /#specialties/)
+        assert.match(navbar, /#workflows/)
+        assert.match(navbar, /#security/)
+        assertNoForbiddenCopy(navbar, 'LandingNavbar.tsx')
+    })
+
+    it('should provide accessible zero-PHI HeroPreview with 3-tab switcher', () => {
+        const preview = readRepoFile('src/components/landing/HeroPreview.tsx')
+        assert.match(preview, /'use client'/)
+        assert.match(preview, /role="tablist"/)
+        assert.match(preview, /role="tab"/)
+        assert.match(preview, /aria-selected=/)
+        assert.match(preview, /role="tabpanel"/)
+        assert.match(preview, /OP Queue/)
+        assert.match(preview, /SOAP Encounter/)
+        assert.match(preview, /Safety Check/)
+        assert.match(preview, /illustrative/i)
+        assert.match(preview, /zero patient data/i)
+        assertNoForbiddenCopy(preview, 'HeroPreview.tsx')
+    })
+
+    it('should provide filterable SpecialtyShowcase with aria-pressed filter buttons', () => {
+        const showcase = readRepoFile('src/components/landing/SpecialtyShowcase.tsx')
+        assert.match(showcase, /'use client'/)
+        assert.match(showcase, /id="specialties"/)
+        assert.match(showcase, /aria-pressed=/)
+        assert.match(showcase, /Primary & Core/)
+        assert.match(showcase, /Specialist & Custom/)
+        assert.match(showcase, /With Interactive Widgets/)
+        assertNoForbiddenCopy(showcase, 'SpecialtyShowcase.tsx')
+    })
+
+    it('should provide interactive RoleSecuritySection with 9-role selector and /security link', () => {
+        const section = readRepoFile('src/components/landing/RoleSecuritySection.tsx')
+        assert.match(section, /'use client'/)
+        assert.match(section, /id="security"/)
+        assert.match(section, /aria-pressed=/)
+        assert.match(section, /permissionCount/)
+        assert.match(section, /totalPermissions/)
+        assert.match(section, /href="\/security"/)
+        assertNoForbiddenCopy(section, 'RoleSecuritySection.tsx')
+    })
+})
