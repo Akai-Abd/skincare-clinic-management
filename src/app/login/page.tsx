@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { getPostLoginRoute } from '@/actions/clinic'
+import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
 
 export default function LoginPage() {
     const [email, setEmail] = useState('')
@@ -52,7 +53,7 @@ export default function LoginPage() {
     }
 
     return (
-        <div className="flex h-screen items-center justify-center bg-black overflow-hidden relative">
+        <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black overflow-x-hidden px-4 py-8 relative">
             {/* Abstract Gradient Background */}
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-teal-900/40 via-black to-black z-0" />
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_left,_var(--tw-gradient-stops))] from-blue-900/30 via-black to-black z-0" />
@@ -120,6 +121,7 @@ export default function LoginPage() {
                     </CardFooter>
                 </form>
             </Card>
+            <PublicLinksFooter className="relative z-10 w-full max-w-2xl" />
         </div>
     )
 }

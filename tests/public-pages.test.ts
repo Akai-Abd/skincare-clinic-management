@@ -64,3 +64,40 @@ describe('public legal & info metadata', () => {
         assert.match(middleware, /\.\.\.PUBLIC_INFO_PATHS/)
     })
 })
+
+describe('shared public shell & auth footer links', () => {
+    it('should provide semantic accessible PublicInfoShell using APP_LEGAL and PUBLIC_INFO_PAGES', () => {
+        const shell = readRepoFile('src/components/public/PublicInfoShell.tsx')
+        assert.match(shell, /<header[\s>]/)
+        assert.match(shell, /<nav[\s>]/)
+        assert.match(shell, /<main[\s>]/)
+        assert.match(shell, /<article[\s>]/)
+        assert.match(shell, /<footer[\s>]/)
+        assert.match(shell, /aria-current=/)
+        assert.match(shell, /scroll-mt-24/)
+        assert.match(shell, /APP_LEGAL/)
+        assert.match(shell, /PUBLIC_INFO_PAGES/)
+    })
+
+    it('should provide PublicLinksFooter iterating PUBLIC_INFO_PAGES', () => {
+        const footer = readRepoFile('src/components/public/PublicLinksFooter.tsx')
+        assert.match(footer, /PUBLIC_INFO_PAGES/)
+        assert.match(footer, /APP_LEGAL/)
+        assert.match(footer, /APP_BRAND/)
+    })
+
+    it('should wire PublicLinksFooter into login with scrollable min-h-screen layout', () => {
+        const login = readRepoFile('src/app/login/page.tsx')
+        assert.match(login, /PublicLinksFooter/)
+        assert.match(login, /<PublicLinksFooter/)
+        assert.match(login, /min-h-screen/)
+        assert.doesNotMatch(login, /h-screen[^"]*overflow-hidden/)
+    })
+
+    it('should wire PublicLinksFooter into signup page', () => {
+        const signup = readRepoFile('src/app/signup/page.tsx')
+        assert.match(signup, /PublicLinksFooter/)
+        assert.match(signup, /<PublicLinksFooter/)
+        assert.match(signup, /min-h-screen/)
+    })
+})
