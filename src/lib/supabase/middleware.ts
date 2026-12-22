@@ -81,7 +81,9 @@ export async function updateSession(request: NextRequest) {
 
     const publicPaths = getPublicPaths()
     const pathname = request.nextUrl.pathname
-    const isPublic = publicPaths.some(path => pathname === path || pathname.startsWith(`${path}/`))
+    const isPublic =
+        pathname === '/' ||
+        publicPaths.some(path => pathname === path || pathname.startsWith(`${path}/`))
 
     // Fail closed if Supabase environment variables are missing
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
