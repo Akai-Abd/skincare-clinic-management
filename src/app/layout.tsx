@@ -5,14 +5,16 @@ import { Toaster } from "@/components/ui/sonner"
 import { ThemeProvider } from "@/components/theme-provider"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 
+import { APP_BRAND } from "@/lib/brand"
+
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: {
-    default: "SkinCare Clinic Management",
-    template: "%s | SkinCare Clinic",
+    default: `${APP_BRAND.name} — ${APP_BRAND.tagline}`,
+    template: `%s | ${APP_BRAND.name}`,
   },
-  description: "Comprehensive management system for dermatology clinics.",
+  description: APP_BRAND.description,
   robots: { index: false, follow: false },
 };
 

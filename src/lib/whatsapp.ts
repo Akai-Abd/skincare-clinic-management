@@ -1,19 +1,24 @@
 /**
  * Utility for building zero-dependency WhatsApp Click-to-Chat deep links.
- * Works seamlessly across mobile WhatsApp and WhatsApp Web without third-party SMS gateways.
+ * Works globally with clinic-configurable dial codes and specialty-neutral templates.
  */
 
-export function sanitizePhoneNumber(phone: string): string {
+export function sanitizePhoneNumber(phone: string, defaultDialCode = '91'): string {
     const digits = phone.replace(/\D/g, '')
-    // If 10 digits (common for Indian mobile numbers without country code), prepend 91
-    if (digits.length === 10) {
-        return `91${digits}`
+    if (!digits) return ''
+    const cleanDial = defaultDialCode.replace(/\D/g, '') || '91'
+    if (digits.length === 10 && cleanDial) {
+        return `${cleanDial}${digits}`
     }
     return digits
 }
 
-export function buildWhatsAppLink(phone: string, message: string): string {
-    const cleanPhone = sanitizePhoneNumber(phone)
+export function buildWhatsAppLink(
+    phone: string,
+    message: string,
+    defaultDialCode = '91'
+): string {
+    const cleanPhone = sanitizePhoneNumber(phone, defaultDialCode)
     if (!cleanPhone) return ''
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
 }
@@ -21,20 +26,39 @@ export function buildWhatsAppLink(phone: string, message: string): string {
 export function getAppointmentReminderMessage(params: {
     patientName: string
     clinicName?: string
+    doctorName?: string
     date: string
     time: string
     type?: string
 }): string {
-    const clinic = params.clinicName || 'SkinCare Clinic'
+    const clinic = params.clinicName || "Doctor's Pro Clinic"
+    const doctorPart = params.doctorName ? ` with ${params.doctorName}` : ''
     const aptType = params.type || 'consultation'
-    return `Hi ${params.patientName}, this is a gentle reminder from ${clinic} for your upcoming ${aptType} on ${params.date} at ${params.time}. Please reply YES to confirm. Thank you!`
+    return `Hi ${params.patientName}, this is a reminder from ${clinic} for your upcoming ${aptType}${doctorPart} on ${params.date} at ${params.time}. Please reply YES to confirm. Thank you!`
 }
 
 export function getPostCareMessage(params: {
     patientName: string
     treatmentName: string
     clinicName?: string
+    aftercareTemplate?: string
 }): string {
-    const clinic = params.clinicName || 'SkinCare Clinic'
-    return `Hi ${params.patientName}, thank you for visiting ${clinic} today. Following your ${params.treatmentName}, remember to keep the treated area clean, apply prescribed ointments, avoid direct sunlight, and wear sunscreen. Reach out if you notice unusual irritation!`
+    const clinic = params.clinicName || "Doctor's Pro Clinic"
+    if (params.aftercareTemplate?.trim()) {
+        return params.aftercareTemplate
+            .replaceAll('{{patient_name}}', params.patientName)
+            .replaceAll('{{clinic_name}}', clinic)
+            .replaceAll('{{treatment_name}}', params.treatmentName)
+    }
+    return `Hi ${params.patientName}, thank you for visiting ${clinic} today for your ${params.treatmentName}. Please follow the prescribed instructions carefully and contact the clinic if you experience any unusual symptoms or have questions.`
+}
+
+export function getRecallReminderMessage(params: {
+    patientName: string
+    clinicName?: string
+    reason: string
+    dueDate: string
+}): string {
+    const clinic = params.clinicName || "Doctor's Pro Clinic"
+    return `Hi ${params.patientName}, ${clinic} would like to remind you that your ${params.reason} is due on ${params.dueDate}. Please reply or call us to book your appointment.`
 }

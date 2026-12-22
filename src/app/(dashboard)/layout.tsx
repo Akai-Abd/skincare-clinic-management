@@ -1,14 +1,28 @@
-import { Sidebar } from "@/components/app/Sidebar"
-import { Header } from "@/components/app/Header"
-import { createClient, getAuthUser } from "@/lib/supabase/server"
-import { redirect } from "next/navigation"
+import { Sidebar } from '@/components/app/Sidebar'
+import { Header } from '@/components/app/Header'
+import { getAuthUser } from '@/lib/supabase/server'
+import {
+    getActiveClinicContext,
+    type ClinicMembershipOption,
+} from '@/lib/auth/clinic-context'
+import { getMergedSpecialtyConfig } from '@/lib/specialties/registry'
+import { redirect } from 'next/navigation'
+import { APP_BRAND } from '@/lib/brand'
 
 export interface ShellDoctorProfile {
     full_name: string
     specialization: string
     clinic_name: string
+    clinic_id: string
     clinic_logo_url?: string | null
     profile_photo_url?: string | null
+    role: string
+    timezone: string
+    locale: string
+    currency: string
+    enabled_modules: string[]
+    permissions: string[]
+    memberships: ClinicMembershipOption[]
 }
 
 export default async function DashboardLayout({
@@ -16,43 +30,46 @@ export default async function DashboardLayout({
 }: {
     children: React.ReactNode
 }) {
-    const [supabase, authUser] = await Promise.all([
-        createClient(),
-        getAuthUser(),
-    ])
+    const authUser = await getAuthUser()
 
-    // Enforce strict authentication
     if (!authUser) {
-        return redirect("/login")
+        return redirect('/login')
     }
 
-    const { data: docRow } = await supabase
-        .from('doctors')
-        .select('full_name, specialization, clinic_name, clinic_logo_url, profile_photo_url')
-        .eq('id', authUser.id)
-        .maybeSingle()
+    const ctx = await getActiveClinicContext()
+
+    // Authenticated user with zero clinics/profile goes straight to onboarding wizard
+    if (!ctx) {
+        return redirect('/onboarding')
+    }
+
+    const merged = getMergedSpecialtyConfig(ctx.specialtyKeys)
 
     const doctor: ShellDoctorProfile = {
-        full_name: docRow?.full_name || authUser.user_metadata?.full_name || 'Doctor',
-        specialization: docRow?.specialization || 'Dermatologist',
-        clinic_name: docRow?.clinic_name || 'SkinCare Clinic',
-        clinic_logo_url: docRow?.clinic_logo_url || null,
-        profile_photo_url: docRow?.profile_photo_url || null,
+        full_name: ctx.doctorName || 'Doctor',
+        specialization: ctx.doctorSpecialization || merged.primary.shortLabel,
+        clinic_name: ctx.clinic.name || APP_BRAND.name,
+        clinic_id: ctx.clinicId,
+        clinic_logo_url: ctx.clinic.logo_url,
+        profile_photo_url: ctx.doctorPhotoUrl,
+        role: ctx.role,
+        timezone: ctx.clinic.timezone,
+        locale: ctx.clinic.locale,
+        currency: ctx.clinic.currency,
+        enabled_modules: Array.from(merged.enabledNavModules),
+        permissions: Array.from(ctx.permissions),
+        memberships: ctx.memberships,
     }
 
     return (
         <div className="flex h-screen overflow-hidden bg-background">
-            {/* Sidebar */}
             <aside className="hidden md:block w-64 flex-shrink-0">
                 <Sidebar doctor={doctor} />
             </aside>
 
-            {/* Main Content */}
             <div className="flex flex-col flex-1 overflow-hidden">
                 <Header doctor={doctor} />
-                <main className="flex-1 overflow-y-auto p-6">
-                    {children}
-                </main>
+                <main className="flex-1 overflow-y-auto p-6">{children}</main>
             </div>
         </div>
     )

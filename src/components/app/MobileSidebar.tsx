@@ -25,7 +25,7 @@ interface MobileSidebarProps {
     clinicLogoUrl?: string | null
 }
 
-export function MobileSidebar({ clinicName = 'SkinCare', clinicLogoUrl }: MobileSidebarProps) {
+export function MobileSidebar({ clinicName = "Doctor's Pro", clinicLogoUrl }: MobileSidebarProps) {
     const pathname = usePathname()
     const [open, setOpen] = useState(false)
     const router = useRouter()

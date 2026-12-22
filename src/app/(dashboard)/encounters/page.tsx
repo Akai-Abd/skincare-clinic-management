@@ -1,0 +1,77 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { getActiveClinicContext } from '@/lib/auth/clinic-context'
+import { getSpecialtyPack } from '@/lib/specialties/registry'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Plus } from 'lucide-react'
+
+export const metadata: Metadata = { title: 'Encounters' }
+
+export default async function EncountersPage() {
+    const ctx = await getActiveClinicContext()
+    if (!ctx) return redirect('/login')
+
+    const supabase = await createClient()
+    const { data: encounters } = await supabase
+        .from('encounters')
+        .select('id, encounter_date, specialty_key, visit_type, chief_complaint, status, patients(full_name, patient_code)')
+        .eq('clinic_id', ctx.clinicId)
+        .order('created_at', { ascending: false })
+        .limit(50)
+
+    return (
+        <div className="space-y-6">
+            <div className="flex items-center justify-between">
+                <div>
+                    <h1 className="text-3xl font-bold tracking-tight">Clinical Encounters</h1>
+                    <p className="text-sm text-muted-foreground">
+                        SOAP consultations, specialty charts, and signed visit notes.
+                    </p>
+                </div>
+                <Button asChild>
+                    <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> New Encounter</Link>
+                </Button>
+            </div>
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-base">Recent Visits</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                    {(!encounters || encounters.length === 0) ? (
+                        <p className="text-sm text-muted-foreground py-8 text-center">
+                            No clinical encounters recorded yet. Start your first SOAP consultation above.
+                        </p>
+                    ) : (
+                        encounters.map(enc => {
+                            const pat = enc.patients as unknown as { full_name?: string; patient_code?: string } | null
+                            const pack = getSpecialtyPack(enc.specialty_key)
+                            return (
+                                <Link
+                                    key={enc.id}
+                                    href={`/encounters/${enc.id}`}
+                                    className="flex items-center justify-between p-3 rounded-lg border hover:border-teal-500/40 transition-colors"
+                                >
+                                    <div>
+                                        <p className="font-medium text-sm">
+                                            {pat?.full_name || 'Patient'} — {enc.chief_complaint || enc.visit_type}
+                                        </p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {enc.encounter_date} • {pack.shortLabel}
+                                        </p>
+                                    </div>
+                                    <Badge variant={enc.status === 'signed' ? 'default' : 'secondary'}>
+                                        {enc.status}
+                                    </Badge>
+                                </Link>
+                            )
+                        })
+                    )}
+                </CardContent>
+            </Card>
+        </div>
+    )
+}

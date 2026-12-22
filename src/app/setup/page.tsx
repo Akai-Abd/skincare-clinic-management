@@ -92,8 +92,8 @@ export default function SetupPage() {
                 id: userId,
                 email,
                 full_name: email.split('@')[0] || 'Doctor',
-                specialization: 'Dermatologist',
-                clinic_name: 'SkinCare Clinic',
+                specialization: 'General Physician',
+                clinic_name: "Doctor's Pro Clinic",
                 clinic_address: '',
             })
 

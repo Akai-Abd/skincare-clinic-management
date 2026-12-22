@@ -10,7 +10,18 @@ function applySecurityHeaders(response: NextResponse) {
 }
 
 function getPublicPaths() {
-    const paths = ['/login', '/auth', '/forgot-password', '/update-password']
+    const paths = [
+        '/login',
+        '/signup',
+        '/auth',
+        '/forgot-password',
+        '/update-password',
+        '/invite',
+        '/book',
+        '/consent',
+        '/rx/verify',
+        '/api/health',
+    ]
     if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_SETUP === 'true') {
         paths.push('/setup')
     }

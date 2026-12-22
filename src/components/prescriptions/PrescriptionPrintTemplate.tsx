@@ -55,7 +55,7 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
                             <img src={doctor.clinic_logo_url} alt="Clinic Logo" className="w-14 h-14 object-contain" />
                         )}
                         <div>
-                            <h1 className="text-3xl font-bold tracking-tight uppercase" style={{ color: brandColor }}>{doctor?.clinic_name || "SkinCare Clinic"}</h1>
+                            <h1 className="text-3xl font-bold tracking-tight uppercase" style={{ color: brandColor }}>{doctor?.clinic_name || "Doctor's Pro Clinic"}</h1>
                             {doctor?.clinic_address && <p className="text-sm text-gray-600 mt-1 whitespace-pre-line">{doctor.clinic_address}</p>}
                             {doctor?.phone && <p className="text-sm text-gray-600">Ph: {doctor.phone}</p>}
                         </div>

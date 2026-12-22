@@ -105,10 +105,16 @@ export default function LoginPage() {
                             />
                         </div>
                     </CardContent>
-                    <CardFooter className="pt-4 pb-8">
+                    <CardFooter className="pt-4 pb-8 flex-col gap-3">
                         <Button className="w-full h-11 bg-gradient-to-r from-teal-400 to-blue-500 hover:from-teal-500 hover:to-blue-600 text-black font-semibold border-0 shadow-lg shadow-teal-500/25 transition-all duration-300 hover:scale-[1.02]" type="submit" disabled={loading}>
                             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Sign In to Dashboard'}
                         </Button>
+                        <p className="text-xs text-gray-400 text-center">
+                            New doctor or clinic?{' '}
+                            <Link href="/signup" className="text-teal-400 hover:text-teal-300 font-medium">
+                                Create a Doctor&apos;s Pro account
+                            </Link>
+                        </p>
                     </CardFooter>
                 </form>
             </Card>
