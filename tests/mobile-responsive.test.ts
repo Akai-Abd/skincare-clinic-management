@@ -115,4 +115,14 @@ describe('adaptive clinical, billing, and print views', () => {
         const patientConsents = readRepoFile('src/components/patients/PatientConsentForms.tsx')
         assert.match(patientConsents, /sm:opacity-0 sm:group-hover:opacity-100/)
     })
+
+    it('should provide a Back to Home link on login and signup pages', () => {
+        const login = readRepoFile('src/app/login/page.tsx')
+        assert.match(login, /href="\/"/)
+        assert.match(login, /Back to Home/)
+
+        const signup = readRepoFile('src/app/signup/page.tsx')
+        assert.match(signup, /href="\/"/)
+        assert.match(signup, /Back to Home/)
+    })
 })

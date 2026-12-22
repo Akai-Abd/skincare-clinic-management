@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
-import { Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { getPostLoginRoute } from '@/actions/clinic'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
@@ -60,6 +60,16 @@ export default function LoginPage() {
 
             {/* Animated ambient glow */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-teal-500/10 blur-[100px] rounded-full animate-pulse z-0" />
+
+            <div className="relative z-10 w-full max-w-md flex items-center">
+                <Link
+                    href="/"
+                    className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    Back to Home
+                </Link>
+            </div>
 
             <Card className="w-full max-w-md border-white/10 bg-black/40 backdrop-blur-xl shadow-2xl relative z-10">
                 <CardHeader className="space-y-2 text-center pb-8">

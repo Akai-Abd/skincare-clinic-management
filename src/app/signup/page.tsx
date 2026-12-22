@@ -16,7 +16,7 @@ import {
     CardTitle,
 } from '@/components/ui/card'
 import { toast } from 'sonner'
-import { Loader2, Stethoscope } from 'lucide-react'
+import { ArrowLeft, Loader2, Stethoscope } from 'lucide-react'
 import { APP_BRAND } from '@/lib/brand'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
 
@@ -66,6 +66,16 @@ export default function SignupPage() {
         <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black overflow-x-hidden px-4 py-8 relative">
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-teal-900/40 via-black to-black z-0" />
             <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_left,_var(--tw-gradient-stops))] from-blue-900/30 via-black to-black z-0" />
+
+            <div className="relative z-10 w-full max-w-md flex items-center">
+                <Link
+                    href="/"
+                    className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                >
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    Back to Home
+                </Link>
+            </div>
 
             <Card className="w-full max-w-md border-white/10 bg-black/50 backdrop-blur-xl shadow-2xl relative z-10">
                 <CardHeader className="space-y-2 text-center pb-6">
