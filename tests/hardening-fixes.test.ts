@@ -182,6 +182,15 @@ describe('hardening regression checks for UI, actions, and migration', () => {
         assert.match(sql, /FROM auth\.users/)
         assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.prevent_audit_log_mutation\(\)/)
     })
+
+    it('should restrict admin_delete_clinic_and_owner to service_role and fail closed on patients', () => {
+        const sql = readRepoFile('supabase/migrations/20261237_add_delete_test_clinic_and_owner_rpc.sql')
+        assert.match(sql, /SECURITY DEFINER/)
+        assert.match(sql, /SET search_path = public/)
+        assert.match(sql, /p_allow_with_patients BOOLEAN DEFAULT false/)
+        assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.admin_delete_clinic_and_owner\(UUID, BOOLEAN\) FROM PUBLIC, anon, authenticated/)
+        assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.admin_delete_clinic_and_owner\(UUID, BOOLEAN\) TO service_role/)
+    })
 })
 
 describe('clinic onboarding: default_dial_code normalization and validation', () => {
