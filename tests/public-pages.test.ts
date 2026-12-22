@@ -148,3 +148,49 @@ describe('legal & governance public pages', () => {
         assert.match(cookies, /advertising/i)
     })
 })
+
+describe('security, user guide, and support public pages', () => {
+    const infoPages = [
+        { file: 'src/app/security/page.tsx', route: '/security' },
+        { file: 'src/app/guide/page.tsx', route: '/guide' },
+        { file: 'src/app/support/page.tsx', route: '/support' },
+    ]
+
+    for (const { file, route } of infoPages) {
+        it(`should render ${route} using PublicInfoShell, APP_LEGAL, metadata, and no forbidden text`, () => {
+            const content = readRepoFile(file)
+            assert.match(content, /export const metadata/)
+            assert.match(content, /PublicInfoShell/)
+            assert.match(content, new RegExp(`currentPath="${route}"`))
+            assert.match(content, /APP_LEGAL/)
+            assert.doesNotMatch(content, /example\.com|TODO/i)
+            assert.doesNotMatch(content, /auth_leaked_password_protection/)
+        })
+    }
+
+    it('should document RLS, signed URLs, audit logs, and honest DPA/BAA note on /security', () => {
+        const security = readRepoFile('src/app/security/page.tsx')
+        assert.match(security, /Row Level Security|RLS/)
+        assert.match(security, /signed URLs/i)
+        assert.match(security, /audit_logs/)
+        assert.match(security, /DPA|BAA/)
+        assert.doesNotMatch(security, /HIPAA certified/i)
+    })
+
+    it('should derive roles and specialties dynamically and cover core routes on /guide', () => {
+        const guide = readRepoFile('src/app/guide/page.tsx')
+        assert.match(guide, /CLINIC_ROLES/)
+        assert.match(guide, /ROLE_LABELS/)
+        assert.match(guide, /ALL_SPECIALTY_PACKS/)
+        for (const route of ['/book', '/consent', '/rx/verify', '/portal', '/queue', '/encounters', '/billing']) {
+            assert.ok(guide.includes(route), `Expected /guide to document ${route}`)
+        }
+    })
+
+    it('should provide contact details, password reset, and grievance escalation on /support', () => {
+        const support = readRepoFile('src/app/support/page.tsx')
+        assert.match(support, /\/forgot-password/)
+        assert.match(support, /Grievance|DPDP/)
+        assert.match(support, /deletion/i)
+    })
+})
