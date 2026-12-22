@@ -506,7 +506,7 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         v_blocked := true;
     WHEN raise_exception THEN
-        IF SQLERRM LIKE '%different clinic%' THEN
+        IF SQLERRM LIKE '%different clinic%' OR SQLERRM LIKE '%different hospital%' THEN
             v_blocked := true;
         ELSE
             RAISE;
