@@ -73,7 +73,9 @@ jobs:
           CREATE TABLE IF NOT EXISTS storage.buckets (
               id TEXT PRIMARY KEY,
               name TEXT,
-              public BOOLEAN DEFAULT false
+              public BOOLEAN DEFAULT false,
+              file_size_limit BIGINT,
+              allowed_mime_types TEXT[]
           );
           CREATE TABLE IF NOT EXISTS storage.objects (
               id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -91,6 +93,63 @@ jobs:
       - name: Apply all migrations in order
         run: |
           for f in supabase/migrations/*.sql; do
+            if [ "$(basename "$f")" = "20261222_sync_live_schema_and_harden_rls.sql" ]; then
+              echo "Bootstrapping pre-20261222 legacy hosted tables"
+              psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE IF NOT EXISTS public.medicine_catalog (
+              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              doctor_id UUID REFERENCES public.doctors(id) ON DELETE SET NULL,
+              name TEXT NOT NULL,
+              generic_name TEXT,
+              brand_name TEXT,
+              description TEXT,
+              category TEXT,
+              form TEXT DEFAULT 'tablet',
+              strength TEXT,
+              sku TEXT,
+              batch_number TEXT,
+              expiry_date DATE,
+              stock INTEGER DEFAULT 0,
+              min_stock_alert INTEGER DEFAULT 10,
+              unit_price NUMERIC DEFAULT 0,
+              tax_rate NUMERIC DEFAULT 0,
+              supplier TEXT,
+              created_at TIMESTAMPTZ DEFAULT now(),
+              updated_at TIMESTAMPTZ DEFAULT now()
+          );
+          ALTER TABLE public.medicine_catalog ENABLE ROW LEVEL SECURITY;
+
+          CREATE TABLE IF NOT EXISTS public.prescription_items (
+              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              prescription_id UUID NOT NULL REFERENCES public.prescriptions(id) ON DELETE CASCADE,
+              medicine_id UUID REFERENCES public.medicine_catalog(id) ON DELETE SET NULL,
+              medicine_name TEXT NOT NULL,
+              dosage TEXT NOT NULL,
+              frequency TEXT NOT NULL,
+              duration TEXT NOT NULL,
+              route TEXT,
+              timing TEXT[] DEFAULT '{}',
+              quantity TEXT,
+              instructions TEXT,
+              allergy_override_reason TEXT,
+              created_at TIMESTAMPTZ DEFAULT now()
+          );
+          ALTER TABLE public.prescription_items ENABLE ROW LEVEL SECURITY;
+
+          CREATE TABLE IF NOT EXISTS public.invoice_items (
+              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              invoice_id UUID NOT NULL REFERENCES public.invoices(id) ON DELETE CASCADE,
+              description TEXT NOT NULL,
+              code TEXT,
+              quantity NUMERIC NOT NULL DEFAULT 1,
+              unit_price NUMERIC NOT NULL DEFAULT 0,
+              tax_rate NUMERIC DEFAULT 0,
+              total NUMERIC NOT NULL DEFAULT 0,
+              created_at TIMESTAMPTZ DEFAULT now()
+          );
+          ALTER TABLE public.invoice_items ENABLE ROW LEVEL SECURITY;
+          SQL
+            fi
             echo "Applying $f"
             psql -v ON_ERROR_STOP=1 -f "$f"
           done

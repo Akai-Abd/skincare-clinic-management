@@ -152,29 +152,37 @@ CREATE POLICY "Clinic consent forms access"
         OR (clinic_id IS NULL AND doctor_id = (SELECT auth.uid()))
     );
 
-DROP POLICY IF EXISTS "Doctors can manage results" ON public.patient_results;
-CREATE POLICY "Clinic members access patient_results"
-    ON public.patient_results FOR ALL
-    USING (
-        EXISTS (
-            SELECT 1 FROM public.patients p
-            WHERE p.id = patient_results.patient_id
-              AND (
-                  (p.clinic_id IS NOT NULL AND public.is_clinic_member(p.clinic_id))
-                  OR (p.clinic_id IS NULL AND p.doctor_id = (SELECT auth.uid()))
-              )
-        )
-    )
-    WITH CHECK (
-        EXISTS (
-            SELECT 1 FROM public.patients p
-            WHERE p.id = patient_results.patient_id
-              AND (
-                  (p.clinic_id IS NOT NULL AND public.has_clinic_role(p.clinic_id, ARRAY['clinic_owner', 'clinic_admin', 'doctor', 'nurse', 'medical_assistant']))
-                  OR (p.clinic_id IS NULL AND p.doctor_id = (SELECT auth.uid()))
-              )
-        )
-    );
+DO $$
+BEGIN
+    IF to_regclass('public.patient_results') IS NOT NULL THEN
+        EXECUTE 'DROP POLICY IF EXISTS "Doctors can manage results" ON public.patient_results';
+        EXECUTE 'DROP POLICY IF EXISTS "Clinic members access patient_results" ON public.patient_results';
+        EXECUTE $policy$
+            CREATE POLICY "Clinic members access patient_results"
+                ON public.patient_results FOR ALL
+                USING (
+                    EXISTS (
+                        SELECT 1 FROM public.patients p
+                        WHERE p.id = patient_results.patient_id
+                          AND (
+                              (p.clinic_id IS NOT NULL AND public.is_clinic_member(p.clinic_id))
+                              OR (p.clinic_id IS NULL AND p.doctor_id = (SELECT auth.uid()))
+                          )
+                    )
+                )
+                WITH CHECK (
+                    EXISTS (
+                        SELECT 1 FROM public.patients p
+                        WHERE p.id = patient_results.patient_id
+                          AND (
+                              (p.clinic_id IS NOT NULL AND public.has_clinic_role(p.clinic_id, ARRAY['clinic_owner', 'clinic_admin', 'doctor', 'nurse', 'medical_assistant']))
+                              OR (p.clinic_id IS NULL AND p.doctor_id = (SELECT auth.uid()))
+                          )
+                    )
+                )
+        $policy$;
+    END IF;
+END $$;
 
 -- =============================================================================
 -- 2. CRITICAL #2: Block clinic_admin -> clinic_owner privilege escalation
