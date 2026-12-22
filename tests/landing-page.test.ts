@@ -190,3 +190,52 @@ describe('interactive landing UI islands', () => {
         assertNoForbiddenCopy(section, 'RoleSecuritySection.tsx')
     })
 })
+
+describe('server landing sections and root page wiring', () => {
+    it('should provide server-rendered LandingSections with core CTAs and no client directive', () => {
+        const sections = readRepoFile('src/components/landing/LandingSections.tsx')
+        assert.doesNotMatch(sections, /^['"]use client['"]/m)
+        assert.match(sections, /export function HeroSection/)
+        assert.match(sections, /export function TrustStrip/)
+        assert.match(sections, /export function WorkflowBento/)
+        assert.match(sections, /export function PatientFlowsSection/)
+        assert.match(sections, /export function FinalCtaBand/)
+        assert.match(sections, /href="\/signup"/)
+        assert.match(sections, /href="\/login"/)
+        assert.match(sections, /href="\/guide"/)
+        assert.match(sections, /href="\/portal"/)
+        assert.match(sections, /href="\/support"/)
+        assertNoForbiddenCopy(sections, 'LandingSections.tsx')
+    })
+
+    it('should configure src/app/page.tsx with indexing metadata, safe auth redirect, and dark footer', () => {
+        const page = readRepoFile('src/app/page.tsx')
+        assert.match(page, /export const dynamic = ['"]force-dynamic['"]/)
+        assert.match(page, /export const metadata/)
+        assert.match(page, /index:\s*true/)
+        assert.match(page, /follow:\s*true/)
+        assert.match(page, /openGraph/)
+        assert.match(page, /NEXT_PUBLIC_SUPABASE_URL/)
+        assert.match(page, /NEXT_PUBLIC_SUPABASE_ANON_KEY/)
+        assert.match(page, /getAuthUser/)
+        assert.match(page, /getPostLoginRoute/)
+        // Keep redirect() outside try/catch so NEXT_REDIRECT is never swallowed
+        const redirectCall = page.match(/if\s*\(\s*redirectTarget\s*\)\s*redirect\(redirectTarget\)/)
+        assert.ok(redirectCall, 'Expected redirect(redirectTarget) after resolveAuthenticatedRedirect()')
+        for (const component of [
+            'LandingNavbar',
+            'HeroSection',
+            'TrustStrip',
+            'SpecialtyShowcase',
+            'WorkflowBento',
+            'PatientFlowsSection',
+            'RoleSecuritySection',
+            'FinalCtaBand',
+            'PublicLinksFooter',
+        ]) {
+            assert.match(page, new RegExp(component), `Expected src/app/page.tsx to render ${component}`)
+        }
+        assert.match(page, /<footer[^>]*bg-\[#05080f\]/)
+        assertNoForbiddenCopy(page, 'src/app/page.tsx')
+    })
+})
