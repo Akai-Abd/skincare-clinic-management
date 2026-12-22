@@ -78,7 +78,7 @@ export function NotificationDropdown() {
             // Recent treatments (last 3)
             supabase
                 .from('treatments')
-                .select('id, treatment_date, treatment_name, cost, patient:patients(full_name)')
+                .select('id, treatment_date, treatment_name, patient:patients(full_name)')
                 .order('treatment_date', { ascending: false })
                 .limit(3),
             // Low stock medicines
@@ -140,7 +140,7 @@ export function NotificationDropdown() {
                     id: `tx-${tx.id}`,
                     type: 'treatment',
                     title: `${tx.treatment_name || 'Treatment'} recorded`,
-                    subtitle: `${patientName} · ₹${(tx.cost || 0).toLocaleString('en-IN')}`,
+                    subtitle: patientName,
                     time: tx.treatment_date ? formatDistanceToNow(parseISO(tx.treatment_date), { addSuffix: true }) : '',
                     href: '/treatments',
                     read: false,

@@ -31,7 +31,7 @@ export function TopTreatmentsChart({ treatments }: TopTreatmentsChartProps) {
         const total = treatments.length || 1
         return Object.entries(counts)
             .map(([name, count]) => ({
-                name: name.length > 18 ? name.substring(0, 16) + '…' : name,
+                name,
                 fullName: name,
                 count,
                 pct: Math.round((count / total) * 100),
@@ -68,7 +68,7 @@ export function TopTreatmentsChart({ treatments }: TopTreatmentsChartProps) {
                                     {item.name}
                                 </span>
                                 {/* Bar */}
-                                <div className="w-24 h-2 rounded-full bg-white/8 overflow-hidden shrink-0">
+                                <div className="w-28 sm:w-48 md:w-72 h-2 rounded-full bg-white/8 overflow-hidden shrink-0">
                                     <div
                                         className="h-full rounded-full transition-all duration-700"
                                         style={{
