@@ -115,6 +115,7 @@ NEXT_PUBLIC_SENTRY_DSN=
 14. `20261231_important_hardening.sql` — Advisory locks/TZ/phone validation for bookings, atomic appointment creation & onboarding RPCs, `email_confirmed_at` checks, least-privilege RLS, append-only `encounter_addenda`/`inventory_movements`/signed `consent_forms`, active colleague RLS, empty Rx code guard, and `booking_settings` enforcement
 15. `20261232_revoke_trigger_fn_execute.sql` — Revoke direct execute on `enforce_cross_tenant_fk_match()` trigger function
 16. `20261233_review_fixes.sql` — Close `clinic_memberships` self-owner RLS hole & privilege override protection, enforce `clinic_id IS NULL` + child-table FK matching, block signed encounter `DELETE`/timestamp tampering, verb-split `treatments`/`invoices` RLS, timestamp overlap checks & working-hours enforcement, `reschedule_appointment_atomic` & `create_invoice_atomic` RPCs, consent signature guard, and legacy paid invoice backfill
+17. `20261234_fix_critical_audit_findings.sql` — Fix `accept_clinic_invitation` trigger collision, protect `patients.clinic_id`/`portal_user_id`, revoke direct `encounters.confidential_notes` `SELECT` + add guarded RPC + enforce signing on `INSERT`/`UPDATE`, lock `create_prescription_atomic` against doctor impersonation, reconcile `treatments.current_session`/`doctor_notes`, and add `mark_invoice_paid_atomic` RPC
 
 ### 4. Scripts
 
@@ -152,7 +153,7 @@ npm run build    # Production Next.js build (41 routes)
 │   │   ├── brand.ts         # Centralized branding & regional defaults (India / INR)
 │   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory fixed-window limiter
 │   │   └── storage-urls.ts  # Private signed URL helpers
-├── supabase/migrations/     # 16 ordered PostgreSQL migrations
+├── supabase/migrations/     # 17 ordered PostgreSQL migrations
 ├── tests/                   # Core, dashboard, RBAC, specialty, safety, and compliance tests
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```

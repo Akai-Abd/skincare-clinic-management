@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { deleteInvoice } from "@/actions/invoices"
 import { toast } from "sonner"
 import {
     Table,
@@ -30,7 +30,6 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
     const [invoices, setInvoices] = useState<InvoiceWithPatient[]>(initialInvoices)
     const [deletingId, setDeletingId] = useState<string | null>(null)
     const router = useRouter()
-    const supabase = createClient()
 
     useEffect(() => {
         setInvoices(initialInvoices)
@@ -41,15 +40,17 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
         
         setDeletingId(id)
         try {
-            const { error } = await supabase.from('invoices').delete().eq('id', id)
-            if (error) throw error
-            
+            const res = await deleteInvoice(id)
+            if (!res.success) {
+                toast.error(res.error || "Failed to delete invoice")
+                return
+            }
+
             toast.success("Invoice deleted successfully")
             setInvoices(prev => prev.filter(inv => inv.id !== id))
             router.refresh()
-        } catch (error: unknown) {
-            const msg = error instanceof Error ? error.message : "Unknown error"
-            toast.error("Failed to delete invoice: " + msg)
+        } catch {
+            toast.error("Failed to delete invoice")
         } finally {
             setDeletingId(null)
         }

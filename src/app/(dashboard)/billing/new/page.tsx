@@ -1,9 +1,24 @@
+import { redirect } from "next/navigation"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
 import { InvoiceForm } from "@/components/billing/InvoiceForm"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
 
 export default async function NewInvoicePage() {
+    const ctx = await getActiveClinicContext()
+    if (!ctx) redirect('/onboarding')
+    if (!ctx.permissions.has('billing:write')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">New Invoice</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to create invoices.
+                </p>
+            </div>
+        )
+    }
+
     return (
         <div className="max-w-4xl mx-auto p-6 space-y-6">
             <div className="flex items-center gap-4">

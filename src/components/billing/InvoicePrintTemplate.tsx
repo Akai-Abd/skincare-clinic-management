@@ -5,7 +5,7 @@ import { Printer, ArrowLeft, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { format } from "date-fns"
 import { useState } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { markInvoicePaid } from "@/actions/invoices"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
@@ -20,7 +20,6 @@ interface Props {
 
 export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props) {
     const [loading, setLoading] = useState(false)
-    const supabase = createClient()
     const router = useRouter()
     const printSettings = (doctor?.print_settings && typeof doctor.print_settings === 'object' && !Array.isArray(doctor.print_settings))
         ? (doctor.print_settings as { headerText?: string; footerText?: string; showLogo?: boolean; primaryColor?: string })
@@ -31,21 +30,15 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
     async function markAsPaid() {
         setLoading(true)
         try {
-            const { error } = await supabase
-                .from('invoices')
-                .update({
-                    status: 'paid',
-                    amount_paid: invoice.total,
-                    payment_status: 'paid' // Keeping legacy column in sync just in case
-                })
-                .eq('id', invoice.id)
-
-            if (error) throw error
+            const res = await markInvoicePaid(invoice.id)
+            if (!res.success) {
+                toast.error(res.error || "Failed to update invoice")
+                return
+            }
             toast.success("Invoice marked as paid")
             router.refresh()
-        } catch (error: unknown) {
-            const msg = error instanceof Error ? error.message : "Failed to update invoice"
-            toast.error("Error updating invoice: " + msg)
+        } catch {
+            toast.error("Failed to update invoice")
         } finally {
             setLoading(false)
         }

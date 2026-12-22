@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Edit, Plus, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { deletePatient } from "@/actions/patients"
 import { toast } from "sonner"
 import {
     AlertDialog,
@@ -25,18 +25,13 @@ interface PatientProfileActionsProps {
 
 export function PatientProfileActions({ patientId, patientName }: PatientProfileActionsProps) {
     const router = useRouter()
-    const supabase = createClient()
 
     async function handleDelete() {
         try {
-            const { error } = await supabase
-                .from("patients")
-                .delete()
-                .eq("id", patientId)
+            const res = await deletePatient(patientId)
 
-            if (error) {
-                toast.error("Failed to delete patient")
-                console.error(error)
+            if (!res.success) {
+                toast.error(res.error || "Failed to delete patient")
                 return
             }
 

@@ -206,9 +206,11 @@ BEGIN
     END IF;
 END $$;
 
--- 7. Suspended invite reactivation blocked & no email leak
+-- 7. Suspended invite reactivation blocked, existing member promotion allowed, & no email leak
 INSERT INTO public.clinic_invitations (clinic_id, email, role, token_hash, expires_at)
-VALUES ('10000000-0000-0000-0000-000000000001', 'suspended-a@example.com', 'doctor', 'hash-susp-test', now() + interval '1 day');
+VALUES
+    ('10000000-0000-0000-0000-000000000001', 'suspended-a@example.com', 'doctor', 'hash-susp-test', now() + interval '1 day'),
+    ('10000000-0000-0000-0000-000000000001', 'ma-a@example.com', 'nurse', 'hash-promo-test', now() + interval '1 day');
 
 -- 8. Cross-tenant RLS isolation, owner takeover block & suspended colleague check under authenticated role
 SET LOCAL ROLE authenticated;
@@ -381,10 +383,14 @@ BEGIN
     END IF;
 END $$;
 
--- 11. Medical assistant cannot insert treatments (aligns with permissions.ts)
+-- 11. Medical assistant: cannot insert treatments, cannot hijack patients.portal_user_id/clinic_id,
+--     cannot read encounters.confidential_notes directly, cannot self-sign encounters,
+--     and CAN accept a valid clinic role-promotion invitation.
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000005","role":"authenticated"}', true);
 
 DO $$
+DECLARE
+    v_res JSONB;
 BEGIN
     BEGIN
         INSERT INTO public.treatments (clinic_id, patient_id, doctor_id, treatment_name, treatment_date)
@@ -393,6 +399,95 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;
+
+    -- CRITICAL #2 regression: cannot hijack portal_user_id or move clinic_id
+    BEGIN
+        UPDATE public.patients
+        SET portal_user_id = '00000000-0000-0000-0000-000000000005'
+        WHERE id = '20000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'FAIL: medical_assistant hijacked patients.portal_user_id!';
+    EXCEPTION WHEN raise_exception OR insufficient_privilege THEN
+        NULL;
+    END;
+
+    BEGIN
+        UPDATE public.patients
+        SET clinic_id = '10000000-0000-0000-0000-000000000002'
+        WHERE id = '20000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'FAIL: medical_assistant moved patient to another clinic!';
+    EXCEPTION WHEN raise_exception OR insufficient_privilege THEN
+        NULL;
+    END;
+
+    -- CRITICAL #3 regression: cannot SELECT confidential_notes column or call RPC
+    BEGIN
+        PERFORM confidential_notes FROM public.encounters WHERE id = '30000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'FAIL: medical_assistant read encounters.confidential_notes directly!';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+
+    BEGIN
+        PERFORM public.get_encounter_confidential_notes('30000000-0000-0000-0000-000000000001');
+        RAISE EXCEPTION 'FAIL: medical_assistant read confidential notes via RPC!';
+    EXCEPTION WHEN raise_exception THEN
+        NULL;
+    END;
+
+    -- CRITICAL #1 regression: existing non-owner CAN accept valid role promotion invite
+    v_res := public.accept_clinic_invitation('hash-promo-test');
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'FAIL: accept_clinic_invitation failed for existing member: %', v_res;
+    END IF;
+
+    -- CRITICAL #3 regression: nurse CANNOT insert a pre-signed encounter
+    BEGIN
+        INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, status, signed_by, signed_at)
+        VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'signed', '00000000-0000-0000-0000-000000000001', now());
+        RAISE EXCEPTION 'FAIL: nurse inserted pre-signed encounter!';
+    EXCEPTION WHEN raise_exception OR insufficient_privilege THEN
+        NULL;
+    END;
+END $$;
+
+-- 12. Doctor impersonation blocked in create_prescription_atomic & mark_invoice_paid_atomic works
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_inv JSONB;
+    v_paid JSONB;
+    v_pay_count INTEGER;
+BEGIN
+    BEGIN
+        PERFORM public.create_prescription_atomic(
+            '10000000-0000-0000-0000-000000000001',
+            '20000000-0000-0000-0000-000000000001',
+            '00000000-0000-0000-0000-000000000002',
+            NULL, NULL, NULL, NULL, NULL, 'RX-IMPERSONATE-TEST',
+            '[{"medicine_name":"Test","dosage":"1","frequency":"OD","duration":"1d"}]'::jsonb
+        );
+        RAISE EXCEPTION 'FAIL: create_prescription_atomic allowed doctor impersonation!';
+    EXCEPTION WHEN raise_exception THEN
+        NULL;
+    END;
+
+    -- mark_invoice_paid_atomic creates payment row for pending invoice
+    v_inv := public.create_invoice_atomic(
+        '10000000-0000-0000-0000-000000000001',
+        '20000000-0000-0000-0000-000000000001',
+        '00000000-0000-0000-0000-000000000001',
+        'INV-PAY-TEST', 'INR', 'pending', 'card', 'Pending test',
+        '[{"description":"Consult","quantity":1,"unit_price":300}]'::jsonb
+    );
+    v_paid := public.mark_invoice_paid_atomic('10000000-0000-0000-0000-000000000001', (v_inv->>'id')::UUID);
+    IF (v_paid->>'success')::boolean IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'FAIL: mark_invoice_paid_atomic failed: %', v_paid;
+    END IF;
+    SELECT COUNT(*) INTO v_pay_count FROM public.payments WHERE invoice_id = (v_inv->>'id')::UUID AND amount = 300;
+    IF v_pay_count <> 1 THEN
+        RAISE EXCEPTION 'FAIL: mark_invoice_paid_atomic did not record payment row, got %', v_pay_count;
+    END IF;
 END $$;
 
 ROLLBACK;

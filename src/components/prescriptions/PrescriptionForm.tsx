@@ -17,7 +17,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { createClient } from "@/lib/supabase/client"
+import { getClinicMedicines } from "@/actions/clinic-lookups"
 import { createPrescriptionAtomic } from "@/actions/prescriptions"
 import { Loader2, Plus, Trash2, Save, AlertTriangle } from "lucide-react"
 import { toast } from "sonner"
@@ -40,20 +40,19 @@ type PrescriptionFormValues = z.infer<typeof prescriptionSchema>
 
 export function PrescriptionForm({ patientId, appointmentId }: { patientId: string, appointmentId?: string }) {
     const router = useRouter()
-    const supabase = createClient()
     const [loading, setLoading] = useState(false)
     const [medicines, setMedicines] = useState<Medicine[]>([])
     const [allergyWarning, setAllergyWarning] = useState<string | null>(null)
     const [overrideReason, setOverrideReason] = useState("")
 
-    // Fetch medicines for dropdown
+    // Fetch clinic-scoped medicines for dropdown
     useEffect(() => {
-        async function fetchMedicines() {
-            const { data } = await supabase.from('medicine_catalog').select('*').order('name').limit(100)
-            if (data) setMedicines(data as Medicine[])
-        }
-        fetchMedicines()
-    }, [supabase])
+        let cancelled = false
+        getClinicMedicines().then(data => {
+            if (!cancelled) setMedicines(data as Medicine[])
+        })
+        return () => { cancelled = true }
+    }, [])
 
     const form = useForm<PrescriptionFormValues>({
         resolver: zodResolver(prescriptionSchema),

@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from '@/lib/supabase/client'
+import { getClinicCatalogItemById } from '@/actions/clinic-lookups'
+import { updateCatalogItem } from '@/actions/treatment-catalog'
 import Link from 'next/link'
 
 const catalogSchema = z.object({
@@ -36,7 +37,6 @@ export default function EditTreatmentCatalogPage() {
     const id = params.id as string
     const [loading, setLoading] = useState(false)
     const [pageLoading, setPageLoading] = useState(true)
-    const supabase = createClient()
 
     const form = useForm<z.infer<typeof catalogSchema>>({
         resolver: zodResolver(catalogSchema),
@@ -50,8 +50,10 @@ export default function EditTreatmentCatalogPage() {
     })
 
     useEffect(() => {
+        let cancelled = false
         const fetchData = async () => {
-            const { data } = await supabase.from('treatment_catalog').select('*').eq('id', id).single()
+            const data = await getClinicCatalogItemById(id)
+            if (cancelled) return
             if (data) {
                 form.reset({
                     name: data.name || "",
@@ -64,21 +66,22 @@ export default function EditTreatmentCatalogPage() {
             setPageLoading(false)
         }
         fetchData()
-    }, [id, supabase, form])
+        return () => { cancelled = true }
+    }, [id, form])
 
     async function onSubmit(values: z.infer<typeof catalogSchema>) {
         setLoading(true)
         try {
-            const { error } = await supabase.from('treatment_catalog').update({
+            const res = await updateCatalogItem(id, {
                 name: values.name,
                 category: values.category,
-                default_cost: values.default_cost ? parseFloat(values.default_cost) : null,
-                duration_minutes: values.duration_minutes ? parseInt(values.duration_minutes) : null,
+                default_cost: values.default_cost,
+                duration_minutes: values.duration_minutes,
                 description: values.description,
-            }).eq('id', id)
+            })
 
-            if (error) {
-                toast.error(error.message)
+            if (res.error) {
+                toast.error(res.error)
                 return
             }
 

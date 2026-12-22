@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from "react"
-import { createClient } from "@/lib/supabase/client"
+import { getClinicTreatmentsForPatient } from "@/actions/clinic-lookups"
 import { createConsentForm } from "@/actions/consent-forms"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -43,10 +43,11 @@ export default function NewConsentFormPage() {
 
     useEffect(() => {
         if (!selectedPatient) return
-        const supabase = createClient()
-        supabase.from('treatments').select('id, treatment_name').eq('patient_id', selectedPatient).order('treatment_date', { ascending: false }).limit(100).then(({ data }) => {
-            setTreatments(data || [])
+        let cancelled = false
+        getClinicTreatmentsForPatient(selectedPatient).then(data => {
+            if (!cancelled) setTreatments(data)
         })
+        return () => { cancelled = true }
     }, [selectedPatient])
 
     const handleSubmit = async () => {

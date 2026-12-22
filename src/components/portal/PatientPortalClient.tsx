@@ -33,6 +33,17 @@ interface PortalData {
     certificates: { id: string; title: string; certificate_type: string; verification_code: string; valid_from?: string | null; valid_until?: string | null; issued_at: string }[]
 }
 
+const EMPTY_PORTAL_DATA: PortalData = {
+    patients: [],
+    appointments: [],
+    prescriptions: [],
+    orders: [],
+    results: [],
+    invoices: [],
+    consents: [],
+    certificates: [],
+}
+
 export function PatientPortalClient() {
     const supabase = createClient()
     const [checking, setChecking] = useState(true)
@@ -41,16 +52,7 @@ export function PatientPortalClient() {
     const [sending, setSending] = useState(false)
     const [sent, setSent] = useState(false)
     const [loadError, setLoadError] = useState<string | null>(null)
-    const [data, setData] = useState<PortalData>({
-        patients: [],
-        appointments: [],
-        prescriptions: [],
-        orders: [],
-        results: [],
-        invoices: [],
-        consents: [],
-        certificates: [],
-    })
+    const [data, setData] = useState<PortalData>(EMPTY_PORTAL_DATA)
 
     async function loadPortalData() {
         setLoadError(null)
@@ -91,6 +93,10 @@ export function PatientPortalClient() {
             if (auth.user) {
                 setUserEmail(auth.user.email ?? 'Patient')
                 await loadPortalData()
+            } else {
+                setUserEmail(null)
+                setData(EMPTY_PORTAL_DATA)
+                setLoadError(null)
             }
             setChecking(false)
         })
@@ -120,6 +126,10 @@ export function PatientPortalClient() {
     async function handleLogout() {
         await supabase.auth.signOut()
         setUserEmail(null)
+        setData(EMPTY_PORTAL_DATA)
+        setLoadError(null)
+        setSent(false)
+        setEmailInput('')
     }
 
     if (checking) {

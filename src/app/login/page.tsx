@@ -32,7 +32,7 @@ export default function LoginPage() {
                 if (error.message.toLowerCase().includes('email provider disabled') || error.message.toLowerCase().includes('email logins are disabled')) {
                     toast.error('Email logins are disabled in Supabase. Please turn ON "Enable Email provider" in Supabase Auth.')
                 } else if (error.message.toLowerCase().includes('email not confirmed')) {
-                    toast.error('Email not confirmed. Check your inbox or turn off "Confirm email" in Supabase Auth.')
+                    toast.error('Please verify your email address using the confirmation link sent to your inbox before signing in.')
                 } else {
                     toast.error(error.message)
                 }

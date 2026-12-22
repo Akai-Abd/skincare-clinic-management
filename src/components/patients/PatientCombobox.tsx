@@ -16,7 +16,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@/components/ui/popover"
-import { createClient } from "@/lib/supabase/client"
+import { getClinicPatientOption, searchClinicPatients } from "@/actions/clinic-lookups"
 import { cn } from "@/lib/utils"
 
 interface PatientOption {
@@ -54,43 +54,23 @@ export function PatientCombobox({
     useEffect(() => {
         if (!value || matchedInList || fetchedPatient?.id === value) return
         let cancelled = false
-        const supabase = createClient()
-        supabase
-            .from('patients')
-            .select('id, full_name, patient_code, phone')
-            .eq('id', value)
-            .maybeSingle()
-            .then(({ data }) => {
-                if (!cancelled && data) {
-                    setFetchedPatient(data)
-                }
-            })
+        getClinicPatientOption(value).then(data => {
+            if (!cancelled && data) {
+                setFetchedPatient(data)
+            }
+        })
         return () => { cancelled = true }
     }, [value, matchedInList, fetchedPatient?.id])
 
-    // Debounced server-side search (no 100-row cap)
+    // Debounced server-side clinic-scoped search
     useEffect(() => {
         if (!open) return
         let cancelled = false
         const timer = setTimeout(async () => {
             setLoading(true)
-            const supabase = createClient()
-            const safeQ = search.trim().replace(/[,%()]/g, '')
-            let query = supabase
-                .from('patients')
-                .select('id, full_name, patient_code, phone')
-                .order('full_name', { ascending: true })
-                .limit(20)
-
-            if (safeQ) {
-                query = query.or(`full_name.ilike.%${safeQ}%,patient_code.ilike.%${safeQ}%,phone.ilike.%${safeQ}%`)
-            }
-
-            const { data, error } = await query
+            const data = await searchClinicPatients(search)
             if (!cancelled) {
-                if (!error && data) {
-                    setPatients(data)
-                }
+                setPatients(data)
                 setLoading(false)
             }
         }, 200)

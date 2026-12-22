@@ -69,3 +69,72 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
     revalidatePath('/analytics')
     return { success: true, id: result.id }
 }
+
+export async function markInvoicePaid(invoiceId: string) {
+    const guard = await requireClinicContext('billing:write')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsedId = z.string().uuid().safeParse(invoiceId)
+    if (!parsedId.success) return { success: false, error: 'Invalid invoice ID' }
+
+    const { data: rpcRes, error: rpcError } = await guard.supabase.rpc('mark_invoice_paid_atomic', {
+        p_clinic_id: guard.ctx.clinicId,
+        p_invoice_id: parsedId.data,
+    })
+
+    const result = rpcRes as { success?: boolean; error?: string } | null
+    if (rpcError || !result?.success) {
+        if (rpcError) console.error('Error marking invoice paid:', rpcError)
+        return { success: false, error: result?.error || 'Failed to update invoice' }
+    }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'update',
+        resourceType: 'invoice',
+        resourceId: parsedId.data,
+        metadata: { status: 'paid' },
+    })
+
+    revalidatePath('/billing')
+    revalidatePath(`/billing/${parsedId.data}/print`)
+    revalidatePath('/analytics')
+    return { success: true }
+}
+
+export async function deleteInvoice(invoiceId: string) {
+    const guard = await requireClinicContext('clinic:manage')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsedId = z.string().uuid().safeParse(invoiceId)
+    if (!parsedId.success) return { success: false, error: 'Invalid invoice ID' }
+
+    const { data: deleted, error } = await guard.supabase
+        .from('invoices')
+        .delete()
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
+
+    if (error) {
+        console.error('Error deleting invoice:', error)
+        return { success: false, error: 'Failed to delete invoice' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Invoice not found or permission denied' }
+    }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'invoice',
+        resourceId: parsedId.data,
+    })
+
+    revalidatePath('/billing')
+    revalidatePath('/analytics')
+    return { success: true }
+}

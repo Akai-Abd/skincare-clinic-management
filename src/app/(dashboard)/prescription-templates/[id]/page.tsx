@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from '@/lib/supabase/client'
+import { getClinicMedicines, getClinicTemplateById } from '@/actions/clinic-lookups'
+import { updateTemplate } from '@/actions/prescription-templates'
 import Link from 'next/link'
 
 const medicineItemSchema = z.object({
@@ -53,7 +54,6 @@ export default function EditPrescriptionTemplatePage() {
     const [loading, setLoading] = useState(false)
     const [pageLoading, setPageLoading] = useState(true)
     const [catalogMedicines, setCatalogMedicines] = useState<CatalogMedicineItem[]>([])
-    const supabase = createClient()
 
     const form = useForm<z.infer<typeof templateSchema>>({
         resolver: zodResolver(templateSchema),
@@ -70,13 +70,15 @@ export default function EditPrescriptionTemplatePage() {
     })
 
     useEffect(() => {
+        let cancelled = false
         const fetchData = async () => {
-            const [{ data: template }, { data: meds }] = await Promise.all([
-                supabase.from('prescription_templates').select('*').eq('id', id).single(),
-                supabase.from('medicine_catalog').select('id, name, default_dosage, default_frequency, default_instructions').order('name'),
+            const [template, meds] = await Promise.all([
+                getClinicTemplateById(id),
+                getClinicMedicines(),
             ])
+            if (cancelled) return
 
-            if (meds) setCatalogMedicines(meds as CatalogMedicineItem[])
+            setCatalogMedicines(meds as CatalogMedicineItem[])
 
             if (template) {
                 form.reset({
@@ -90,7 +92,8 @@ export default function EditPrescriptionTemplatePage() {
             setPageLoading(false)
         }
         fetchData()
-    }, [id, supabase, form])
+        return () => { cancelled = true }
+    }, [id, form])
 
     function handleMedicineSelect(index: number, medicineName: string) {
         const med = catalogMedicines.find(m => m.name === medicineName)
@@ -105,14 +108,14 @@ export default function EditPrescriptionTemplatePage() {
     async function onSubmit(values: z.infer<typeof templateSchema>) {
         setLoading(true)
         try {
-            const { error } = await supabase.from('prescription_templates').update({
+            const res = await updateTemplate(id, {
                 template_name: values.template_name,
                 skin_concern: values.skin_concern,
                 medicines: values.medicines,
-            }).eq('id', id)
+            })
 
-            if (error) {
-                toast.error(error.message)
+            if (res.error) {
+                toast.error(res.error)
                 return
             }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Bell, Calendar, Syringe, X, Check, ChevronRight, Pill } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { getClinicNotificationFeed } from '@/actions/clinic-lookups'
 import { format, parseISO, isToday, isTomorrow, formatDistanceToNow } from 'date-fns'
 import Link from 'next/link'
 
@@ -55,59 +55,29 @@ export function NotificationDropdown() {
         }
     }, [])
 
-    // Fetch notifications when opening
+    // Fetch clinic-scoped notifications when opening
     useEffect(() => {
         if (!open) return
-        const supabase = createClient()
+        let cancelled = false
 
-        const today = new Date()
-        const todayStr = format(today, 'yyyy-MM-dd')
-        const tomorrowDate = new Date(today)
-        tomorrowDate.setDate(today.getDate() + 1)
-        const tomorrowStr = format(tomorrowDate, 'yyyy-MM-dd')
-
-        Promise.all([
-            // Upcoming appointments (today + tomorrow)
-            supabase
-                .from('appointments')
-                .select('id, appointment_date, appointment_time, type, status, patients(full_name)')
-                .in('appointment_date', [todayStr, tomorrowStr])
-                .order('appointment_date', { ascending: true })
-                .order('appointment_time', { ascending: true })
-                .limit(4),
-            // Recent treatments (last 3)
-            supabase
-                .from('treatments')
-                .select('id, treatment_date, treatment_name, patient:patients(full_name)')
-                .order('treatment_date', { ascending: false })
-                .limit(3),
-            // Low stock medicines
-            supabase
-                .from('medicine_catalog')
-                .select('id, name, stock, min_stock_alert')
-                .limit(50),
-        ]).then(([{ data: apts, error: aptErr }, { data: txs, error: txErr }, { data: meds, error: medErr }]) => {
-            if (aptErr) console.error('Notification appointments fetch error:', aptErr)
-            if (txErr) console.error('Notification treatments fetch error:', txErr)
-            if (medErr) console.error('Notification medicines fetch error:', medErr)
+        getClinicNotificationFeed().then(({ appointments: apts, treatments: txs, lowStockMedicines: meds }) => {
+            if (cancelled) return
             const items: Notification[] = []
 
             // Low-stock alerts first
-            ;(meds || []).forEach(med => {
+            meds.forEach(med => {
                 const threshold = med.min_stock_alert ?? 10
-                if ((med.stock ?? 0) <= threshold) {
-                    items.push({
-                        id: `med-${med.id}`,
-                        type: 'inventory',
-                        title: `Low Stock: ${med.name}`,
-                        subtitle: `Only ${med.stock ?? 0} remaining in inventory (Threshold: ${threshold})`,
-                        time: 'Low Stock',
-                        href: '/medicines',
-                        read: false,
-                        color: '#f43f5e',
-                        icon: 'pill',
-                    })
-                }
+                items.push({
+                    id: `med-${med.id}`,
+                    type: 'inventory',
+                    title: `Low Stock: ${med.name}`,
+                    subtitle: `Only ${med.stock ?? 0} remaining in inventory (Threshold: ${threshold})`,
+                    time: 'Low Stock',
+                    href: '/medicines',
+                    read: false,
+                    color: '#f43f5e',
+                    icon: 'pill',
+                })
             })
 
             ;(apts || []).forEach(apt => {
@@ -152,6 +122,7 @@ export function NotificationDropdown() {
             setNotifications(items)
             setLoading(false)
         })
+        return () => { cancelled = true }
     }, [open])
 
     const unreadCount = notifications.filter(n => !readIds.has(n.id)).length

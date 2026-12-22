@@ -133,7 +133,7 @@ flowchart TB
 - **Tests:** `npm test` — 55/55 passed (19 suites)
 - **Lint:** `npm run lint` — 0 errors
 - **Build:** `npm run build` — 41/41 routes built
-- **Live DB:** 16 ordered migrations (`phase0` → `20261233_review_fixes`), plus CI SQL security integration tests (`tests/db-security-integration.sql`).
+- **Live DB:** 17 ordered migrations (`phase0` → `20261234_fix_critical_audit_findings`), plus CI SQL security integration tests (`tests/db-security-integration.sql`).
 
 ---
 

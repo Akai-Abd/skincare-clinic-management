@@ -149,15 +149,25 @@ export async function deletePatient(id: string) {
         return { success: false, error: guard.error }
     }
 
-    const { error } = await guard.supabase
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) {
+        return { success: false, error: 'Invalid patient ID' }
+    }
+
+    const { data: deleted, error } = await guard.supabase
         .from('patients')
         .delete()
-        .eq('id', id)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
     if (error) {
         console.error('Error deleting patient:', error)
         return { success: false, error: 'Failed to delete patient record' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Patient not found' }
     }
 
     await logAuditEvent(guard.supabase, {
@@ -165,7 +175,7 @@ export async function deletePatient(id: string) {
         actorUserId: guard.ctx.userId,
         action: 'delete',
         resourceType: 'patient',
-        resourceId: id,
+        resourceId: parsedId.data,
     })
 
     revalidatePath('/patients')

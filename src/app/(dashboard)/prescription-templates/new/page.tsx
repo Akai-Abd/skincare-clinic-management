@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from '@/lib/supabase/client'
+import { getClinicMedicines } from '@/actions/clinic-lookups'
 import { createTemplate } from '@/actions/prescription-templates'
 import Link from 'next/link'
 
@@ -49,15 +49,14 @@ export default function NewPrescriptionTemplatePage() {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
     const [catalogMedicines, setCatalogMedicines] = useState<CatalogMedicineItem[]>([])
-    const supabase = createClient()
 
     useEffect(() => {
-        const fetchMedicines = async () => {
-            const { data } = await supabase.from('medicine_catalog').select('id, name, default_dosage, default_frequency, default_instructions').order('name').limit(100)
-            if (data) setCatalogMedicines(data as CatalogMedicineItem[])
-        }
-        fetchMedicines()
-    }, [supabase])
+        let cancelled = false
+        getClinicMedicines().then(data => {
+            if (!cancelled) setCatalogMedicines(data as CatalogMedicineItem[])
+        })
+        return () => { cancelled = true }
+    }, [])
 
     const form = useForm<z.infer<typeof templateSchema>>({
         resolver: zodResolver(templateSchema),

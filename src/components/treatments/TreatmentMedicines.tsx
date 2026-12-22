@@ -36,7 +36,7 @@ import {
 } from "@/components/ui/table"
 import { Plus, Pill, Trash2, Loader2 } from "lucide-react"
 import { TreatmentMedicine } from "@/types"
-import { createClient } from "@/lib/supabase/client"
+import { getClinicMedicines } from "@/actions/clinic-lookups"
 import { addMedicineToTreatment, removeMedicineFromTreatment } from "@/actions/treatment-medicines"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
@@ -59,11 +59,12 @@ interface TreatmentMedicinesProps {
 
 export function TreatmentMedicines({ treatmentId, patientId, medicines: initialMedicines }: TreatmentMedicinesProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [medicines, setMedicines] = useState(initialMedicines)
     const [catalogMedicines, setCatalogMedicines] = useState<CatalogItem[]>([])
     const [open, setOpen] = useState(false)
     const [loading, setLoading] = useState(false)
+    const [allergyWarning, setAllergyWarning] = useState<string | null>(null)
+    const [overrideReason, setOverrideReason] = useState("")
 
     const [newMedicine, setNewMedicine] = useState({
         medicine_name: "",
@@ -76,15 +77,12 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
     })
 
     useEffect(() => {
-        const fetchCatalog = async () => {
-            const { data } = await supabase
-                .from('medicine_catalog')
-                .select('id, name, type, default_dosage, default_frequency, default_instructions')
-                .order('name')
-            if (data) setCatalogMedicines(data)
-        }
-        fetchCatalog()
-    }, [supabase])
+        let cancelled = false
+        getClinicMedicines().then(data => {
+            if (!cancelled) setCatalogMedicines(data as CatalogItem[])
+        })
+        return () => { cancelled = true }
+    }, [])
 
     function handleCatalogSelect(medicineName: string) {
         const med = catalogMedicines.find(m => m.name === medicineName)
@@ -107,6 +105,7 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
         }
 
         setLoading(true)
+        setAllergyWarning(null)
         try {
             const res = await addMedicineToTreatment({
                 treatment_id: treatmentId,
@@ -118,16 +117,22 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
                 duration: newMedicine.duration,
                 special_instructions: newMedicine.special_instructions,
                 quantity: newMedicine.quantity,
+                allergy_override_reason: overrideReason.trim() || undefined,
             })
 
             if (res.error || !res.data) {
+                if (res.allergyConflicts && res.allergyConflicts.length > 0) {
+                    setAllergyWarning(res.error || "Severe drug allergy conflict detected.")
+                }
                 toast.error(res.error || "Failed to add medicine")
                 return
             }
 
             toast.success("Medicine added to treatment")
-            setMedicines([...medicines, res.data as TreatmentMedicine])
+            setMedicines(prev => [...prev, res.data as TreatmentMedicine])
             setNewMedicine({ medicine_name: "", medicine_type: "", dosage: "", frequency: "", duration: "", special_instructions: "", quantity: "" })
+            setOverrideReason("")
+            setAllergyWarning(null)
             setOpen(false)
             router.refresh()
         } catch (error) {
@@ -234,6 +239,16 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
                                         onChange={(e) => setNewMedicine({ ...newMedicine, special_instructions: e.target.value })}
                                     />
                                 </div>
+                                {allergyWarning && (
+                                    <div role="alert" className="rounded-md border border-rose-500/40 bg-rose-500/10 p-3 space-y-2 text-xs text-rose-700 dark:text-rose-200">
+                                        <p className="font-medium">{allergyWarning}</p>
+                                        <Input
+                                            placeholder="Document clinical override reason to proceed..."
+                                            value={overrideReason}
+                                            onChange={(e) => setOverrideReason(e.target.value)}
+                                        />
+                                    </div>
+                                )}
                                 <Button onClick={handleAddMedicine} disabled={loading} className="w-full">
                                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                     Add Medicine
