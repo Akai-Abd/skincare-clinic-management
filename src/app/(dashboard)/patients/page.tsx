@@ -1,5 +1,8 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { extractStoragePath, getSignedAssetUrls } from "@/lib/storage-urls"
 import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 import Link from "next/link"
@@ -21,11 +24,13 @@ export default async function PatientsPage({
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
 
-    const supabase = await createClient()
+    const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
+    if (!ctx) redirect('/onboarding')
 
     let query = supabase
         .from('patients')
         .select('*', { count: 'exact' })
+        .eq('clinic_id', ctx.clinicId)
         .order('created_at', { ascending: false })
 
     if (searchQuery) {
@@ -37,7 +42,17 @@ export default async function PatientsPage({
 
     const { data: patients, count } = await query.range(from, to)
 
-    const typedPatients = (patients as unknown as Patient[]) || []
+    const rawPatients = (patients as unknown as Patient[]) || []
+    const prefixes = [ctx.clinicId, ctx.userId]
+    const photoPaths = rawPatients
+        .map(p => (p.profile_photo_url ? extractStoragePath(p.profile_photo_url, 'patient-photos') : null))
+        .filter((p): p is string => Boolean(p))
+    const signedMap = await getSignedAssetUrls(supabase, 'patient-photos', photoPaths, prefixes, 300)
+    const typedPatients = rawPatients.map(p => {
+        if (!p.profile_photo_url) return p
+        const path = extractStoragePath(p.profile_photo_url, 'patient-photos')
+        return { ...p, profile_photo_url: path ? (signedMap.get(path) ?? undefined) : undefined }
+    })
 
     return (
         <div className="space-y-6">

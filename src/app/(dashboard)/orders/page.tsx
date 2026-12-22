@@ -10,6 +10,16 @@ export const metadata: Metadata = { title: 'Labs & Diagnostic Orders' }
 export default async function OrdersPage() {
     const ctx = await getActiveClinicContext()
     if (!ctx) return redirect('/login')
+    if (!ctx.permissions.has('orders:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Labs & Diagnostic Orders</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view diagnostic orders.
+                </p>
+            </div>
+        )
+    }
 
     const supabase = await createClient()
     const { data: orders } = await supabase

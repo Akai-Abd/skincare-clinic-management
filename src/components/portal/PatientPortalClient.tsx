@@ -10,16 +10,27 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
-import { Calendar, FileText, FlaskConical, Loader2, LogOut, Mail, Pill } from 'lucide-react'
+import { Calendar, FileCheck2, FileText, FlaskConical, Loader2, LogOut, Mail, Pill, ShieldCheck } from 'lucide-react'
 import { APP_BRAND } from '@/lib/brand'
 import { formatCurrency } from '@/lib/utils'
+
+interface PortalInvoiceItem {
+    id: string
+    description: string
+    quantity: number
+    unit_price: number
+    total: number
+}
 
 interface PortalData {
     patients: { id: string; full_name: string; patient_code: string; email?: string }[]
     appointments: { id: string; appointment_date: string; appointment_time: string; type?: string; status: string }[]
     prescriptions: { id: string; created_at: string; diagnosis_summary?: string; verification_code?: string }[]
     orders: { id: string; panel_name: string; status: string; ordered_at: string }[]
-    invoices: { id: string; invoice_number: string; total: number; status: string; currency?: string; created_at: string }[]
+    results: { id: string; summary?: string | null; abnormal_flag?: string | null; resulted_at: string; order_id: string }[]
+    invoices: { id: string; invoice_number: string; total: number; status: string; currency?: string; created_at: string; invoice_items?: PortalInvoiceItem[] }[]
+    consents: { id: string; title: string; form_type: string; status: string; signed_at?: string | null; created_at: string }[]
+    certificates: { id: string; title: string; certificate_type: string; verification_code: string; valid_from?: string | null; valid_until?: string | null; issued_at: string }[]
 }
 
 export function PatientPortalClient() {
@@ -29,29 +40,48 @@ export function PatientPortalClient() {
     const [emailInput, setEmailInput] = useState('')
     const [sending, setSending] = useState(false)
     const [sent, setSent] = useState(false)
+    const [loadError, setLoadError] = useState<string | null>(null)
     const [data, setData] = useState<PortalData>({
         patients: [],
         appointments: [],
         prescriptions: [],
         orders: [],
+        results: [],
         invoices: [],
+        consents: [],
+        certificates: [],
     })
 
     async function loadPortalData() {
-        await supabase.rpc('link_patient_portal_user')
-        const [pRes, aRes, rxRes, oRes, iRes] = await Promise.all([
+        setLoadError(null)
+        const linkRes = await supabase.rpc('link_patient_portal_user')
+        if (linkRes.error) {
+            setLoadError(linkRes.error.message || 'Could not link patient portal records')
+            toast.error('Could not sync patient portal access')
+        }
+        const [pRes, aRes, rxRes, oRes, resRes, iRes, cRes, certRes] = await Promise.all([
             supabase.from('patients').select('id, full_name, patient_code, email'),
             supabase.from('appointments').select('id, appointment_date, appointment_time, type, status').order('appointment_date', { ascending: false }).limit(20),
             supabase.from('prescriptions').select('id, created_at, diagnosis_summary, verification_code').order('created_at', { ascending: false }).limit(20),
             supabase.from('diagnostic_orders').select('id, panel_name, status, ordered_at').order('ordered_at', { ascending: false }).limit(20),
-            supabase.from('invoices').select('id, invoice_number, total, status, currency, created_at').order('created_at', { ascending: false }).limit(20),
+            supabase.from('diagnostic_results').select('id, order_id, summary, abnormal_flag, resulted_at').order('resulted_at', { ascending: false }).limit(20),
+            supabase.from('invoices').select('id, invoice_number, total, status, currency, created_at, invoice_items(id, description, quantity, unit_price, total)').order('created_at', { ascending: false }).limit(20),
+            supabase.from('consent_forms').select('id, title, form_type, status, signed_at, created_at').order('created_at', { ascending: false }).limit(20),
+            supabase.from('medical_certificates').select('id, title, certificate_type, verification_code, valid_from, valid_until, issued_at').order('issued_at', { ascending: false }).limit(20),
         ])
+        const errors = [pRes.error, aRes.error, rxRes.error, oRes.error, resRes.error, iRes.error, cRes.error, certRes.error].filter(Boolean)
+        if (errors.length > 0) {
+            setLoadError('Some records could not be loaded. Please refresh and try again.')
+        }
         setData({
             patients: pRes.data ?? [],
             appointments: aRes.data ?? [],
             prescriptions: rxRes.data ?? [],
             orders: oRes.data ?? [],
-            invoices: iRes.data ?? [],
+            results: resRes.data ?? [],
+            invoices: (iRes.data ?? []) as PortalData['invoices'],
+            consents: cRes.data ?? [],
+            certificates: certRes.data ?? [],
         })
     }
 
@@ -161,6 +191,12 @@ export function PatientPortalClient() {
                     </Button>
                 </div>
 
+                {loadError && (
+                    <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
+                        {loadError}
+                    </div>
+                )}
+
                 {data.patients.length === 0 ? (
                     <Card>
                         <CardContent className="py-8 text-center text-sm text-muted-foreground">
@@ -169,11 +205,13 @@ export function PatientPortalClient() {
                     </Card>
                 ) : (
                     <Tabs defaultValue="appointments">
-                        <TabsList>
+                        <TabsList className="flex-wrap h-auto">
                             <TabsTrigger value="appointments"><Calendar className="w-3.5 h-3.5 mr-1.5" /> Appointments ({data.appointments.length})</TabsTrigger>
                             <TabsTrigger value="prescriptions"><Pill className="w-3.5 h-3.5 mr-1.5" /> Prescriptions ({data.prescriptions.length})</TabsTrigger>
-                            <TabsTrigger value="labs"><FlaskConical className="w-3.5 h-3.5 mr-1.5" /> Labs ({data.orders.length})</TabsTrigger>
+                            <TabsTrigger value="labs"><FlaskConical className="w-3.5 h-3.5 mr-1.5" /> Labs & Results ({data.orders.length + data.results.length})</TabsTrigger>
                             <TabsTrigger value="invoices"><FileText className="w-3.5 h-3.5 mr-1.5" /> Invoices ({data.invoices.length})</TabsTrigger>
+                            <TabsTrigger value="consents"><ShieldCheck className="w-3.5 h-3.5 mr-1.5" /> Consents ({data.consents.length})</TabsTrigger>
+                            <TabsTrigger value="certificates"><FileCheck2 className="w-3.5 h-3.5 mr-1.5" /> Certificates ({data.certificates.length})</TabsTrigger>
                         </TabsList>
 
                         <TabsContent value="appointments" className="mt-4 space-y-2">
@@ -208,7 +246,25 @@ export function PatientPortalClient() {
                             ))}
                         </TabsContent>
 
-                        <TabsContent value="labs" className="mt-4 space-y-2">
+                        <TabsContent value="labs" className="mt-4 space-y-3">
+                            {data.results.length > 0 && (
+                                <div className="space-y-2">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lab Results</p>
+                                    {data.results.map(r => (
+                                        <Card key={r.id}>
+                                            <CardContent className="py-3 flex items-center justify-between text-sm">
+                                                <div>
+                                                    <p className="font-medium">{r.summary || 'Diagnostic Result Available'}</p>
+                                                    <p className="text-xs text-muted-foreground">Resulted {new Date(r.resulted_at).toLocaleDateString('en-IN')}</p>
+                                                </div>
+                                                <Badge variant={r.abnormal_flag === 'critical' ? 'destructive' : r.abnormal_flag && r.abnormal_flag !== 'normal' ? 'default' : 'outline'}>
+                                                    {r.abnormal_flag || 'normal'}
+                                                </Badge>
+                                            </CardContent>
+                                        </Card>
+                                    ))}
+                                </div>
+                            )}
                             {data.orders.map(o => (
                                 <Card key={o.id}>
                                     <CardContent className="py-3 flex items-center justify-between text-sm">
@@ -225,12 +281,61 @@ export function PatientPortalClient() {
                         <TabsContent value="invoices" className="mt-4 space-y-2">
                             {data.invoices.map(inv => (
                                 <Card key={inv.id}>
+                                    <CardContent className="py-3 space-y-2 text-sm">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <p className="font-medium">Invoice #{inv.invoice_number}</p>
+                                                <p className="text-xs text-muted-foreground">{formatCurrency(Number(inv.total || 0), inv.currency || 'INR')}</p>
+                                            </div>
+                                            <Badge variant={inv.status === 'paid' ? 'default' : 'outline'}>{inv.status}</Badge>
+                                        </div>
+                                        {inv.invoice_items && inv.invoice_items.length > 0 && (
+                                            <div className="border-t pt-2 space-y-1 text-xs text-muted-foreground">
+                                                {inv.invoice_items.map(item => (
+                                                    <div key={item.id} className="flex justify-between">
+                                                        <span>{item.description} × {item.quantity}</span>
+                                                        <span>{formatCurrency(Number(item.total || 0), inv.currency || 'INR')}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </CardContent>
+                                </Card>
+                            ))}
+                        </TabsContent>
+
+                        <TabsContent value="consents" className="mt-4 space-y-2">
+                            {data.consents.map(c => (
+                                <Card key={c.id}>
                                     <CardContent className="py-3 flex items-center justify-between text-sm">
                                         <div>
-                                            <p className="font-medium">Invoice #{inv.invoice_number}</p>
-                                            <p className="text-xs text-muted-foreground">{formatCurrency(Number(inv.total || 0), inv.currency || 'INR')}</p>
+                                            <p className="font-medium">{c.title}</p>
+                                            <p className="text-xs text-muted-foreground capitalize">
+                                                {c.form_type} • {c.signed_at ? `Signed ${new Date(c.signed_at).toLocaleDateString('en-IN')}` : new Date(c.created_at).toLocaleDateString('en-IN')}
+                                            </p>
                                         </div>
-                                        <Badge variant={inv.status === 'paid' ? 'default' : 'outline'}>{inv.status}</Badge>
+                                        <Badge variant={c.status === 'signed' ? 'default' : 'outline'}>{c.status}</Badge>
+                                    </CardContent>
+                                </Card>
+                            ))}
+                        </TabsContent>
+
+                        <TabsContent value="certificates" className="mt-4 space-y-2">
+                            {data.certificates.map(cert => (
+                                <Card key={cert.id}>
+                                    <CardContent className="py-3 flex items-center justify-between text-sm">
+                                        <div>
+                                            <p className="font-medium">{cert.title}</p>
+                                            <p className="text-xs text-muted-foreground capitalize">
+                                                {cert.certificate_type.replace('_', ' ')} • Code: <span className="font-mono">{cert.verification_code}</span>
+                                            </p>
+                                            {(cert.valid_from || cert.valid_until) && (
+                                                <p className="text-xs text-muted-foreground">
+                                                    Valid: {cert.valid_from || '—'} to {cert.valid_until || '—'}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <Badge variant="outline">Issued</Badge>
                                     </CardContent>
                                 </Card>
                             ))}

@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
-import { notFound } from "next/navigation"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { extractStoragePath, getSignedAssetUrls } from "@/lib/storage-urls"
+import { notFound, redirect } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,8 +24,12 @@ interface PageProps {
 }
 
 export default async function PatientProfilePage({ params }: PageProps) {
-    const supabase = await createClient()
-    const { id } = await params
+    const [supabase, ctx, { id }] = await Promise.all([
+        createClient(),
+        getActiveClinicContext(),
+        params,
+    ])
+    if (!ctx) redirect('/onboarding')
 
     const [
         { data: patient, error: patientError },
@@ -33,16 +39,31 @@ export default async function PatientProfilePage({ params }: PageProps) {
         { data: communicationLogs },
         { data: consentForms }
     ] = await Promise.all([
-        supabase.from('patients').select('*').eq('id', id).single(),
-        supabase.from('appointments').select('*').eq('patient_id', id).order('appointment_date', { ascending: false }),
-        supabase.from('treatments').select('*').eq('patient_id', id).order('treatment_date', { ascending: false }),
-        supabase.from('prescriptions').select('*').eq('patient_id', id).order('created_at', { ascending: false }),
-        supabase.from('communication_logs').select('*').eq('patient_id', id).order('log_date', { ascending: false }),
-        supabase.from('consent_forms').select('*').eq('patient_id', id).order('created_at', { ascending: false })
+        supabase.from('patients').select('*').eq('id', id).eq('clinic_id', ctx.clinicId).single(),
+        supabase.from('appointments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('appointment_date', { ascending: false }),
+        supabase.from('treatments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('treatment_date', { ascending: false }),
+        supabase.from('prescriptions').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }),
+        supabase.from('communication_logs').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('log_date', { ascending: false }),
+        supabase.from('consent_forms').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false })
     ])
 
     if (patientError || !patient) {
         notFound()
+    }
+
+    let signedPhotoUrl: string | undefined
+    if (patient.profile_photo_url) {
+        const photoPath = extractStoragePath(patient.profile_photo_url, 'patient-photos')
+        if (photoPath) {
+            const signedMap = await getSignedAssetUrls(
+                supabase,
+                'patient-photos',
+                [photoPath],
+                [ctx.clinicId, ctx.userId],
+                300
+            )
+            signedPhotoUrl = signedMap.get(photoPath) ?? undefined
+        }
     }
 
 
@@ -71,7 +92,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                     <Card>
                         <CardContent className="pt-6 text-center">
                             <Avatar className="w-32 h-32 mx-auto mb-4 border-4 border-background shadow-sm">
-                                <AvatarImage src={patient.profile_photo_url} />
+                                <AvatarImage src={signedPhotoUrl} />
                                 <AvatarFallback className="text-4xl">{patient.full_name?.substring(0, 2).toUpperCase()}</AvatarFallback>
                             </Avatar>
                             <Badge variant={patient.status === 'Active' ? 'default' : 'secondary'} className="mb-4">

@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server"
-import { notFound } from "next/navigation"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { extractStoragePath, getSignedAssetUrls } from "@/lib/storage-urls"
+import { notFound, redirect } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -17,8 +19,12 @@ interface PageProps {
 }
 
 export default async function TreatmentPage({ params }: PageProps) {
-    const supabase = await createClient()
-    const { id } = await params
+    const [supabase, ctx, { id }] = await Promise.all([
+        createClient(),
+        getActiveClinicContext(),
+        params,
+    ])
+    if (!ctx) redirect('/onboarding')
 
     const { data: treatment, error } = await supabase
         .from('treatments')
@@ -28,6 +34,7 @@ export default async function TreatmentPage({ params }: PageProps) {
             doctor:doctors(*)
         `)
         .eq('id', id)
+        .eq('clinic_id', ctx.clinicId)
         .single()
 
     if (error || !treatment) {
@@ -41,6 +48,24 @@ export default async function TreatmentPage({ params }: PageProps) {
         .order('created_at', { ascending: true })
 
     const typedMedicines = (medicines as unknown as TreatmentMedicine[]) || []
+
+    const rawBefore = Array.isArray(treatment.before_photos) ? (treatment.before_photos as string[]) : []
+    const rawAfter = Array.isArray(treatment.after_photos) ? (treatment.after_photos as string[]) : []
+    const allPaths = [...rawBefore, ...rawAfter]
+        .map(entry => extractStoragePath(entry, 'treatment-photos'))
+        .filter((p): p is string => Boolean(p))
+    const signedMap = await getSignedAssetUrls(
+        supabase,
+        'treatment-photos',
+        allPaths,
+        [ctx.clinicId, ctx.userId],
+        300
+    )
+    const toPhotoItems = (entries: string[]) =>
+        entries.map(raw => {
+            const path = extractStoragePath(raw, 'treatment-photos')
+            return { path: raw, url: path ? (signedMap.get(path) ?? '') : '' }
+        })
 
     return (
         <div className="space-y-6">
@@ -146,8 +171,8 @@ export default async function TreatmentPage({ params }: PageProps) {
 
                 <TreatmentPhotos
                     treatmentId={id}
-                    initialBeforePhotos={Array.isArray(treatment.before_photos) ? treatment.before_photos : []}
-                    initialAfterPhotos={Array.isArray(treatment.after_photos) ? treatment.after_photos : []}
+                    initialBeforePhotos={toPhotoItems(rawBefore)}
+                    initialAfterPhotos={toPhotoItems(rawAfter)}
                 />
 
                 <TreatmentMedicines

@@ -1,34 +1,29 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
 
 export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string, type: 'before' | 'after') {
-    const [supabase, user] = await Promise.all([
-        createClient(),
-        getAuthUser(),
-    ])
-
-    if (!user) {
-        return { success: false, error: 'Not authenticated' }
+    const guard = await requireClinicContext('treatments:write')
+    if (!guard.ok) {
+        return { success: false, error: guard.error }
     }
 
     try {
         const column = type === 'before' ? 'before_photos' : 'after_photos'
 
-        // 1. Fetch current treatment scoped to the authenticated doctor
-        const { data: treatment, error: fetchError } = await supabase
+        const { data: treatment, error: fetchError } = await guard.supabase
             .from('treatments')
             .select('before_photos, after_photos')
             .eq('id', treatmentId)
-            .eq('doctor_id', user.id)
+            .eq('clinic_id', guard.ctx.clinicId)
             .single()
 
         if (fetchError || !treatment) {
             throw new Error('Treatment not found')
         }
 
-        // 2. Ensure the photo actually belongs to this treatment before deleting anything
         const record = treatment as Record<string, unknown>
         const currentPhotos = ((record[column] as string[]) || [])
         if (!currentPhotos.includes(photoUrl)) {
@@ -36,34 +31,27 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
         }
         const updatedPhotos = currentPhotos.filter((url: string) => url !== photoUrl)
 
-        // 3. Update database
-        const { error: updateError } = await supabase
+        const { error: updateError } = await guard.supabase
             .from('treatments')
             .update({ [column]: updatedPhotos })
             .eq('id', treatmentId)
-            .eq('doctor_id', user.id)
+            .eq('clinic_id', guard.ctx.clinicId)
 
         if (updateError) {
             throw new Error('Failed to update treatment record')
         }
 
-        // 4. Delete from Supabase Storage only if path is inside the current user's folder
-        const marker = '/treatment-photos/'
-        const markerIndex = photoUrl.indexOf(marker)
-        if (markerIndex !== -1) {
-            const rawPath = photoUrl.substring(markerIndex + marker.length).split('?')[0]
-            const storagePath = decodeURIComponent(rawPath)
-            if (storagePath.startsWith(`${user.id}/`) && !storagePath.includes('..')) {
-                const { error: removeError } = await supabase.storage
-                    .from('treatment-photos')
-                    .remove([storagePath])
-                if (removeError) {
-                    console.error('Failed to remove photo from storage:', removeError)
-                }
+        const prefixes = [guard.ctx.clinicId, guard.ctx.userId]
+        const storagePath = extractStoragePath(photoUrl, 'treatment-photos')
+        if (storagePath && prefixes.some(p => isSafeStoragePath(storagePath, p))) {
+            const { error: removeError } = await guard.supabase.storage
+                .from('treatment-photos')
+                .remove([storagePath])
+            if (removeError) {
+                console.error('Failed to remove photo from storage:', removeError)
             }
         }
 
-        // 5. Revalidate
         revalidatePath('/results')
         revalidatePath(`/treatments/${treatmentId}`)
         return { success: true }

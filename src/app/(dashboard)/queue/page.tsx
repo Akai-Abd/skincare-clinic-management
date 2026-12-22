@@ -14,6 +14,16 @@ export const metadata: Metadata = { title: 'Live Queue' }
 export default async function QueuePage() {
     const ctx = await getActiveClinicContext()
     if (!ctx) return redirect('/login')
+    if (!ctx.permissions.has('queue:manage')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Live OP Queue</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view or manage the clinic queue.
+                </p>
+            </div>
+        )
+    }
 
     const supabase = await createClient()
     const today = formatDateInTimeZone(new Date(), ctx.clinic.timezone)

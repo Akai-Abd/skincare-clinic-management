@@ -1,16 +1,21 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { extractStoragePath, getSignedAssetUrls } from "@/lib/storage-urls"
 
 export const metadata: Metadata = { title: "Gallery & Results" }
 import { GalleryCard } from "@/components/app/GalleryCard"
 
 export default async function ResultsPage() {
-    const supabase = await createClient()
+    const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
+    if (!ctx) redirect('/onboarding')
 
     // Fetch treatments that have photos (either before or after) directly via Postgres array filtering
     const { data: treatments, error } = await supabase
         .from('treatments')
         .select('*, patients(full_name)')
+        .eq('clinic_id', ctx.clinicId)
         .or('before_photos.neq.{},after_photos.neq.{}')
         .order('treatment_date', { ascending: false })
         .limit(100)
@@ -19,7 +24,34 @@ export default async function ResultsPage() {
         console.error('Error fetching treatment results:', error)
     }
 
-    const galleryItems = treatments || []
+    const rawItems = treatments || []
+    const allPaths = rawItems
+        .flatMap(item => [
+            ...(Array.isArray(item.before_photos) ? [item.before_photos[0]] : []),
+            ...(Array.isArray(item.after_photos) ? [item.after_photos[0]] : []),
+        ])
+        .filter((v): v is string => typeof v === 'string' && v.length > 0)
+        .map(v => extractStoragePath(v, 'treatment-photos'))
+        .filter((p): p is string => Boolean(p))
+    const signedMap = await getSignedAssetUrls(
+        supabase,
+        'treatment-photos',
+        allPaths,
+        [ctx.clinicId, ctx.userId],
+        300
+    )
+    const resolveFirst = (arr?: string[]) => {
+        const first = Array.isArray(arr) ? arr[0] : undefined
+        if (!first) return []
+        const p = extractStoragePath(first, 'treatment-photos')
+        return [p ? (signedMap.get(p) ?? '') : '']
+    }
+
+    const galleryItems = rawItems.map(item => ({
+        ...item,
+        before_signed_urls: resolveFirst(item.before_photos as string[] | undefined),
+        after_signed_urls: resolveFirst(item.after_photos as string[] | undefined),
+    }))
 
     return (
         <div className="flex flex-col gap-6 p-6">

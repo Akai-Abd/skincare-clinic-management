@@ -131,7 +131,16 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
 
                 {/* Footer / Signature */}
                 <div className="mt-12 pt-8 flex justify-between items-end">
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-gray-500 space-y-1">
+                        {prescription.verification_code && (
+                            <p className="font-mono text-gray-700">
+                                Verify authenticity:{' '}
+                                <span className="font-semibold">{prescription.verification_code}</span>{' '}
+                                <span className="text-gray-400">
+                                    (/rx/verify/{prescription.verification_code})
+                                </span>
+                            </p>
+                        )}
                         {printSettings.footerText && (
                             <p className="mb-1 whitespace-pre-line">{printSettings.footerText}</p>
                         )}

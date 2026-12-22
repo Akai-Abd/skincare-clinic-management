@@ -28,7 +28,7 @@ import { Badge } from "@/components/ui/badge"
 import { Plus, Phone, Mail, MessageSquare, Trash2, Loader2 } from "lucide-react"
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
 import { CommunicationLog } from "@/types"
-import { createClient } from "@/lib/supabase/client"
+import { createLog, deleteLog } from "@/actions/communication-logs"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
@@ -54,7 +54,6 @@ const typeColors: Record<string, string> = {
 
 export function PatientCommunicationLog({ patientId, logs: initialLogs }: PatientCommunicationLogProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [logs, setLogs] = useState(initialLogs)
     const [open, setOpen] = useState(false)
     const [loading, setLoading] = useState(false)
@@ -72,28 +71,20 @@ export function PatientCommunicationLog({ patientId, logs: initialLogs }: Patien
 
         setLoading(true)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error("Not authenticated")
+            const res = await createLog({
+                patient_id: patientId,
+                type: newLog.type,
+                note: newLog.note,
+                log_date: new Date().toISOString(),
+            })
 
-            const { data, error } = await supabase
-                .from('communication_logs')
-                .insert({
-                    patient_id: patientId,
-                    doctor_id: user.id,
-                    type: newLog.type,
-                    note: newLog.note,
-                    log_date: new Date().toISOString(),
-                })
-                .select()
-                .single()
-
-            if (error) {
-                toast.error(error.message)
+            if (res.error || !res.data) {
+                toast.error(res.error || "Failed to log communication")
                 return
             }
 
             toast.success("Communication logged")
-            setLogs([data, ...logs])
+            setLogs([res.data as CommunicationLog, ...logs])
             setNewLog({ type: "call", note: "" })
             setOpen(false)
             router.refresh()
@@ -107,13 +98,10 @@ export function PatientCommunicationLog({ patientId, logs: initialLogs }: Patien
 
     async function handleDelete(id: string) {
         try {
-            const { error } = await supabase
-                .from('communication_logs')
-                .delete()
-                .eq('id', id)
+            const res = await deleteLog(id, patientId)
 
-            if (error) {
-                toast.error("Failed to delete log")
+            if (res.error) {
+                toast.error(res.error || "Failed to delete log")
                 return
             }
 

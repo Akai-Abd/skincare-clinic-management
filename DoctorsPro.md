@@ -99,7 +99,11 @@ flowchart TB
 - **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`).
 - **Immutable Records:** Append-only `audit_logs` (mutation trigger blocked) and signed `encounters` (corrections allowed only via `encounter_addenda`).
 - **Zero-PHI Public Endpoints:** Scoped `SECURITY DEFINER` RPCs for `/book/[clinicSlug]`, `/consent/[token]`, `/rx/verify/[code]` with `anon` revoked from authenticated-only RPCs (`accept_clinic_invitation`, `create_prescription_atomic`, `link_patient_portal_user`).
-- **Rate Limiting & Error Scrubbing:** Upstash / Vercel `KV_REST_API_*` sliding-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` for redacting emails, phones, names, notes, allergies, and base64 signatures.
+- **Rate Limiting & Error Scrubbing:** Upstash / Vercel `KV_REST_API_*` fixed-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` for redacting emails, phones, names, notes, allergies, and base64 signatures.
+
+### Implementation Status: UI-Wired vs Library-Ready
+- **UI-Wired:** Clinic onboarding, RBAC team invites & role editing, encounter draft/sign/addenda, PHQ-9/GAD-7 with Q9 safety alert, drug-allergy checks, atomic Rx + `/rx/verify/[code]`, public booking & remote consent, magic-link patient portal, signed photo uploads, fixed-window rate limiting, and audit logging.
+- **Library-Ready / Schema-Ready:** `sentryBeforeSendPhiScrubber` (pass to Sentry SDK when `SENTRY_DSN` is enabled), plus DB schema & actions for `packages`/`patient_packages`, `insurance_claims`, `inventory_movements`, `code_catalog`, `custom_form_definitions`, `medical_certificates`, and `referrals`.
 
 > **Compliance Notice:** Legal compliance for **India DPDP Act 2023**, **GDPR**, or **US HIPAA** requires executing vendor DPAs/BAAs and enabling appropriate paid backup/password-security tiers (e.g., Supabase Pro PITR + Leaked Password Protection, Vercel Pro/Enterprise for commercial use).
 
@@ -129,7 +133,7 @@ flowchart TB
 - **Tests:** `npm test` — 28/28 passed (10 suites)
 - **Lint:** `npm run lint` — 0 errors
 - **Build:** `npm run build` — 41/41 routes built
-- **Live DB:** 12 migrations applied (`phase0` → `phase7b`), RLS/RBAC/immutability/overlap checks verified.
+- **Live DB:** 14 ordered migrations (`phase0` → `phase9` hardening), plus CI SQL security integration tests (`tests/db-security-integration.sql`).
 
 ---
 

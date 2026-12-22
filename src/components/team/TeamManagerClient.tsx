@@ -15,7 +15,7 @@ import {
     SelectValue,
 } from '@/components/ui/select'
 import { CLINIC_ROLES, ROLE_LABELS } from '@/lib/auth/permissions'
-import { inviteTeamMember, revokeInvitation } from '@/actions/team'
+import { inviteTeamMember, revokeInvitation, updateMemberRole } from '@/actions/team'
 import { toast } from 'sonner'
 import { Copy, Loader2, Trash2, UserPlus } from 'lucide-react'
 
@@ -40,15 +40,45 @@ interface InviteItem {
 export function TeamManagerClient({
     members,
     invitations,
+    currentUserRole,
+    currentUserId,
 }: {
     members: MemberItem[]
     invitations: InviteItem[]
+    currentUserRole?: string
+    currentUserId?: string
 }) {
     const router = useRouter()
     const [email, setEmail] = useState('')
     const [role, setRole] = useState('doctor')
     const [loading, setLoading] = useState(false)
+    const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null)
     const [lastInviteLink, setLastInviteLink] = useState<string | null>(null)
+    const isOwner = currentUserRole === 'clinic_owner'
+
+    async function handleUpdateMember(
+        member: MemberItem,
+        nextRole: string,
+        nextStatus: 'active' | 'suspended'
+    ) {
+        setUpdatingMemberId(member.id)
+        try {
+            const res = await updateMemberRole(
+                member.id,
+                nextRole,
+                member.is_provider || nextRole === 'doctor',
+                nextStatus
+            )
+            if (!res.success) {
+                toast.error(res.error || 'Could not update member')
+                return
+            }
+            toast.success('Team member updated')
+            router.refresh()
+        } finally {
+            setUpdatingMemberId(null)
+        }
+    }
 
     async function handleInvite(e: React.FormEvent) {
         e.preventDefault()
@@ -162,10 +192,52 @@ export function TeamManagerClient({
                                         {m.doctorEmail || 'Clinic Member'} • {m.is_provider ? 'Consulting Provider' : 'Support Staff'}
                                     </p>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <Badge variant="secondary">
-                                        {ROLE_LABELS[m.role as keyof typeof ROLE_LABELS] || m.role}
-                                    </Badge>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {(isOwner || m.role !== 'clinic_owner') && m.user_id !== currentUserId ? (
+                                        <>
+                                            <Select
+                                                value={m.role}
+                                                disabled={updatingMemberId === m.id}
+                                                onValueChange={nextRole =>
+                                                    handleUpdateMember(
+                                                        m,
+                                                        nextRole,
+                                                        m.status === 'suspended' ? 'suspended' : 'active'
+                                                    )
+                                                }
+                                            >
+                                                <SelectTrigger className="h-8 w-[150px] text-xs">
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {CLINIC_ROLES.filter(r => isOwner || r !== 'clinic_owner').map(r => (
+                                                        <SelectItem key={r} value={r}>
+                                                            {ROLE_LABELS[r]}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-8 text-xs"
+                                                disabled={updatingMemberId === m.id}
+                                                onClick={() =>
+                                                    handleUpdateMember(
+                                                        m,
+                                                        m.role,
+                                                        m.status === 'active' ? 'suspended' : 'active'
+                                                    )
+                                                }
+                                            >
+                                                {m.status === 'active' ? 'Suspend' : 'Activate'}
+                                            </Button>
+                                        </>
+                                    ) : (
+                                        <Badge variant="secondary">
+                                            {ROLE_LABELS[m.role as keyof typeof ROLE_LABELS] || m.role}
+                                        </Badge>
+                                    )}
                                     <Badge variant={m.status === 'active' ? 'default' : 'outline'}>
                                         {m.status}
                                     </Badge>

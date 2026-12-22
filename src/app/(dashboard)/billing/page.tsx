@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
 
 export const metadata: Metadata = { title: "Billing" }
 import { Button } from "@/components/ui/button"
@@ -13,7 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { InvoiceWithPatient } from "@/types"
 
 export default async function InvoicesPage() {
-    const supabase = await createClient()
+    const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
+    if (!ctx) redirect('/onboarding')
 
     const { data: invoices } = await supabase
         .from('invoices')
@@ -21,6 +24,7 @@ export default async function InvoicesPage() {
             *,
             patient:patients!patient_id (full_name)
         `)
+        .eq('clinic_id', ctx.clinicId)
         .order('created_at', { ascending: false })
         .limit(100)
 

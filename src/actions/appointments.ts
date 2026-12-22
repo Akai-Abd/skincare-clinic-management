@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { findOverlappingAppointment } from '@/lib/clinical/safety'
+import { logAuditEvent } from '@/lib/audit'
 
 const APPOINTMENT_STATUSES = [
     'scheduled',
@@ -88,45 +89,35 @@ export async function createAppointment(data: z.input<typeof createAppointmentSc
     const assignedDoctorId = parsed.data.doctor_id || guard.ctx.userId
     const duration = parsed.data.duration ?? 30
 
-    // Prevent double-booking the same doctor on the same date
-    const { data: sameDay } = await guard.supabase
-        .from('appointments')
-        .select('id, appointment_time, duration, status')
-        .eq('clinic_id', guard.ctx.clinicId)
-        .eq('doctor_id', assignedDoctorId)
-        .eq('appointment_date', parsed.data.appointment_date)
-
-    const conflict = findOverlappingAppointment(
-        sameDay ?? [],
-        parsed.data.appointment_time,
-        duration
-    )
-    if (conflict) {
-        return {
-            error: `Time slot overlaps with an existing appointment at ${conflict.appointment_time.slice(0, 5)}`,
-        }
-    }
-
-    const nextToken = (sameDay?.length ?? 0) + 1
-
-    const { error } = await guard.supabase.from('appointments').insert({
-        clinic_id: guard.ctx.clinicId,
-        patient_id: parsed.data.patient_id,
-        doctor_id: assignedDoctorId,
-        appointment_date: parsed.data.appointment_date,
-        appointment_time: parsed.data.appointment_time,
-        duration,
-        type: parsed.data.type,
-        status: 'scheduled',
-        notes: parsed.data.notes,
-        token_number: nextToken,
-        is_telehealth: parsed.data.is_telehealth ?? false,
-        room_label: parsed.data.room_label || null,
+    const { data: rpcRes, error } = await guard.supabase.rpc('create_appointment_atomic', {
+        p_clinic_id: guard.ctx.clinicId,
+        p_patient_id: parsed.data.patient_id,
+        p_doctor_id: assignedDoctorId,
+        p_date: parsed.data.appointment_date,
+        p_time: parsed.data.appointment_time,
+        p_duration: duration,
+        p_type: parsed.data.type ?? null,
+        p_notes: parsed.data.notes ?? null,
+        p_is_telehealth: parsed.data.is_telehealth ?? false,
+        p_room_label: parsed.data.room_label || null,
     })
 
     if (error) {
-        return { error: error.message }
+        console.error('Error creating appointment:', error)
+        return { error: 'Failed to create appointment' }
     }
+    const result = rpcRes as { success?: boolean; error?: string; appointment_id?: string; id?: string } | null
+    if (!result?.success) {
+        return { error: result?.error || 'Could not create appointment' }
+    }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'appointment',
+        resourceId: result.appointment_id ?? result.id ?? null,
+    })
 
     revalidatePath('/appointments')
     revalidatePath('/queue')
@@ -141,6 +132,9 @@ export async function updateAppointment(
 ) {
     const guard = await requireClinicContext('appointments:write')
     if (!guard.ok) return { error: guard.error }
+
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) return { error: 'Invalid appointment ID' }
 
     const parsed = updateAppointmentSchema.safeParse(data)
     if (!parsed.success) {
@@ -157,7 +151,7 @@ export async function updateAppointment(
         const { data: current } = await guard.supabase
             .from('appointments')
             .select('doctor_id, appointment_date, appointment_time, duration')
-            .eq('id', id)
+            .eq('id', parsedId.data)
             .eq('clinic_id', guard.ctx.clinicId)
             .maybeSingle()
 
@@ -173,7 +167,7 @@ export async function updateAppointment(
                 .eq('doctor_id', current.doctor_id)
                 .eq('appointment_date', targetDate)
 
-            const conflict = findOverlappingAppointment(sameDay ?? [], targetTime, targetDur, id)
+            const conflict = findOverlappingAppointment(sameDay ?? [], targetTime, targetDur, parsedId.data)
             if (conflict) {
                 return {
                     error: `Time slot overlaps with an existing appointment at ${conflict.appointment_time.slice(0, 5)}`,
@@ -185,12 +179,22 @@ export async function updateAppointment(
     const { error } = await guard.supabase
         .from('appointments')
         .update(updates)
-        .eq('id', id)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) {
-        return { error: error.message }
+        console.error('Error updating appointment:', error)
+        return { error: 'Failed to update appointment' }
     }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'update',
+        resourceType: 'appointment',
+        resourceId: id,
+        metadata: parsed.data.status ? { status: parsed.data.status } : undefined,
+    })
 
     revalidatePath('/appointments')
     revalidatePath('/queue')
@@ -199,18 +203,30 @@ export async function updateAppointment(
 }
 
 export async function deleteAppointment(id: string) {
-    const guard = await requireClinicContext('appointments:write')
+    const guard = await requireClinicContext('clinic:manage')
     if (!guard.ok) return { error: guard.error }
+
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) return { error: 'Invalid appointment ID' }
 
     const { error } = await guard.supabase
         .from('appointments')
         .delete()
-        .eq('id', id)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) {
-        return { error: error.message }
+        console.error('Error deleting appointment:', error)
+        return { error: 'Failed to delete appointment' }
     }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'appointment',
+        resourceId: parsedId.data,
+    })
 
     revalidatePath('/appointments')
     revalidatePath('/queue')

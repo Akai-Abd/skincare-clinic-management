@@ -66,6 +66,8 @@ interface HeaderDoctor {
     profile_photo_url?: string | null
     timezone?: string
     locale?: string
+    enabled_modules?: string[]
+    permissions?: string[]
     memberships?: ClinicOption[]
 }
 
@@ -93,7 +95,12 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
             <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-teal-500 via-indigo-500 to-purple-500 opacity-70" />
 
             <div className="flex items-center gap-3 flex-1 min-w-0">
-                <MobileSidebar clinicName={doctor?.clinic_name} clinicLogoUrl={doctor?.clinic_logo_url} />
+                <MobileSidebar
+                    clinicName={doctor?.clinic_name}
+                    clinicLogoUrl={doctor?.clinic_logo_url}
+                    enabledModules={doctor?.enabled_modules}
+                    permissions={doctor?.permissions}
+                />
                 <div className="relative w-full max-w-sm">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors" />
                     <Input

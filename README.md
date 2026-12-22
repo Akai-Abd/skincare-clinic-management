@@ -111,6 +111,8 @@ NEXT_PUBLIC_SENTRY_DSN=
 10. `20261227_phase4_to_6_ops_and_portal.sql` — `payments`, `packages`, `patient_packages`, `insurance_claims`, `inventory_movements`, `consent_signing_tokens`, `notification_templates`
 11. `20261228_phase7_public_rpcs_and_portal_rls.sql` — Scoped public booking/consent/Rx-verify RPCs, invite acceptance, patient portal RLS
 12. `20261229_phase7b_revoke_anon_auth_only_rpcs.sql` — Revoke `PUBLIC`/`anon` execute from authenticated-only RPCs
+13. `20261230_security_hardening.sql` — Fix cross-tenant RLS fallback, owner escalation, encounter immutability, child-table RLS, cross-tenant FK triggers, audit poisoning, storage policies, and invite acceptance hardening
+14. `20261231_important_hardening.sql` — Advisory locks/TZ/phone validation for bookings, atomic appointment creation & onboarding RPCs, `email_confirmed_at` checks, least-privilege RLS, append-only `encounter_addenda`/`inventory_movements`/signed `consent_forms`, active colleague RLS, empty Rx code guard, and `booking_settings` enforcement
 
 ### 4. Scripts
 
@@ -146,14 +148,19 @@ npm run build    # Production Next.js build (41 routes)
 │   │   ├── observability/   # PHI-scrubbing hook for Sentry/logs
 │   │   ├── specialties/     # 20-category Specialty Pack Registry
 │   │   ├── brand.ts         # Centralized branding & regional defaults (India / INR)
-│   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory sliding-window limiter
+│   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory fixed-window limiter
 │   │   └── storage-urls.ts  # Private signed URL helpers
-├── supabase/migrations/     # 12 ordered PostgreSQL migrations
+├── supabase/migrations/     # 14 ordered PostgreSQL migrations
 ├── tests/                   # Core, dashboard, RBAC, specialty, safety, and compliance tests
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
 
 ---
+
+## ℹ️ Library-Ready vs UI-Wired Status
+
+- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), encounters with draft save/sign/addenda (`/encounters`), PHQ-9/GAD-7 scales with Q9 safety alert, drug-allergy cross-reactivity checks, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), private signed photo uploads, rate limiting (`src/lib/rate-limit.ts`), and server-side audit logging (`logAuditEvent`).
+- **Library-Ready / Schema-Ready (Not Yet Wired to UI or External SDK):** Sentry `beforeSend` scrubber (`sentryBeforeSendPhiScrubber` in `src/lib/observability/phi-scrub.ts` — ready to pass into `@sentry/nextjs` once configured), `packages` / `patient_packages`, `insurance_claims`, `inventory_movements` ledger UI, `code_catalog` ICD-10 search UI, `custom_form_definitions` builder UI, and `medical_certificates` / `referrals` issuance UI.
 
 ## 🪪 License
 

@@ -81,10 +81,12 @@ export interface TimeSlot {
 }
 
 function parseTimeToMinutes(timeStr: string): number {
-    const [hStr, mStr] = timeStr.split(':')
-    const hours = Number(hStr)
-    const mins = Number(mStr)
-    if (!Number.isFinite(hours) || !Number.isFinite(mins)) return -1
+    const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(timeStr.trim())
+    if (!match) return -1
+    const hours = Number(match[1])
+    const mins = Number(match[2])
+    const secs = match[3] !== undefined ? Number(match[3]) : 0
+    if (hours < 0 || hours > 23 || mins < 0 || mins > 59 || secs < 0 || secs > 59) return -1
     return hours * 60 + mins
 }
 
@@ -126,20 +128,33 @@ export function calculateBMI(heightCm?: number | null, weightKg?: number | null)
     return Number((weightKg / (meters * meters)).toFixed(2))
 }
 
-/** Auto-calculates Estimated Due Date (Naegele's Rule: LMP + 280 days) and gestational age. */
+/** Auto-calculates Estimated Due Date (Naegele's Rule: LMP + 280 days) and gestational age (ACOG trimesters). */
 export function calculatePregnancyDates(lmpDateStr: string, referenceDate: Date = new Date()): {
     edd: string
     gestationalWeeks: number
     gestationalDays: number
     trimester: 1 | 2 | 3
 } | null {
-    const lmp = new Date(`${lmpDateStr}T00:00:00Z`)
-    if (Number.isNaN(lmp.getTime())) return null
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lmpDateStr.trim())
+    if (!match) return null
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    const lmp = new Date(Date.UTC(year, month - 1, day))
+    if (
+        Number.isNaN(lmp.getTime()) ||
+        lmp.getUTCFullYear() !== year ||
+        lmp.getUTCMonth() !== month - 1 ||
+        lmp.getUTCDate() !== day
+    ) {
+        return null
+    }
     const eddDate = new Date(lmp.getTime() + 280 * 24 * 60 * 60 * 1000)
     const diffDays = Math.max(0, Math.floor((referenceDate.getTime() - lmp.getTime()) / (24 * 60 * 60 * 1000)))
     const weeks = Math.floor(diffDays / 7)
     const days = diffDays % 7
-    const trimester: 1 | 2 | 3 = weeks < 13 ? 1 : weeks < 27 ? 2 : 3
+    // ACOG trimester definitions: 1st (<14 weeks), 2nd (14w0d–27w6d), 3rd (>=28w0d)
+    const trimester: 1 | 2 | 3 = weeks < 14 ? 1 : weeks < 28 ? 2 : 3
     return {
         edd: eddDate.toISOString().slice(0, 10),
         gestationalWeeks: weeks,
@@ -148,21 +163,46 @@ export function calculatePregnancyDates(lmpDateStr: string, referenceDate: Date 
     }
 }
 
-/** Scores PHQ-9 (0-27) depression severity. */
-export function scorePHQ9(responses: number[]): { total: number; severity: string } {
-    const total = responses.slice(0, 9).reduce((sum, v) => sum + Math.min(3, Math.max(0, Number(v) || 0)), 0)
-    if (total <= 4) return { total, severity: 'Minimal' }
-    if (total <= 9) return { total, severity: 'Mild' }
-    if (total <= 14) return { total, severity: 'Moderate' }
-    if (total <= 19) return { total, severity: 'Moderately Severe' }
-    return { total, severity: 'Severe' }
+function isValidScaleItem(v: unknown): v is number {
+    return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 3
 }
 
-/** Scores GAD-7 (0-21) anxiety severity. */
-export function scoreGAD7(responses: number[]): { total: number; severity: string } {
-    const total = responses.slice(0, 7).reduce((sum, v) => sum + Math.min(3, Math.max(0, Number(v) || 0)), 0)
-    if (total <= 4) return { total, severity: 'Minimal' }
-    if (total <= 9) return { total, severity: 'Mild' }
-    if (total <= 14) return { total, severity: 'Moderate' }
-    return { total, severity: 'Severe' }
+/** Scores PHQ-9 (0-27) depression severity, flagging incomplete questionnaires and Q9 self-harm risk. */
+export function scorePHQ9(responses: number[]): {
+    total: number
+    severity: string
+    selfHarmAlert: boolean
+    isComplete: boolean
+} {
+    const items = responses.slice(0, 9)
+    const isComplete = items.length === 9 && items.every(isValidScaleItem)
+    const total = items.reduce((sum, v) => sum + Math.min(3, Math.max(0, Number(v) || 0)), 0)
+    const q9 = Number(responses[8])
+    const selfHarmAlert = Number.isFinite(q9) && q9 > 0
+    if (!isComplete) {
+        return { total, severity: 'Incomplete', selfHarmAlert, isComplete: false }
+    }
+    if (total <= 4) return { total, severity: 'Minimal', selfHarmAlert, isComplete: true }
+    if (total <= 9) return { total, severity: 'Mild', selfHarmAlert, isComplete: true }
+    if (total <= 14) return { total, severity: 'Moderate', selfHarmAlert, isComplete: true }
+    if (total <= 19) return { total, severity: 'Moderately Severe', selfHarmAlert, isComplete: true }
+    return { total, severity: 'Severe', selfHarmAlert, isComplete: true }
+}
+
+/** Scores GAD-7 (0-21) anxiety severity, flagging incomplete questionnaires. */
+export function scoreGAD7(responses: number[]): {
+    total: number
+    severity: string
+    isComplete: boolean
+} {
+    const items = responses.slice(0, 7)
+    const isComplete = items.length === 7 && items.every(isValidScaleItem)
+    const total = items.reduce((sum, v) => sum + Math.min(3, Math.max(0, Number(v) || 0)), 0)
+    if (!isComplete) {
+        return { total, severity: 'Incomplete', isComplete: false }
+    }
+    if (total <= 4) return { total, severity: 'Minimal', isComplete: true }
+    if (total <= 9) return { total, severity: 'Mild', isComplete: true }
+    if (total <= 14) return { total, severity: 'Moderate', isComplete: true }
+    return { total, severity: 'Severe', isComplete: true }
 }

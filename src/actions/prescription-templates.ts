@@ -1,13 +1,16 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
 
 export async function getTemplates() {
-    const supabase = await createClient()
-    const { data, error } = await supabase
+    const guard = await requireClinicContext('prescriptions:read')
+    if (!guard.ok) return []
+
+    const { data, error } = await guard.supabase
         .from('prescription_templates')
         .select('*')
+        .eq('clinic_id', guard.ctx.clinicId)
         .order('created_at', { ascending: false })
 
     if (error) {
@@ -24,14 +27,14 @@ interface TemplateData {
 }
 
 export async function createTemplate(data: TemplateData) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('templates:manage')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('prescription_templates')
         .insert({
-            doctor_id: user.id,
+            clinic_id: guard.ctx.clinicId,
+            doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
             template_name: data.template_name,
             skin_concern: data.skin_concern,
             medicines: data.medicines,
@@ -44,10 +47,10 @@ export async function createTemplate(data: TemplateData) {
 }
 
 export async function updateTemplate(id: string, data: TemplateData) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('templates:manage')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('prescription_templates')
         .update({
             template_name: data.template_name,
@@ -55,7 +58,7 @@ export async function updateTemplate(id: string, data: TemplateData) {
             medicines: data.medicines,
         })
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { error: error.message }
 
@@ -64,14 +67,14 @@ export async function updateTemplate(id: string, data: TemplateData) {
 }
 
 export async function deleteTemplate(id: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('templates:manage')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('prescription_templates')
         .delete()
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { error: error.message }
 

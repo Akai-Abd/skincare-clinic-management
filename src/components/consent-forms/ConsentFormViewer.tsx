@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { SignaturePad } from "./SignaturePad"
 import { signConsentForm, updateConsentFormStatus } from "@/actions/consent-forms"
+import { createConsentSigningLink } from "@/actions/public-flows"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 import { format } from "date-fns"
-import { FileText, User, Calendar, CheckCircle2, XCircle, Clock, Printer, AlertTriangle } from "lucide-react"
+import { FileText, User, Calendar, CheckCircle2, XCircle, Clock, Printer, AlertTriangle, Link2, Copy } from "lucide-react"
 
 interface ConsentFormViewerProps {
     form: ConsentForm
@@ -29,8 +30,29 @@ export function ConsentFormViewer({ form }: ConsentFormViewerProps) {
     const [signedByName, setSignedByName] = useState("")
     const [signatureData, setSignatureData] = useState<string | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [signingLink, setSigningLink] = useState<string | null>(null)
+    const [generatingLink, setGeneratingLink] = useState(false)
     const router = useRouter()
     const status = statusConfig[form.status] || statusConfig.pending
+
+    const handleCreateSigningLink = async () => {
+        setGeneratingLink(true)
+        try {
+            const res = await createConsentSigningLink(form.id, 72)
+            if (!res.success || !res.signingPath) {
+                toast.error(res.error || "Could not generate signing link")
+                return
+            }
+            const fullUrl =
+                typeof window !== "undefined"
+                    ? `${window.location.origin}${res.signingPath}`
+                    : res.signingPath
+            setSigningLink(fullUrl)
+            toast.success("Remote signing link created (expires in 72 hours)")
+        } finally {
+            setGeneratingLink(false)
+        }
+    }
 
     const handleSign = async () => {
         if (!signatureData || !signedByName.trim()) {
@@ -194,6 +216,36 @@ export function ConsentFormViewer({ form }: ConsentFormViewerProps) {
                                         <XCircle className="h-4 w-4 mr-1" />
                                         Decline
                                     </Button>
+                                </div>
+                                <div className="pt-3 border-t space-y-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="w-full"
+                                        disabled={generatingLink}
+                                        onClick={handleCreateSigningLink}
+                                    >
+                                        <Link2 className="h-3.5 w-3.5 mr-1.5" />
+                                        {generatingLink ? "Generating..." : "Create Remote Signing Link"}
+                                    </Button>
+                                    {signingLink && (
+                                        <div className="flex items-center justify-between gap-2 p-2 rounded border border-teal-500/30 bg-teal-500/5 text-xs">
+                                            <span className="truncate font-mono">{signingLink}</span>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-6 px-2 shrink-0"
+                                                onClick={() => {
+                                                    navigator.clipboard.writeText(signingLink)
+                                                    toast.success("Signing link copied")
+                                                }}
+                                            >
+                                                <Copy className="h-3 w-3" />
+                                            </Button>
+                                        </div>
+                                    )}
                                 </div>
                             </CardContent>
                         </Card>

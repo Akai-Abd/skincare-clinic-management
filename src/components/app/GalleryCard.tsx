@@ -29,6 +29,8 @@ interface GalleryItem {
     treatment_date: string
     before_photos?: string[]
     after_photos?: string[]
+    before_signed_urls?: string[]
+    after_signed_urls?: string[]
     patients?: { full_name: string }
 }
 
@@ -53,8 +55,9 @@ export function GalleryCard({ item }: GalleryCardProps) {
         })
     }
 
-    function renderPhotoSlot(label: string, type: 'before' | 'after', photos: string[] = []) {
+    function renderPhotoSlot(label: string, type: 'before' | 'after', photos: string[] = [], signedUrls: string[] = []) {
         const primary = photos[0]
+        const displayUrl = signedUrls[0] || ''
         return (
             <div className="space-y-1">
                 <span className="text-xs font-semibold text-muted-foreground uppercase">{label}</span>
@@ -62,11 +65,15 @@ export function GalleryCard({ item }: GalleryCardProps) {
                     {primary ? (
                         <>
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                                src={primary}
-                                alt={`${label} photo`}
-                                className="object-cover w-full h-full hover:scale-105 transition-transform"
-                            />
+                            {displayUrl ? (
+                                <img
+                                    src={displayUrl}
+                                    alt={`${label} photo`}
+                                    className="object-cover w-full h-full hover:scale-105 transition-transform"
+                                />
+                            ) : (
+                                <div className="flex items-center justify-center w-full h-full text-xs text-muted-foreground">Unavailable</div>
+                            )}
                             {photos.length > 1 && (
                                 <Link
                                     href={`/treatments/${item.id}`}
@@ -144,8 +151,8 @@ export function GalleryCard({ item }: GalleryCardProps) {
             </CardHeader>
             <CardContent className="space-y-4">
                 <div className="grid grid-cols-2 gap-2">
-                    {renderPhotoSlot('Before', 'before', item.before_photos)}
-                    {renderPhotoSlot('After', 'after', item.after_photos)}
+                    {renderPhotoSlot('Before', 'before', item.before_photos, item.before_signed_urls)}
+                    {renderPhotoSlot('After', 'after', item.after_photos, item.after_signed_urls)}
                 </div>
                 <div className="flex items-center text-xs text-muted-foreground">
                     <Calendar className="mr-1 h-3 w-3" />

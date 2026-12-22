@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from '@/lib/supabase/client'
+import { createCatalogItem } from '@/actions/treatment-catalog'
 import Link from 'next/link'
 
 const catalogSchema = z.object({
@@ -33,7 +33,6 @@ const catalogSchema = z.object({
 export default function NewTreatmentCatalogPage() {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
-    const supabase = createClient()
 
     const form = useForm<z.infer<typeof catalogSchema>>({
         resolver: zodResolver(catalogSchema),
@@ -49,20 +48,16 @@ export default function NewTreatmentCatalogPage() {
     async function onSubmit(values: z.infer<typeof catalogSchema>) {
         setLoading(true)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error("Not authenticated")
-
-            const { error } = await supabase.from('treatment_catalog').insert({
-                doctor_id: user.id,
+            const res = await createCatalogItem({
                 name: values.name,
                 category: values.category,
-                default_cost: values.default_cost ? parseFloat(values.default_cost) : null,
-                duration_minutes: values.duration_minutes ? parseInt(values.duration_minutes) : null,
+                default_cost: values.default_cost,
+                duration_minutes: values.duration_minutes,
                 description: values.description,
             })
 
-            if (error) {
-                toast.error(error.message)
+            if (res.error) {
+                toast.error(res.error)
                 return
             }
 

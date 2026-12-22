@@ -23,13 +23,31 @@ import { VisuallyHidden } from 'radix-ui'
 interface MobileSidebarProps {
     clinicName?: string
     clinicLogoUrl?: string | null
+    enabledModules?: string[]
+    permissions?: string[]
 }
 
-export function MobileSidebar({ clinicName = "Doctor's Pro", clinicLogoUrl }: MobileSidebarProps) {
+export function MobileSidebar({
+    clinicName = "Doctor's Pro",
+    clinicLogoUrl,
+    enabledModules,
+    permissions,
+}: MobileSidebarProps) {
     const pathname = usePathname()
     const [open, setOpen] = useState(false)
     const router = useRouter()
     const supabase = createClient()
+    const allowedModules = enabledModules ? new Set(enabledModules) : null
+    const allowedPerms = permissions ? new Set(permissions) : null
+    const visibleItems = sidebarItems.filter(item => {
+        if (item.moduleKey && allowedModules && !allowedModules.has(item.moduleKey)) {
+            return false
+        }
+        if (item.requiredPermission && allowedPerms && !allowedPerms.has(item.requiredPermission)) {
+            return false
+        }
+        return true
+    })
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut()
@@ -85,7 +103,7 @@ export function MobileSidebar({ clinicName = "Doctor's Pro", clinicLogoUrl }: Mo
                 </SheetHeader>
                 <nav className="flex-1 overflow-y-auto py-4">
                     <div className="flex flex-col space-y-1 px-2">
-                        {sidebarItems.map((item) => {
+                        {visibleItems.map((item) => {
                             const Icon = item.icon
                             const isActive = pathname.startsWith(item.href)
                             return (

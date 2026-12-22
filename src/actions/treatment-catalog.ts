@@ -1,7 +1,7 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
 
 function parseOptionalNonNegative(raw: string | undefined, parser: (v: string) => number): number | null | 'invalid' {
     if (!raw || raw.trim() === '') return null
@@ -11,13 +11,13 @@ function parseOptionalNonNegative(raw: string | undefined, parser: (v: string) =
 }
 
 export async function getCatalogItems() {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return []
+    const guard = await requireClinicContext('treatments:read')
+    if (!guard.ok) return []
 
-    const { data, error } = await supabase
+    const { data, error } = await guard.supabase
         .from('treatment_catalog')
         .select('*')
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
         .order('name', { ascending: true })
 
     if (error) {
@@ -36,8 +36,8 @@ interface CatalogItemData {
 }
 
 export async function createCatalogItem(data: CatalogItemData) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('catalog:manage')
+    if (!guard.ok) return { error: guard.error }
 
     const defaultCost = parseOptionalNonNegative(data.default_cost, Number.parseFloat)
     if (defaultCost === 'invalid') return { error: 'Default cost must be a non-negative number' }
@@ -45,10 +45,11 @@ export async function createCatalogItem(data: CatalogItemData) {
     const durationMinutes = parseOptionalNonNegative(data.duration_minutes, v => Number.parseInt(v, 10))
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('treatment_catalog')
         .insert({
-            doctor_id: user.id,
+            clinic_id: guard.ctx.clinicId,
+            doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
             name: data.name,
             description: data.description,
             default_cost: defaultCost,
@@ -63,8 +64,8 @@ export async function createCatalogItem(data: CatalogItemData) {
 }
 
 export async function updateCatalogItem(id: string, data: CatalogItemData) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('catalog:manage')
+    if (!guard.ok) return { error: guard.error }
 
     const defaultCost = parseOptionalNonNegative(data.default_cost, Number.parseFloat)
     if (defaultCost === 'invalid') return { error: 'Default cost must be a non-negative number' }
@@ -72,7 +73,7 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
     const durationMinutes = parseOptionalNonNegative(data.duration_minutes, v => Number.parseInt(v, 10))
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('treatment_catalog')
         .update({
             name: data.name,
@@ -82,7 +83,7 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
             category: data.category,
         })
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { error: error.message }
 
@@ -91,14 +92,14 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
 }
 
 export async function deleteCatalogItem(id: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('catalog:manage')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('treatment_catalog')
         .delete()
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { error: error.message }
 

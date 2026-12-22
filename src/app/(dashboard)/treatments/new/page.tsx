@@ -23,7 +23,8 @@ import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { CalendarIcon, Loader2, ArrowLeft, Upload } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from '@/lib/supabase/client'
+import { createTreatment } from '@/actions/treatments'
+import { uploadPrivateTreatmentPhoto } from '@/actions/storage-signed'
 import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import Link from 'next/link'
 
@@ -45,7 +46,6 @@ export default function NewTreatmentPage() {
 
     const [loading, setLoading] = useState(false)
     const [files, setFiles] = useState<FileList | null>(null)
-    const supabase = createClient()
 
     const form = useForm<z.infer<typeof treatmentSchema>>({
         resolver: zodResolver(treatmentSchema),
@@ -63,54 +63,24 @@ export default function NewTreatmentPage() {
     async function onSubmit(values: z.infer<typeof treatmentSchema>) {
         setLoading(true)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error("Not authenticated")
-
-            const photoUrls: string[] = []
-
-            const ALLOWED_MIME_TO_EXT: Record<string, string> = {
-                'image/jpeg': 'jpg',
-                'image/png': 'png',
-                'image/webp': 'webp',
-                'image/gif': 'gif',
-            }
-            const MAX_FILE_SIZE = 5 * 1024 * 1024
+            const photoPaths: string[] = []
 
             if (files && files.length > 0) {
                 for (let i = 0; i < files.length; i++) {
                     const file = files[i]
-                    const fileExt = ALLOWED_MIME_TO_EXT[file.type]
-                    if (!fileExt) {
-                        toast.error(`Unsupported image type for ${file.name}`)
+                    const fd = new FormData()
+                    fd.append('file', file)
+                    const uploaded = await uploadPrivateTreatmentPhoto(fd)
+                    if (!uploaded.success || !uploaded.path) {
+                        toast.error(`Failed to upload ${file.name}: ${uploaded.error || 'Unknown error'}`)
                         continue
                     }
-                    if (file.size > MAX_FILE_SIZE) {
-                        toast.error(`${file.name} exceeds 5MB limit`)
-                        continue
-                    }
-                    const fileName = `${crypto.randomUUID()}.${fileExt}`
-                    const filePath = `${user.id}/${fileName}`
-
-                    const { error: uploadError } = await supabase.storage
-                        .from('treatment-photos')
-                        .upload(filePath, file, { contentType: file.type })
-
-                    if (uploadError) {
-                        toast.error(`Failed to upload ${file.name}`)
-                        continue
-                    }
-
-                    const { data: { publicUrl } } = supabase.storage
-                        .from('treatment-photos')
-                        .getPublicUrl(filePath)
-
-                    photoUrls.push(publicUrl)
+                    photoPaths.push(uploaded.path)
                 }
             }
 
             const parsedCost = values.cost ? Number.parseFloat(values.cost) : null
-            const { error } = await supabase.from('treatments').insert({
-                doctor_id: user.id,
+            const res = await createTreatment({
                 patient_id: values.patient_id,
                 treatment_date: values.treatment_date.toISOString(),
                 treatment_name: values.treatment_name,
@@ -119,12 +89,11 @@ export default function NewTreatmentPage() {
                 current_session: values.session_number,
                 total_sessions: values.total_sessions,
                 doctor_notes: values.doctor_notes,
-                status: 'Planned',
-                before_photos: photoUrls
+                before_photos: photoPaths,
             })
 
-            if (error) {
-                toast.error(error.message)
+            if (!res.success) {
+                toast.error(res.error || "Failed to save treatment")
                 return
             }
 

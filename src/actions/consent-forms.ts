@@ -1,13 +1,13 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
 
 const createConsentSchema = z.object({
     patient_id: z.string().uuid(),
     treatment_id: z.string().uuid().optional(),
-    form_type: z.enum(['general', 'treatment', 'photography', 'anesthesia']),
+    form_type: z.string().trim().min(1).max(100),
     title: z.string().trim().min(1).max(200),
     content: z.string().max(20000).optional(),
     expires_at: z.string().optional(),
@@ -32,13 +32,13 @@ export async function getConsentForms(filters?: {
     search?: string
     patient_id?: string
 }) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return []
+    const guard = await requireClinicContext('consents:read')
+    if (!guard.ok) return []
 
-    let query = supabase
+    let query = guard.supabase
         .from('consent_forms')
         .select('*, patients(full_name, patient_code, profile_photo_url), treatments(treatment_name)')
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
         .order('created_at', { ascending: false })
 
     if (filters?.status && filters.status !== 'all') {
@@ -65,14 +65,14 @@ export async function getConsentForms(filters?: {
 }
 
 export async function getConsentForm(id: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return null
+    const guard = await requireClinicContext('consents:read')
+    if (!guard.ok) return null
 
-    const { data, error } = await supabase
+    const { data, error } = await guard.supabase
         .from('consent_forms')
         .select('*, patients(full_name, patient_code, phone, email, profile_photo_url), treatments(treatment_name)')
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
         .single()
 
     if (error) {
@@ -91,18 +91,19 @@ export async function createConsentForm(data: {
     content?: string
     expires_at?: string
 }) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('consents:write')
+    if (!guard.ok) return { error: guard.error }
 
     const parsed = createConsentSchema.safeParse(data)
     if (!parsed.success) {
         return { error: parsed.error.issues[0]?.message || 'Invalid consent form data' }
     }
 
-    const { data: form, error } = await supabase
+    const { data: form, error } = await guard.supabase
         .from('consent_forms')
         .insert({
-            doctor_id: user.id,
+            clinic_id: guard.ctx.clinicId,
+            doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
             patient_id: parsed.data.patient_id,
             treatment_id: parsed.data.treatment_id || null,
             form_type: parsed.data.form_type,
@@ -127,15 +128,15 @@ export async function signConsentForm(id: string, data: {
     signature_data: string
     signed_by_name: string
 }) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('consents:write')
+    if (!guard.ok) return { error: guard.error }
 
     const parsed = signConsentSchema.safeParse(data)
     if (!parsed.success) {
         return { error: parsed.error.issues[0]?.message || 'Invalid signature data' }
     }
 
-    const { data: updated, error } = await supabase
+    const { data: updated, error } = await guard.supabase
         .from('consent_forms')
         .update({
             status: 'signed',
@@ -144,7 +145,7 @@ export async function signConsentForm(id: string, data: {
             signed_by_name: parsed.data.signed_by_name,
         })
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
         .eq('status', 'pending')
         .select('id')
         .maybeSingle()
@@ -162,41 +163,59 @@ export async function signConsentForm(id: string, data: {
 }
 
 export async function updateConsentFormStatus(id: string, status: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('consents:write')
+    if (!guard.ok) return { error: guard.error }
+
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) return { error: 'Invalid consent form ID' }
 
     const parsedStatus = statusSchema.safeParse(status)
     if (!parsedStatus.success) {
         return { error: 'Invalid consent form status' }
     }
 
-    const { error } = await supabase
+    const { data: updated, error } = await guard.supabase
         .from('consent_forms')
         .update({ status: parsedStatus.data })
-        .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .neq('status', 'signed')
+        .select('id')
+        .maybeSingle()
 
     if (error) {
         return { error: error.message }
     }
+    if (!updated) {
+        return { error: 'Consent form not found or already signed (immutable)' }
+    }
 
     revalidatePath('/consent-forms')
-    revalidatePath(`/consent-forms/${id}`)
+    revalidatePath(`/consent-forms/${parsedId.data}`)
     return { success: true }
 }
 
 export async function deleteConsentForm(id: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('clinic:manage')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) return { error: 'Invalid consent form ID' }
+
+    const { data: deleted, error } = await guard.supabase
         .from('consent_forms')
         .delete()
-        .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .neq('status', 'signed')
+        .select('id')
+        .maybeSingle()
 
     if (error) {
         return { error: error.message }
+    }
+    if (!deleted) {
+        return { error: 'Consent form not found or already signed (immutable)' }
     }
 
     revalidatePath('/consent-forms')

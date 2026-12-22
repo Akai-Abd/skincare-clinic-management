@@ -1,8 +1,27 @@
 'use server'
 
+import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { extractStoragePath, isSafeStoragePath } from '@/lib/storage-urls'
+
+const savePatientSchema = z.object({
+    id: z.string().uuid().optional(),
+    full_name: z.string().trim().min(1, 'Full name is required').max(200),
+    phone: z.string().trim().min(5, 'Phone number is required').max(40),
+    email: z.string().trim().email('Invalid email address').optional().nullable().or(z.literal('')),
+    date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid date of birth').optional().nullable().or(z.literal('')),
+    age: z.number().int().min(0).max(150).optional().nullable(),
+    gender: z.enum(['Male', 'Female', 'Other']),
+    address_street: z.string().max(300).optional(),
+    address_city: z.string().max(150).optional(),
+    skin_type: z.string().max(100).optional(),
+    medical_history: z.string().max(5000).optional(),
+    allergies: z.array(z.string().trim().max(200)).max(100).optional(),
+    profile_photo_url: z.string().max(500).optional().nullable(),
+})
 
 export interface SavePatientInput {
     id?: string
@@ -26,56 +45,89 @@ export async function savePatient(input: SavePatientInput) {
         return { success: false, error: guard.error }
     }
 
-    const payload = {
-        clinic_id: guard.ctx.clinicId,
-        doctor_id: guard.ctx.userId,
-        full_name: input.full_name,
-        phone: input.phone,
-        email: input.email || null,
-        date_of_birth: input.date_of_birth || null,
-        age: input.age ?? null,
-        gender: input.gender,
-        address_street: input.address_street || null,
-        address_city: input.address_city || null,
-        skin_type: input.skin_type || null,
-        medical_history: input.medical_history || null,
-        allergies: input.allergies || [],
-        profile_photo_url: input.profile_photo_url || null,
-        updated_at: new Date().toISOString(),
+    const parsed = savePatientSchema.safeParse(input)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid patient details' }
     }
 
-    if (input.id) {
-        const { error } = await guard.supabase
+    const data = parsed.data
+
+    if (data.profile_photo_url) {
+        const allowedPrefixes = [guard.ctx.clinicId, guard.ctx.userId]
+        const extracted = extractStoragePath(data.profile_photo_url, 'patient-photos')
+        const isValid = extracted ? allowedPrefixes.some(p => isSafeStoragePath(extracted, p)) : false
+        if (!isValid) {
+            return { success: false, error: 'Invalid profile photo path' }
+        }
+    }
+
+    if (data.id) {
+        const updatePayload: Record<string, unknown> = {
+            full_name: data.full_name,
+            phone: data.phone,
+            gender: data.gender,
+            updated_at: new Date().toISOString(),
+        }
+        if ('email' in input) updatePayload.email = data.email || null
+        if ('date_of_birth' in input) updatePayload.date_of_birth = data.date_of_birth || null
+        if ('age' in input) updatePayload.age = data.age ?? null
+        if ('address_street' in input) updatePayload.address_street = data.address_street || null
+        if ('address_city' in input) updatePayload.address_city = data.address_city || null
+        if ('skin_type' in input) updatePayload.skin_type = data.skin_type || null
+        if ('medical_history' in input) updatePayload.medical_history = data.medical_history || null
+        if ('allergies' in input) updatePayload.allergies = data.allergies ?? []
+        if ('profile_photo_url' in input) updatePayload.profile_photo_url = data.profile_photo_url || null
+
+        const { data: updated, error } = await guard.supabase
             .from('patients')
-            .update(payload)
-            .eq('id', input.id)
+            .update(updatePayload)
+            .eq('id', data.id)
             .eq('clinic_id', guard.ctx.clinicId)
+            .select('id')
+            .maybeSingle()
 
         if (error) {
             console.error('Error updating patient:', error)
-            return { success: false, error: error.message }
+            return { success: false, error: 'Failed to update patient record' }
+        }
+        if (!updated) {
+            return { success: false, error: 'Patient not found' }
         }
         await logAuditEvent(guard.supabase, {
             clinicId: guard.ctx.clinicId,
             actorUserId: guard.ctx.userId,
             action: 'update',
             resourceType: 'patient',
-            resourceId: input.id,
+            resourceId: data.id,
         })
     } else {
         const patientCode = `PT-${crypto.randomUUID().split('-')[0].toUpperCase()}`
         const { data: created, error } = await guard.supabase
             .from('patients')
             .insert({
-                ...payload,
+                clinic_id: guard.ctx.clinicId,
+                doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
                 patient_code: patientCode,
+                full_name: data.full_name,
+                phone: data.phone,
+                email: data.email || null,
+                date_of_birth: data.date_of_birth || null,
+                age: data.age ?? null,
+                gender: data.gender,
+                address_street: data.address_street || null,
+                address_city: data.address_city || null,
+                skin_type: data.skin_type || null,
+                medical_history: data.medical_history || null,
+                allergies: data.allergies || [],
+                profile_photo_url: data.profile_photo_url || null,
+                updated_at: new Date().toISOString(),
             })
             .select('id')
             .single()
 
         if (error) {
             console.error('Error creating patient:', error)
-            return { success: false, error: error.message }
+            return { success: false, error: 'Failed to create patient record' }
         }
         await logAuditEvent(guard.supabase, {
             clinicId: guard.ctx.clinicId,
@@ -105,7 +157,7 @@ export async function deletePatient(id: string) {
 
     if (error) {
         console.error('Error deleting patient:', error)
-        return { success: false, error: error.message }
+        return { success: false, error: 'Failed to delete patient record' }
     }
 
     await logAuditEvent(guard.supabase, {

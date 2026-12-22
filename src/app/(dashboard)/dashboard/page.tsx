@@ -1,5 +1,8 @@
 import type { Metadata } from "next"
 import { createClient, getAuthUser } from "@/lib/supabase/server"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { redirect } from "next/navigation"
+import { extractStoragePath, getSignedAssetUrls } from "@/lib/storage-urls"
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts"
 import Link from "next/link"
 import { KPICard } from "@/components/dashboard/KPICard"
@@ -9,28 +12,27 @@ import {
     subMonths, subWeeks, startOfWeek, endOfWeek,
     getMonth, getYear, parseISO
 } from "date-fns"
-import { formatISTDate } from "@/lib/utils"
+import { formatDateInTimeZone } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Dashboard" }
 
 export default async function DashboardPage() {
-    const [supabase, user] = await Promise.all([
+    const [supabase, user, ctx] = await Promise.all([
         createClient(),
         getAuthUser(),
+        getActiveClinicContext(),
     ])
+    if (!ctx) redirect('/onboarding')
 
     const today = new Date()
-    const formattedToday = formatISTDate(today)
+    const tz = ctx.clinic.timezone
+    const formattedToday = formatDateInTimeZone(today, tz)
 
     // 6-month window bounds the treatments query used by TopTreatmentsChart
     const sixMonthWindow = subMonths(today, 6)
-    const sixMonthWindowStr = formatISTDate(sixMonthWindow)
+    const sixMonthWindowStr = formatDateInTimeZone(sixMonthWindow, tz)
     const trendWindow = subMonths(today, 2)
-    const trendWindowStr = formatISTDate(trendWindow)
-
-    const docPromise = (!user?.user_metadata?.full_name && user?.id)
-        ? supabase.from('doctors').select('full_name').eq('id', user.id).maybeSingle()
-        : Promise.resolve({ data: null })
+    const trendWindowStr = formatDateInTimeZone(trendWindow, tz)
 
     const [
         { count: totalPatients },
@@ -41,20 +43,49 @@ export default async function DashboardPage() {
         { data: allAppointments },
         { data: upcomingAppointments },
         { data: patients },
-        docResult,
     ] = await Promise.all([
-        supabase.from('patients').select('*', { count: 'exact', head: true }),
-        supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
-        supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('treatments').select('treatment_date, treatment_name, skin_concern').gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }),
-        supabase.from('treatments').select('id, treatment_date, treatment_name, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
-        supabase.from('appointments').select('appointment_date').gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }),
-        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
-        supabase.from('patients').select('created_at').gte('created_at', trendWindow.toISOString()).order('created_at', { ascending: false }),
-        docPromise,
+        supabase.from('patients').select('*', { count: 'exact', head: true }).eq('clinic_id', ctx.clinicId),
+        supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('clinic_id', ctx.clinicId).eq('appointment_date', formattedToday),
+        supabase.from('treatments').select('*', { count: 'exact', head: true }).eq('clinic_id', ctx.clinicId),
+        supabase.from('treatments').select('treatment_date, treatment_name, skin_concern').eq('clinic_id', ctx.clinicId).gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }),
+        supabase.from('treatments').select('id, treatment_date, treatment_name, patient:patients(full_name, profile_photo_url)').eq('clinic_id', ctx.clinicId).order('treatment_date', { ascending: false }).limit(5),
+        supabase.from('appointments').select('appointment_date').eq('clinic_id', ctx.clinicId).gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }),
+        supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').eq('clinic_id', ctx.clinicId).gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
+        supabase.from('patients').select('created_at').eq('clinic_id', ctx.clinicId).gte('created_at', trendWindow.toISOString()).order('created_at', { ascending: false }),
     ])
 
-    const doctorName = user?.user_metadata?.full_name || docResult?.data?.full_name || 'Doctor'
+    const doctorName = ctx.doctorName || user?.user_metadata?.full_name || 'Doctor'
+
+    // Resolve signed URLs for patient avatars on recent treatments & upcoming appointments
+    const prefixes = [ctx.clinicId, ctx.userId]
+    const rawPhotoRefs = [
+        ...(recentTreatments || []).map(t => (t.patient as unknown as { profile_photo_url?: string } | null)?.profile_photo_url),
+        ...(upcomingAppointments || []).map(a => (a.patients as unknown as { profile_photo_url?: string } | null)?.profile_photo_url),
+    ].filter((v): v is string => Boolean(v))
+    const extractedPaths = rawPhotoRefs
+        .map(v => extractStoragePath(v, 'patient-photos'))
+        .filter((p): p is string => Boolean(p))
+    const signedMap = await getSignedAssetUrls(supabase, 'patient-photos', extractedPaths, prefixes, 300)
+    const resolvePhoto = (raw?: string | null) => {
+        if (!raw) return undefined
+        const p = extractStoragePath(raw, 'patient-photos')
+        return p ? (signedMap.get(p) ?? undefined) : undefined
+    }
+
+    const signedRecentTreatments = (recentTreatments || []).map(t => {
+        const patient = t.patient as unknown as { full_name: string; profile_photo_url?: string } | null
+        return {
+            ...t,
+            patient: patient ? { ...patient, profile_photo_url: resolvePhoto(patient.profile_photo_url) } : patient,
+        }
+    })
+    const signedUpcomingAppointments = (upcomingAppointments || []).map(a => {
+        const patient = a.patients as unknown as { full_name: string; profile_photo_url?: string } | null
+        return {
+            ...a,
+            patients: patient ? { ...patient, profile_photo_url: resolvePhoto(patient.profile_photo_url) } : patient,
+        }
+    })
 
     // Sparklines + trend calculations anchored in Asia/Kolkata calendar date
     const now = parseISO(formattedToday)
@@ -165,9 +196,9 @@ export default async function DashboardPage() {
 
             {/* Charts */}
             <DashboardCharts
-                recentTreatments={(recentTreatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['recentTreatments']}
+                recentTreatments={signedRecentTreatments as unknown as Parameters<typeof DashboardCharts>[0]['recentTreatments']}
                 allTreatments={(treatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['allTreatments']}
-                upcomingAppointments={(upcomingAppointments || []) as unknown as Parameters<typeof DashboardCharts>[0]['upcomingAppointments']}
+                upcomingAppointments={signedUpcomingAppointments as unknown as Parameters<typeof DashboardCharts>[0]['upcomingAppointments']}
             />
         </div>
     )

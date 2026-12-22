@@ -1,11 +1,21 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
 
 export async function getMedicinesForTreatment(treatmentId: string) {
-    const supabase = await createClient()
-    const { data, error } = await supabase
+    const guard = await requireClinicContext('treatments:read')
+    if (!guard.ok) return []
+
+    const { data: treatment } = await guard.supabase
+        .from('treatments')
+        .select('id')
+        .eq('id', treatmentId)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+    if (!treatment) return []
+
+    const { data, error } = await guard.supabase
         .from('treatment_medicines')
         .select('*')
         .eq('treatment_id', treatmentId)
@@ -32,14 +42,22 @@ interface AddMedicineData {
 }
 
 export async function addMedicineToTreatment(data: AddMedicineData) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('treatments:write')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { data: treatment } = await guard.supabase
+        .from('treatments')
+        .select('id, patient_id')
+        .eq('id', data.treatment_id)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+    if (!treatment) return { error: 'Treatment not found in active clinic' }
+
+    const { data: created, error } = await guard.supabase
         .from('treatment_medicines')
         .insert({
-            treatment_id: data.treatment_id,
-            patient_id: data.patient_id,
+            treatment_id: treatment.id,
+            patient_id: treatment.patient_id,
             medicine_name: data.medicine_name,
             medicine_type: data.medicine_type,
             dosage: data.dosage,
@@ -49,21 +67,32 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
             special_instructions: data.special_instructions,
             quantity: data.quantity,
         })
+        .select()
+        .single()
 
     if (error) return { error: error.message }
 
     revalidatePath(`/treatments/${data.treatment_id}`)
-    return { success: true }
+    return { success: true, data: created }
 }
 
 export async function removeMedicineFromTreatment(id: string, treatmentId: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('treatments:write')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { data: treatment } = await guard.supabase
+        .from('treatments')
+        .select('id')
+        .eq('id', treatmentId)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+    if (!treatment) return { error: 'Treatment not found in active clinic' }
+
+    const { error } = await guard.supabase
         .from('treatment_medicines')
         .delete()
         .eq('id', id)
+        .eq('treatment_id', treatment.id)
 
     if (error) return { error: error.message }
 

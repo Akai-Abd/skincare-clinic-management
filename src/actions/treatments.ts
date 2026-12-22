@@ -1,32 +1,91 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
+
+const createTreatmentSchema = z.object({
+    patient_id: z.string().uuid(),
+    treatment_date: z.string().min(1),
+    treatment_name: z.string().trim().min(2).max(200),
+    skin_concern: z.string().max(200).optional(),
+    cost: z.number().finite().min(0).nullable().optional(),
+    current_session: z.number().int().min(1).default(1),
+    total_sessions: z.number().int().min(1).default(1),
+    doctor_notes: z.string().max(5000).optional(),
+    before_photos: z.array(z.string()).default([]),
+})
+
+export async function createTreatment(raw: z.infer<typeof createTreatmentSchema>) {
+    const guard = await requireClinicContext('treatments:write')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsed = createTreatmentSchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid treatment data' }
+    }
+
+    const prefixes = [guard.ctx.clinicId, guard.ctx.userId]
+    const safePhotos = parsed.data.before_photos.filter(p => {
+        const extracted = extractStoragePath(p, 'treatment-photos')
+        return extracted ? prefixes.some(prefix => isSafeStoragePath(extracted, prefix)) : false
+    })
+
+    const { data: created, error } = await guard.supabase
+        .from('treatments')
+        .insert({
+            clinic_id: guard.ctx.clinicId,
+            doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
+            patient_id: parsed.data.patient_id,
+            treatment_date: parsed.data.treatment_date,
+            treatment_name: parsed.data.treatment_name,
+            skin_concern: parsed.data.skin_concern || null,
+            cost: parsed.data.cost ?? null,
+            current_session: parsed.data.current_session,
+            total_sessions: parsed.data.total_sessions,
+            doctor_notes: parsed.data.doctor_notes || null,
+            status: 'Planned',
+            before_photos: safePhotos,
+        })
+        .select('id')
+        .single()
+
+    if (error || !created) {
+        return { success: false, error: error?.message || 'Failed to save treatment' }
+    }
+
+    revalidatePath('/treatments')
+    revalidatePath(`/patients/${parsed.data.patient_id}`)
+    return { success: true, id: created.id }
+}
 
 export async function addTreatmentPhotos(
     treatmentId: string,
     type: 'before' | 'after',
-    photoUrls: string[]
+    photoPathsOrUrls: string[]
 ) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { success: false, error: 'Not authenticated' }
+    const guard = await requireClinicContext('treatments:write')
+    if (!guard.ok) return { success: false, error: guard.error }
 
-    const validUrls = photoUrls.filter(url => {
-        if (typeof url !== 'string' || !url.startsWith('https://')) return false
-        return url.includes(`/treatment-photos/${user.id}/`)
+    const prefixes = [guard.ctx.clinicId, guard.ctx.userId]
+    const validPhotos = photoPathsOrUrls.filter(entry => {
+        if (typeof entry !== 'string') return false
+        const path = extractStoragePath(entry, 'treatment-photos')
+        return path ? prefixes.some(prefix => isSafeStoragePath(path, prefix)) : false
     })
 
-    if (validUrls.length === 0) {
-        return { success: false, error: 'No valid photo URLs provided' }
+    if (validPhotos.length === 0) {
+        return { success: false, error: 'No valid photo paths provided' }
     }
 
     const column = type === 'before' ? 'before_photos' : 'after_photos'
 
-    const { data: treatment, error: fetchError } = await supabase
+    const { data: treatment, error: fetchError } = await guard.supabase
         .from('treatments')
         .select('before_photos, after_photos')
         .eq('id', treatmentId)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
         .single()
 
     if (fetchError || !treatment) {
@@ -35,13 +94,13 @@ export async function addTreatmentPhotos(
 
     const record = treatment as Record<string, unknown>
     const existing = Array.isArray(record[column]) ? (record[column] as string[]) : []
-    const merged = Array.from(new Set([...existing, ...validUrls]))
+    const merged = Array.from(new Set([...existing, ...validPhotos]))
 
-    const { error: updateError } = await supabase
+    const { error: updateError } = await guard.supabase
         .from('treatments')
         .update({ [column]: merged })
         .eq('id', treatmentId)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (updateError) {
         return { success: false, error: updateError.message }

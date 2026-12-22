@@ -153,8 +153,23 @@ describe('clinical safety engine', () => {
         assert.equal(preg.gestationalWeeks, 10)
         assert.equal(preg.trimester, 1)
 
-        assert.deepEqual(scorePHQ9([2, 2, 2, 1, 1, 1, 1, 0, 0]), { total: 10, severity: 'Moderate' })
-        assert.deepEqual(scoreGAD7([3, 3, 2, 2, 2, 2, 2]), { total: 16, severity: 'Severe' })
+        assert.deepEqual(scorePHQ9([2, 2, 2, 1, 1, 1, 1, 0, 0]), {
+            total: 10,
+            severity: 'Moderate',
+            selfHarmAlert: false,
+            isComplete: true,
+        })
+        assert.deepEqual(scorePHQ9([0, 0, 0, 0, 0, 0, 0, 0, 1]), {
+            total: 1,
+            severity: 'Minimal',
+            selfHarmAlert: true,
+            isComplete: true,
+        })
+        assert.deepEqual(scoreGAD7([3, 3, 2, 2, 2, 2, 2]), {
+            total: 16,
+            severity: 'Severe',
+            isComplete: true,
+        })
     })
 })
 
@@ -175,15 +190,21 @@ describe('global whatsapp & storage path security', () => {
         assert.equal(isSafeStoragePath('clinic-a/photo.jpg', 'clinic-a'), true)
         assert.equal(isSafeStoragePath('clinic-b/photo.jpg', 'clinic-a'), false)
         assert.equal(isSafeStoragePath('clinic-a/../clinic-b/photo.jpg', 'clinic-a'), false)
+        assert.equal(isSafeStoragePath('clinic-a/%2e%2e/clinic-b/photo.jpg', 'clinic-a'), false)
+        assert.equal(isSafeStoragePath('clinic-a/photo\0.jpg', 'clinic-a'), false)
         assert.equal(
             extractStoragePath('https://proj.supabase.co/storage/v1/object/sign/patient-photos/c1/a.png?token=xyz', 'patient-photos'),
             'c1/a.png'
+        )
+        assert.equal(
+            extractStoragePath('https://proj.supabase.co/storage/v1/object/sign/patient-photos/c1/%252e%252e/c2/a.png', 'patient-photos'),
+            null
         )
     })
 })
 
 describe('compliance: rate limiting & PHI scrubbing', () => {
-    it('should enforce in-memory sliding-window rate limits cleanly', async () => {
+    it('should enforce in-memory fixed-window rate limits cleanly', async () => {
         const key = `unit-test-${Date.now()}`
         const first = await checkRateLimit(key, 2, 60)
         const second = await checkRateLimit(key, 2, 60)

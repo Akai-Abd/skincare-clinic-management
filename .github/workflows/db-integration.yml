@@ -1,0 +1,100 @@
+name: DB Security Integration Tests
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/db-security-integration.sql'
+      - '.github/workflows/db-integration.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/**'
+      - 'tests/db-security-integration.sql'
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-rls-and-immutability:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgrespassword
+          POSTGRES_DB: doctors_pro_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgrespassword
+      PGDATABASE: doctors_pro_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Bootstrap minimal Supabase auth & storage stubs
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE EXTENSION IF NOT EXISTS pgcrypto;
+          DO $$ BEGIN CREATE ROLE anon NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+          DO $$ BEGIN CREATE ROLE authenticated NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE SCHEMA IF NOT EXISTS storage;
+          CREATE TABLE IF NOT EXISTS auth.users (
+              id UUID PRIMARY KEY,
+              email TEXT,
+              email_confirmed_at TIMESTAMPTZ,
+              raw_user_meta_data JSONB DEFAULT '{}'::jsonb
+          );
+          CREATE OR REPLACE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql STABLE AS $$
+              SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb->>'sub', '')::uuid;
+          $$;
+          CREATE OR REPLACE FUNCTION auth.role() RETURNS TEXT LANGUAGE sql STABLE AS $$
+              SELECT NULLIF(current_setting('request.jwt.claims', true)::jsonb->>'role', '');
+          $$;
+          CREATE OR REPLACE FUNCTION auth.jwt() RETURNS JSONB LANGUAGE sql STABLE AS $$
+              SELECT COALESCE(NULLIF(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
+          $$;
+          CREATE TABLE IF NOT EXISTS storage.buckets (
+              id TEXT PRIMARY KEY,
+              name TEXT,
+              public BOOLEAN DEFAULT false
+          );
+          CREATE TABLE IF NOT EXISTS storage.objects (
+              id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              bucket_id TEXT,
+              name TEXT
+          );
+          ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+          CREATE OR REPLACE FUNCTION storage.foldername(name TEXT) RETURNS TEXT[] LANGUAGE sql IMMUTABLE AS $$
+              SELECT string_to_array(name, '/');
+          $$;
+          GRANT USAGE ON SCHEMA public, auth, storage TO anon, authenticated;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+          SQL
+
+      - name: Apply all migrations in order
+        run: |
+          for f in supabase/migrations/*.sql; do
+            echo "Applying $f"
+            psql -v ON_ERROR_STOP=1 -f "$f"
+          done
+          psql -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;"
+
+      - name: Run DB security integration test suite
+        run: psql -v ON_ERROR_STOP=1 -f tests/db-security-integration.sql

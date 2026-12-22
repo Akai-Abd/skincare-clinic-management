@@ -2,8 +2,8 @@
 
 import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
 import { addTreatmentPhotos } from "@/actions/treatments"
+import { uploadPrivateTreatmentPhoto } from "@/actions/storage-signed"
 import { deleteTreatmentPhoto } from "@/app/(dashboard)/results/actions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -21,18 +21,15 @@ import {
 import { Camera, Loader2, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 
-const MIME_TO_EXT: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-    'image/gif': 'gif',
+export interface TreatmentPhotoItem {
+    path: string
+    url: string
 }
-const MAX_FILE_SIZE = 5 * 1024 * 1024
 
 interface TreatmentPhotosProps {
     treatmentId: string
-    initialBeforePhotos: string[]
-    initialAfterPhotos: string[]
+    initialBeforePhotos: TreatmentPhotoItem[]
+    initialAfterPhotos: TreatmentPhotoItem[]
 }
 
 export function TreatmentPhotos({
@@ -41,11 +38,10 @@ export function TreatmentPhotos({
     initialAfterPhotos,
 }: TreatmentPhotosProps) {
     const router = useRouter()
-    const supabase = createClient()
-    const [beforePhotos, setBeforePhotos] = useState<string[]>(initialBeforePhotos)
-    const [afterPhotos, setAfterPhotos] = useState<string[]>(initialAfterPhotos)
+    const [beforePhotos, setBeforePhotos] = useState<TreatmentPhotoItem[]>(initialBeforePhotos)
+    const [afterPhotos, setAfterPhotos] = useState<TreatmentPhotoItem[]>(initialAfterPhotos)
     const [uploadingType, setUploadingType] = useState<'before' | 'after' | null>(null)
-    const [deletingUrl, setDeletingUrl] = useState<string | null>(null)
+    const [deletingPath, setDeletingPath] = useState<string | null>(null)
     const beforeInputRef = useRef<HTMLInputElement>(null)
     const afterInputRef = useRef<HTMLInputElement>(null)
 
@@ -53,52 +49,30 @@ export function TreatmentPhotos({
         if (!files || files.length === 0) return
         setUploadingType(type)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) {
-                toast.error('Not authenticated')
-                return
-            }
-
-            const uploadedUrls: string[] = []
+            const uploadedItems: TreatmentPhotoItem[] = []
             for (const file of Array.from(files)) {
-                const ext = MIME_TO_EXT[file.type]
-                if (!ext) {
-                    toast.error(`Unsupported image type: ${file.name}`)
+                const fd = new FormData()
+                fd.append('file', file)
+                const uploaded = await uploadPrivateTreatmentPhoto(fd)
+                if (!uploaded.success || !uploaded.path) {
+                    toast.error(`Failed to upload ${file.name}: ${uploaded.error || 'Unknown error'}`)
                     continue
                 }
-                if (file.size > MAX_FILE_SIZE) {
-                    toast.error(`${file.name} exceeds 5MB limit`)
-                    continue
-                }
-
-                const filePath = `${user.id}/${crypto.randomUUID()}.${ext}`
-                const { error: uploadError } = await supabase.storage
-                    .from('treatment-photos')
-                    .upload(filePath, file, { contentType: file.type })
-
-                if (uploadError) {
-                    toast.error(`Failed to upload ${file.name}: ${uploadError.message}`)
-                    continue
-                }
-
-                const { data: { publicUrl } } = supabase.storage
-                    .from('treatment-photos')
-                    .getPublicUrl(filePath)
-                uploadedUrls.push(publicUrl)
+                uploadedItems.push({ path: uploaded.path, url: uploaded.signedUrl || '' })
             }
 
-            if (uploadedUrls.length === 0) return
+            if (uploadedItems.length === 0) return
 
-            const res = await addTreatmentPhotos(treatmentId, type, uploadedUrls)
-            if (!res.success || !res.photos) {
+            const res = await addTreatmentPhotos(treatmentId, type, uploadedItems.map(i => i.path))
+            if (!res.success) {
                 toast.error(res.error || 'Failed to save photos')
                 return
             }
 
-            if (type === 'before') setBeforePhotos(res.photos)
-            else setAfterPhotos(res.photos)
+            if (type === 'before') setBeforePhotos(prev => [...prev, ...uploadedItems])
+            else setAfterPhotos(prev => [...prev, ...uploadedItems])
 
-            toast.success(`Added ${uploadedUrls.length} ${type} photo(s)`)
+            toast.success(`Added ${uploadedItems.length} ${type} photo(s)`)
             router.refresh()
         } catch (err) {
             console.error('Upload error:', err)
@@ -110,24 +84,24 @@ export function TreatmentPhotos({
         }
     }
 
-    async function handleDelete(photoUrl: string, type: 'before' | 'after') {
-        setDeletingUrl(photoUrl)
+    async function handleDelete(photoPath: string, type: 'before' | 'after') {
+        setDeletingPath(photoPath)
         try {
-            const res = await deleteTreatmentPhoto(treatmentId, photoUrl, type)
+            const res = await deleteTreatmentPhoto(treatmentId, photoPath, type)
             if (!res.success) {
                 toast.error(res.error || 'Failed to delete photo')
                 return
             }
-            if (type === 'before') setBeforePhotos(prev => prev.filter(u => u !== photoUrl))
-            else setAfterPhotos(prev => prev.filter(u => u !== photoUrl))
+            if (type === 'before') setBeforePhotos(prev => prev.filter(p => p.path !== photoPath))
+            else setAfterPhotos(prev => prev.filter(p => p.path !== photoPath))
             toast.success('Photo deleted')
             router.refresh()
         } finally {
-            setDeletingUrl(null)
+            setDeletingPath(null)
         }
     }
 
-    function renderSection(label: string, type: 'before' | 'after', photos: string[], inputRef: React.RefObject<HTMLInputElement | null>) {
+    function renderSection(label: string, type: 'before' | 'after', photos: TreatmentPhotoItem[], inputRef: React.RefObject<HTMLInputElement | null>) {
         const isUploading = uploadingType === type
         return (
             <div className="space-y-3">
@@ -163,10 +137,14 @@ export function TreatmentPhotos({
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        {photos.map((url) => (
-                            <div key={url} className="relative aspect-square rounded-lg overflow-hidden bg-muted group border">
+                        {photos.map((photo) => (
+                            <div key={photo.path} className="relative aspect-square rounded-lg overflow-hidden bg-muted group border">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={url} alt={`${label} photo`} className="w-full h-full object-cover" />
+                                {photo.url ? (
+                                    <img src={photo.url} alt={`${label} photo`} className="w-full h-full object-cover" />
+                                ) : (
+                                    <div className="flex items-center justify-center w-full h-full text-xs text-muted-foreground">Unavailable</div>
+                                )}
                                 <AlertDialog>
                                     <AlertDialogTrigger asChild>
                                         <Button
@@ -174,10 +152,10 @@ export function TreatmentPhotos({
                                             variant="destructive"
                                             size="icon-xs"
                                             className="absolute top-2 right-2 opacity-90 hover:opacity-100"
-                                            disabled={deletingUrl === url}
+                                            disabled={deletingPath === photo.path}
                                             aria-label={`Delete ${type} photo`}
                                         >
-                                            {deletingUrl === url ? (
+                                            {deletingPath === photo.path ? (
                                                 <Loader2 className="h-3 w-3 animate-spin" />
                                             ) : (
                                                 <Trash2 className="h-3 w-3" />
@@ -194,7 +172,7 @@ export function TreatmentPhotos({
                                         <AlertDialogFooter>
                                             <AlertDialogCancel>Cancel</AlertDialogCancel>
                                             <AlertDialogAction
-                                                onClick={() => handleDelete(url, type)}
+                                                onClick={() => handleDelete(photo.path, type)}
                                                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                             >
                                                 Delete

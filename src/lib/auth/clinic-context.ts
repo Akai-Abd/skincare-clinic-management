@@ -3,6 +3,7 @@ import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { APP_BRAND } from '@/lib/brand'
+import { scrubPhi } from '@/lib/observability/phi-scrub'
 import {
     isClinicRole,
     resolvePermissions,
@@ -91,7 +92,7 @@ export const getActiveClinicContext = cache(async (): Promise<ClinicContext | nu
     const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
     if (!user) return null
 
-    const [cookieStore, { data: membershipsData }, { data: docRow }] = await Promise.all([
+    const [cookieStore, { data: membershipsData, error: membershipsError }, { data: docRow }] = await Promise.all([
         cookies(),
         supabase
             .from('clinic_memberships')
@@ -112,46 +113,26 @@ export const getActiveClinicContext = cache(async (): Promise<ClinicContext | nu
             .maybeSingle(),
     ])
 
+    // Fail closed on transient/database errors instead of elevating privileges
+    if (membershipsError) {
+        console.error(
+            JSON.stringify(
+                scrubPhi({
+                    level: 'error',
+                    event: 'clinic_membership_query_failed',
+                    code: membershipsError.code,
+                })
+            )
+        )
+        throw new Error('Unable to verify clinic membership. Please try again.')
+    }
+
     const rawRows = (membershipsData ?? []) as unknown as RawMembershipRow[]
     const validRows = rawRows.filter(row => row.clinic && isClinicRole(row.role))
 
-    // Graceful fallback if Phase 1 migration has not yet run on a legacy solo-doctor DB
+    // Users with zero active memberships (including suspended members or pre-onboarding accounts) get no access
     if (validRows.length === 0) {
-        if (!docRow) return null
-        const legacySpecialties = docRow.primary_specialty
-            ? [docRow.primary_specialty]
-            : ['general_medicine']
-        return {
-            userId: user.id,
-            userEmail: user.email ?? null,
-            doctorName: docRow.full_name || user.user_metadata?.full_name || 'Doctor',
-            doctorSpecialization: docRow.specialization || 'Physician',
-            doctorPhotoUrl: docRow.profile_photo_url || null,
-            clinicId: user.id,
-            clinic: {
-                id: user.id,
-                name: docRow.clinic_name || APP_BRAND.name,
-                slug: null,
-                logo_url: docRow.clinic_logo_url || null,
-                address: docRow.clinic_address || null,
-                phone: docRow.phone || null,
-                country_code: APP_BRAND.defaultCountryCode,
-                timezone: APP_BRAND.defaultTimeZone,
-                locale: APP_BRAND.defaultLocale,
-                currency: APP_BRAND.defaultCurrency,
-                default_dial_code: APP_BRAND.defaultDialCode,
-                tax_label: APP_BRAND.defaultTaxLabel,
-                tax_number: null,
-                default_tax_percent: APP_BRAND.defaultTaxPercent,
-                enabled_specialties: legacySpecialties,
-                print_settings: (docRow.print_settings as Record<string, unknown>) || {},
-            },
-            role: 'clinic_owner',
-            isProvider: true,
-            specialtyKeys: legacySpecialties,
-            permissions: resolvePermissions('clinic_owner'),
-            memberships: [],
-        }
+        return null
     }
 
     const requestedClinicId = cookieStore.get(ACTIVE_CLINIC_COOKIE)?.value

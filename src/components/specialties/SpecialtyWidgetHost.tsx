@@ -120,6 +120,7 @@ export function SpecialtyWidgetHost({ widgetKeys, data, onChange, readOnly }: Ho
                                 key={key}
                                 title="Nutrition Composition & Macros"
                                 description="Auto-computes BMI when height & weight are entered."
+                                showBmi
                                 data={data}
                                 onChange={onChange}
                                 readOnly={readOnly}

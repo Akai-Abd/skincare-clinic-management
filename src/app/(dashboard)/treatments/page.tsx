@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
 
 export const metadata: Metadata = { title: "Treatments" }
 import { Button } from "@/components/ui/button"
@@ -10,7 +12,8 @@ import { TreatmentsTable } from "@/components/treatments/TreatmentsTable"
 import { TreatmentWithPatient } from "@/types"
 
 export default async function TreatmentsPage() {
-    const supabase = await createClient()
+    const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
+    if (!ctx) redirect('/onboarding')
 
     const { data: treatments } = await supabase
         .from('treatments')
@@ -21,6 +24,7 @@ export default async function TreatmentsPage() {
         patient_code
       )
     `)
+        .eq('clinic_id', ctx.clinicId)
         .order('treatment_date', { ascending: false })
         .limit(100)
 

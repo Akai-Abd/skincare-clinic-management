@@ -4,24 +4,16 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from "@/lib/supabase/client"
+import { createMedicine } from "@/actions/medicines"
 import Link from "next/link"
 import { MedicineForm, MedicineFormValues } from "@/components/medicines/MedicineForm"
 
 export default function NewMedicinePage() {
     const router = useRouter()
-    const supabase = createClient()
 
     async function onSubmit(values: MedicineFormValues) {
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) {
-                toast.error("Not authenticated")
-                return
-            }
-
-            const { error } = await supabase.from('medicine_catalog').insert({
-                doctor_id: user.id,
+            const res = await createMedicine({
                 name: values.name,
                 category: values.category,
                 stock: values.stock,
@@ -30,8 +22,8 @@ export default function NewMedicinePage() {
                 description: values.description,
             })
 
-            if (error) {
-                toast.error(error.message)
+            if (!res.success) {
+                toast.error(res.error || "Failed to add medicine")
                 return
             }
 

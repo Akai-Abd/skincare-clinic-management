@@ -21,6 +21,7 @@ import { Loader2, Save, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
 import { uploadClinicLogo } from "@/actions/storage"
+import { updateClinicSettings } from "@/actions/clinic"
 import { PrintPreview } from "@/components/settings/PrintPreview"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SecuritySettings } from "./security-form"
@@ -139,6 +140,19 @@ export default function SettingsPage() {
             if (error) {
                 console.error("Supabase upsert error:", error)
                 toast.error(error.message)
+                return
+            }
+
+            const clinicRes = await updateClinicSettings({
+                name: values.clinic_name,
+                address: values.clinic_address,
+                phone: values.phone || undefined,
+                logo_url: values.clinic_logo_url || null,
+                print_settings: values.print_settings as Record<string, unknown> | undefined,
+            })
+
+            if (!clinicRes.success) {
+                toast.warning(clinicRes.error || "Doctor profile saved, but clinic settings could not be updated")
                 return
             }
 

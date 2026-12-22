@@ -72,18 +72,51 @@ export async function updateMemberRole(
     const guard = await requireClinicContext('staff:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsedId = z.string().uuid().safeParse(membershipId)
+    if (!parsedId.success) return { success: false, error: 'Invalid membership ID' }
+
     const parsedRole = z.enum(CLINIC_ROLES).safeParse(role)
     if (!parsedRole.success) return { success: false, error: 'Invalid role' }
+
+    const parsedStatus = z.enum(['active', 'suspended']).safeParse(status)
+    if (!parsedStatus.success) return { success: false, error: 'Invalid status' }
+
+    const { data: target, error: targetError } = await guard.supabase
+        .from('clinic_memberships')
+        .select('id, role, status')
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+
+    if (targetError || !target) return { success: false, error: 'Membership not found' }
+
+    const isOwnerActor = guard.ctx.role === 'clinic_owner'
+    if (!isOwnerActor && (target.role === 'clinic_owner' || parsedRole.data === 'clinic_owner')) {
+        return { success: false, error: 'Only a clinic owner can manage owner memberships' }
+    }
+
+    if (target.role === 'clinic_owner' && target.status === 'active' && (parsedRole.data !== 'clinic_owner' || parsedStatus.data !== 'active')) {
+        const { count } = await guard.supabase
+            .from('clinic_memberships')
+            .select('id', { count: 'exact', head: true })
+            .eq('clinic_id', guard.ctx.clinicId)
+            .eq('role', 'clinic_owner')
+            .eq('status', 'active')
+            .neq('id', parsedId.data)
+        if ((count ?? 0) === 0) {
+            return { success: false, error: 'Cannot demote or suspend the last active clinic owner' }
+        }
+    }
 
     const { error } = await guard.supabase
         .from('clinic_memberships')
         .update({
             role: parsedRole.data,
             is_provider: isProvider || parsedRole.data === 'doctor',
-            status,
+            status: parsedStatus.data,
             updated_at: new Date().toISOString(),
         })
-        .eq('id', membershipId)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { success: false, error: error.message }
@@ -93,8 +126,8 @@ export async function updateMemberRole(
         actorUserId: guard.ctx.userId,
         action: 'update',
         resourceType: 'clinic_membership',
-        resourceId: membershipId,
-        metadata: { role: parsedRole.data, status },
+        resourceId: parsedId.data,
+        metadata: { role: parsedRole.data, status: parsedStatus.data },
     })
 
     revalidatePath('/team')
@@ -105,10 +138,13 @@ export async function revokeInvitation(invitationId: string) {
     const guard = await requireClinicContext('staff:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsedId = z.string().uuid().safeParse(invitationId)
+    if (!parsedId.success) return { success: false, error: 'Invalid invitation ID' }
+
     const { error } = await guard.supabase
         .from('clinic_invitations')
         .delete()
-        .eq('id', invitationId)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { success: false, error: error.message }

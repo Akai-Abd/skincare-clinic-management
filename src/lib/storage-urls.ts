@@ -15,23 +15,56 @@ const DOC_MIME_TO_EXT: Record<string, string> = {
     'application/pdf': 'pdf',
 }
 
+function hasTraversalOrEncodedBypass(input: string): boolean {
+    if (!input || input.includes('\0') || input.includes('..') || input.includes('\\')) return true
+    if (/%2e/i.test(input) || /%2f/i.test(input) || /%5c/i.test(input) || /%00/i.test(input) || /%25/i.test(input)) {
+        return true
+    }
+    let decoded = input
+    for (let i = 0; i < 6; i++) {
+        try {
+            const next = decodeURIComponent(decoded)
+            if (next === decoded) break
+            decoded = next
+        } catch {
+            return true
+        }
+        if (decoded.includes('\0') || decoded.includes('..') || decoded.includes('\\')) return true
+        if (i === 5) return true
+    }
+    return false
+}
+
 export function isSafeStoragePath(path: string, allowedPrefix: string): boolean {
-    if (!path || path.includes('..') || path.includes('\\')) return false
+    if (!path || !allowedPrefix) return false
+    if (hasTraversalOrEncodedBypass(path) || hasTraversalOrEncodedBypass(allowedPrefix)) return false
     return path.startsWith(`${allowedPrefix}/`)
 }
 
 export function extractStoragePath(urlOrPath: string, bucket: string): string | null {
     if (!urlOrPath) return null
     if (!urlOrPath.startsWith('http://') && !urlOrPath.startsWith('https://')) {
-        return urlOrPath.includes('..') ? null : urlOrPath
+        if (hasTraversalOrEncodedBypass(urlOrPath)) return null
+        return urlOrPath
     }
     const marker = `/${bucket}/`
     const idx = urlOrPath.indexOf(marker)
     if (idx === -1) return null
     const raw = urlOrPath.slice(idx + marker.length).split('?')[0]
+    if (/%25/i.test(raw)) return null
     try {
-        const decoded = decodeURIComponent(raw)
-        return decoded.includes('..') ? null : decoded
+        let decoded = raw
+        let stable = false
+        for (let i = 0; i < 6; i++) {
+            const next = decodeURIComponent(decoded)
+            if (next === decoded) {
+                stable = true
+                break
+            }
+            decoded = next
+        }
+        if (!stable || decoded.includes('\0') || decoded.includes('..') || decoded.includes('\\')) return null
+        return decoded
     } catch {
         return null
     }

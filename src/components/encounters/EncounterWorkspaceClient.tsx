@@ -19,7 +19,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DynamicFieldRenderer } from '@/components/specialties/DynamicFieldRenderer'
 import { SpecialtyWidgetHost } from '@/components/specialties/SpecialtyWidgetHost'
 import { ALL_SPECIALTY_PACKS, getSpecialtyPack } from '@/lib/specialties/registry'
-import { createEncounter, signEncounter, addEncounterAddendum } from '@/actions/encounters'
+import {
+    createEncounter,
+    updateEncounterDraft,
+    signEncounter,
+    addEncounterAddendum,
+} from '@/actions/encounters'
 import { toast } from 'sonner'
 import { CheckCircle2, Loader2, Lock, Save } from 'lucide-react'
 
@@ -58,7 +63,9 @@ export function EncounterWorkspaceClient({
     existingEncounter,
 }: EncounterFormProps) {
     const router = useRouter()
-    const isSigned = existingEncounter?.status === 'signed'
+    const isSigned =
+        existingEncounter?.status === 'signed' ||
+        existingEncounter?.status === 'amended'
 
     const [patientId, setPatientId] = useState(existingEncounter?.patient_id || initialPatientId)
     const [specialtyKey, setSpecialtyKey] = useState(
@@ -123,10 +130,47 @@ export function EncounterWorkspaceClient({
         }
     }
 
-    async function handleSign() {
-        if (!existingEncounter) return
+    function buildDraftPayload() {
+        return {
+            specialty_key: specialtyKey,
+            visit_type: visitType as 'new' | 'follow_up' | 'procedure' | 'telehealth' | 'emergency' | 'home_visit' | 'vaccination',
+            chief_complaint: chiefComplaint,
+            subjective,
+            objective,
+            assessment,
+            plan,
+            confidential_notes: canViewConfidential ? confidentialNotes : undefined,
+            specialty_data: specialtyData,
+            follow_up_date: followUpDate || null,
+            follow_up_instructions: followUpInstructions,
+        }
+    }
+
+    async function handleSaveDraft() {
+        if (!existingEncounter || isSigned) return
         setSaving(true)
         try {
+            const res = await updateEncounterDraft(existingEncounter.id, buildDraftPayload())
+            if (!res.success) {
+                toast.error(res.error || 'Could not save encounter changes')
+                return
+            }
+            toast.success('Draft saved')
+            router.refresh()
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    async function handleSign() {
+        if (!existingEncounter || isSigned) return
+        setSaving(true)
+        try {
+            const saveRes = await updateEncounterDraft(existingEncounter.id, buildDraftPayload())
+            if (!saveRes.success) {
+                toast.error(saveRes.error || 'Could not save latest changes before signing')
+                return
+            }
             const res = await signEncounter(existingEncounter.id)
             if (!res.success) toast.error(res.error || 'Failed to sign encounter')
             else {
@@ -178,6 +222,12 @@ export function EncounterWorkspaceClient({
                         <Button onClick={handleSave} disabled={saving}>
                             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                             Save Encounter
+                        </Button>
+                    )}
+                    {existingEncounter && !isSigned && (
+                        <Button variant="outline" onClick={handleSaveDraft} disabled={saving}>
+                            {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+                            Save Draft
                         </Button>
                     )}
                     {existingEncounter && !isSigned && canSign && (

@@ -1,11 +1,52 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+function buildContentSecurityPolicy(): string {
+    const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL
+        ? (() => {
+              try {
+                  return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin
+              } catch {
+                  return ''
+              }
+          })()
+        : ''
+    const isDev = process.env.NODE_ENV !== 'production'
+    const scriptSrc = [
+        "'self'",
+        "'unsafe-inline'",
+        ...(isDev ? ["'unsafe-eval'"] : []),
+        'https://va.vercel-scripts.com',
+    ].join(' ')
+    const connectSrc = [
+        "'self'",
+        'https://*.supabase.co',
+        'wss://*.supabase.co',
+        ...(supabaseOrigin ? [supabaseOrigin, supabaseOrigin.replace(/^http/, 'ws')] : []),
+        'https://vitals.vercel-insights.com',
+    ].join(' ')
+    return [
+        "default-src 'self'",
+        `script-src ${scriptSrc}`,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data: https:",
+        `connect-src ${connectSrc}`,
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+    ].join('; ')
+}
+
 function applySecurityHeaders(response: NextResponse) {
     response.headers.set('X-Content-Type-Options', 'nosniff')
     response.headers.set('X-Frame-Options', 'DENY')
     response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
     response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    response.headers.set('Content-Security-Policy', buildContentSecurityPolicy())
+    if (process.env.NODE_ENV === 'production') {
+        response.headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+    }
     return response
 }
 
@@ -37,7 +78,8 @@ export async function updateSession(request: NextRequest) {
     })
 
     const publicPaths = getPublicPaths()
-    const isPublic = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
+    const pathname = request.nextUrl.pathname
+    const isPublic = publicPaths.some(path => pathname === path || pathname.startsWith(`${path}/`))
 
     // Fail closed if Supabase environment variables are missing
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {

@@ -25,7 +25,7 @@ export default async function VerifyPrescriptionPage({
                         ) : (
                             <AlertCircle className="w-5 h-5 text-rose-500" />
                         )}
-                        {result.valid ? 'Authentic Prescription' : 'Not Found'}
+                        {result.valid ? 'Authentic Prescription' : result.rateLimited ? 'Too Many Requests' : 'Not Found'}
                     </CardTitle>
                     <CardDescription>
                         Code: <span className="font-mono font-semibold">{code}</span>
@@ -43,10 +43,14 @@ export default async function VerifyPrescriptionPage({
                                 <p><span className="text-muted-foreground">Registration No.:</span> {result.license_number}</p>
                             )}
                             {result.issued_at && (
-                                <p><span className="text-muted-foreground">Issued:</span> {new Date(result.issued_at).toLocaleDateString('en-IN')}</p>
+                                <p><span className="text-muted-foreground">Issued:</span> {new Date(result.issued_at).toLocaleDateString(APP_BRAND.defaultLocale)}</p>
                             )}
                             <Badge variant="outline" className="mt-2">Zero patient health data (PHI) exposed</Badge>
                         </>
+                    ) : result.rateLimited ? (
+                        <p className="text-muted-foreground">
+                            Too many verification attempts. Please wait a minute and try again.
+                        </p>
                     ) : (
                         <p className="text-muted-foreground">
                             We could not match this verification code to a valid prescription.

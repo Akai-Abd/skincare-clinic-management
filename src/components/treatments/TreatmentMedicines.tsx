@@ -37,6 +37,7 @@ import {
 import { Plus, Pill, Trash2, Loader2 } from "lucide-react"
 import { TreatmentMedicine } from "@/types"
 import { createClient } from "@/lib/supabase/client"
+import { addMedicineToTreatment, removeMedicineFromTreatment } from "@/actions/treatment-medicines"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
 
@@ -107,29 +108,25 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
 
         setLoading(true)
         try {
-            const { data, error } = await supabase
-                .from('treatment_medicines')
-                .insert({
-                    treatment_id: treatmentId,
-                    patient_id: patientId,
-                    medicine_name: newMedicine.medicine_name,
-                    medicine_type: newMedicine.medicine_type,
-                    dosage: newMedicine.dosage,
-                    frequency: newMedicine.frequency,
-                    duration: newMedicine.duration,
-                    special_instructions: newMedicine.special_instructions,
-                    quantity: newMedicine.quantity,
-                })
-                .select()
-                .single()
+            const res = await addMedicineToTreatment({
+                treatment_id: treatmentId,
+                patient_id: patientId,
+                medicine_name: newMedicine.medicine_name,
+                medicine_type: newMedicine.medicine_type,
+                dosage: newMedicine.dosage,
+                frequency: newMedicine.frequency,
+                duration: newMedicine.duration,
+                special_instructions: newMedicine.special_instructions,
+                quantity: newMedicine.quantity,
+            })
 
-            if (error) {
-                toast.error(error.message)
+            if (res.error || !res.data) {
+                toast.error(res.error || "Failed to add medicine")
                 return
             }
 
             toast.success("Medicine added to treatment")
-            setMedicines([...medicines, data as TreatmentMedicine])
+            setMedicines([...medicines, res.data as TreatmentMedicine])
             setNewMedicine({ medicine_name: "", medicine_type: "", dosage: "", frequency: "", duration: "", special_instructions: "", quantity: "" })
             setOpen(false)
             router.refresh()
@@ -143,13 +140,10 @@ export function TreatmentMedicines({ treatmentId, patientId, medicines: initialM
 
     async function handleRemoveMedicine(id: string) {
         try {
-            const { error } = await supabase
-                .from('treatment_medicines')
-                .delete()
-                .eq('id', id)
+            const res = await removeMedicineFromTreatment(id, treatmentId)
 
-            if (error) {
-                toast.error("Failed to remove medicine")
+            if (res.error) {
+                toast.error(res.error || "Failed to remove medicine")
                 return
             }
 

@@ -1,13 +1,16 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
 
 export async function getLogsForPatient(patientId: string) {
-    const supabase = await createClient()
-    const { data, error } = await supabase
+    const guard = await requireClinicContext('patients:read')
+    if (!guard.ok) return []
+
+    const { data, error } = await guard.supabase
         .from('communication_logs')
         .select('*')
+        .eq('clinic_id', guard.ctx.clinicId)
         .eq('patient_id', patientId)
         .order('log_date', { ascending: false })
 
@@ -26,35 +29,37 @@ interface CreateLogData {
 }
 
 export async function createLog(data: CreateLogData) {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('patients:write')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { data: created, error } = await guard.supabase
         .from('communication_logs')
         .insert({
+            clinic_id: guard.ctx.clinicId,
             patient_id: data.patient_id,
-            doctor_id: user.id,
+            doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
             type: data.type,
             note: data.note,
             log_date: data.log_date || new Date().toISOString(),
         })
+        .select()
+        .single()
 
     if (error) return { error: error.message }
 
     revalidatePath(`/patients/${data.patient_id}`)
-    return { success: true }
+    return { success: true, data: created }
 }
 
 export async function deleteLog(id: string, patientId: string) {
-    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
-    if (!user) return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('patients:write')
+    if (!guard.ok) return { error: guard.error }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('communication_logs')
         .delete()
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { error: error.message }
 

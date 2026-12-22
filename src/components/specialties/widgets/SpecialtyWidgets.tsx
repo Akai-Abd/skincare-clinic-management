@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -220,6 +219,16 @@ const PHQ9_LABELS = [
     'Thoughts of self-harm',
 ]
 
+const GAD7_LABELS = [
+    'Feeling nervous, anxious, or on edge',
+    'Not being able to stop or control worrying',
+    'Worrying too much about different things',
+    'Trouble relaxing',
+    'Being so restless it is hard to sit still',
+    'Becoming easily annoyed or irritable',
+    'Feeling afraid as if something awful might happen',
+]
+
 export function MentalHealthScalesWidget({ data, onChange, readOnly }: WidgetProps) {
     const phq = Array.isArray(data.phq9) ? (data.phq9 as number[]) : Array(9).fill(0)
     const gad = Array.isArray(data.gad7) ? (data.gad7 as number[]) : Array(7).fill(0)
@@ -230,45 +239,58 @@ export function MentalHealthScalesWidget({ data, onChange, readOnly }: WidgetPro
         <Card>
             <CardHeader className="pb-3">
                 <CardTitle className="text-base">Validated Screening Scales (PHQ-9 & GAD-7)</CardTitle>
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
                     <Badge variant="outline">PHQ-9: {phqResult.total}/27 ({phqResult.severity})</Badge>
                     <Badge variant="outline">GAD-7: {gadResult.total}/21 ({gadResult.severity})</Badge>
+                    {phqResult.selfHarmAlert && (
+                        <Badge variant="destructive">
+                            Safety Alert: Positive Q9 Self-Harm Screen
+                        </Badge>
+                    )}
                 </div>
             </CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-2">
-                <div className="space-y-2">
-                    <p className="text-xs font-semibold">PHQ-9 (0=None, 1=Several days, 2=Half, 3=Nearly every day)</p>
-                    {PHQ9_LABELS.map((label, i) => (
-                        <div key={label} className="flex items-center justify-between gap-2 text-xs">
-                            <span className="truncate">{i + 1}. {label}</span>
-                            <Input
-                                type="number"
-                                min={0}
-                                max={3}
-                                disabled={readOnly}
-                                className="w-16 h-7 text-xs"
-                                value={phq[i] ?? 0}
-                                onChange={e => {
-                                    const next = [...phq]
-                                    next[i] = Math.min(3, Math.max(0, Number(e.target.value) || 0))
-                                    onChange({ ...data, phq9: next })
-                                }}
-                            />
-                        </div>
-                    ))}
-                </div>
-                <div className="space-y-2">
-                    <p className="text-xs font-semibold">GAD-7 Quick Items (0–3)</p>
-                    <div className="grid grid-cols-2 gap-2">
-                        {Array.from({ length: 7 }, (_, i) => (
-                            <div key={i} className="flex items-center justify-between gap-2 text-xs border rounded p-1.5">
-                                <span>Q{i + 1}</span>
+            <CardContent className="space-y-4">
+                {phqResult.selfHarmAlert && (
+                    <div
+                        role="alert"
+                        className="rounded-lg border border-rose-500/50 bg-rose-500/10 p-3 text-xs text-rose-200"
+                    >
+                        <strong>Urgent clinical safety alert:</strong> Patient endorsed thoughts of self-harm or being better off dead (PHQ-9 Q9 &gt; 0). Perform immediate suicide risk assessment and document safety plan.
+                    </div>
+                )}
+                <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                        <p className="text-xs font-semibold">PHQ-9 (0=None, 1=Several days, 2=Half, 3=Nearly every day)</p>
+                        {PHQ9_LABELS.map((label, i) => (
+                            <div key={label} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="truncate">{i + 1}. {label}</span>
                                 <Input
                                     type="number"
                                     min={0}
                                     max={3}
                                     disabled={readOnly}
-                                    className="w-14 h-7 text-xs"
+                                    className="w-16 h-7 text-xs shrink-0"
+                                    value={phq[i] ?? 0}
+                                    onChange={e => {
+                                        const next = [...phq]
+                                        next[i] = Math.min(3, Math.max(0, Number(e.target.value) || 0))
+                                        onChange({ ...data, phq9: next })
+                                    }}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                    <div className="space-y-2">
+                        <p className="text-xs font-semibold">GAD-7 (0=None, 1=Several days, 2=Half, 3=Nearly every day)</p>
+                        {GAD7_LABELS.map((label, i) => (
+                            <div key={label} className="flex items-center justify-between gap-2 text-xs">
+                                <span className="truncate">{i + 1}. {label}</span>
+                                <Input
+                                    type="number"
+                                    min={0}
+                                    max={3}
+                                    disabled={readOnly}
+                                    className="w-16 h-7 text-xs shrink-0"
                                     value={gad[i] ?? 0}
                                     onChange={e => {
                                         const next = [...gad]
@@ -292,13 +314,15 @@ export function GenericMetricCardWidget({
     data,
     onChange,
     readOnly,
+    showBmi = false,
 }: WidgetProps & {
     title: string
     description: string
     fields: { key: string; label: string; placeholder?: string }[]
+    showBmi?: boolean
 }) {
     const bmi =
-        title.includes('Nutrition') && data.height_cm && data.weight_kg
+        showBmi && data.height_cm && data.weight_kg
             ? calculateBMI(Number(data.height_cm), Number(data.weight_kg))
             : null
     return (
@@ -326,9 +350,9 @@ export function GenericMetricCardWidget({
                 )}
                 {!readOnly && (
                     <div className="sm:col-span-2 md:col-span-3 flex justify-end">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ ...data })}>
-                            Synced to Encounter
-                        </Button>
+                        <span className="text-[11px] text-muted-foreground">
+                            Changes auto-sync with encounter draft
+                        </span>
                     </div>
                 )}
             </CardContent>

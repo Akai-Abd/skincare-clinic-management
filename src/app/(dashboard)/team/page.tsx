@@ -32,6 +32,7 @@ export default async function TeamPage() {
             .select('id, email, role, expires_at')
             .eq('clinic_id', ctx.clinicId)
             .is('accepted_at', null)
+            .gt('expires_at', new Date().toISOString())
             .order('created_at', { ascending: false }),
     ])
 
@@ -59,7 +60,12 @@ export default async function TeamPage() {
                     <strong>{ctx.clinic.name}</strong>.
                 </p>
             </div>
-            <TeamManagerClient members={enrichedMembers} invitations={invites ?? []} />
+            <TeamManagerClient
+                members={enrichedMembers}
+                invitations={invites ?? []}
+                currentUserRole={ctx.role}
+                currentUserId={ctx.userId}
+            />
         </div>
     )
 }

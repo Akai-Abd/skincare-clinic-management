@@ -14,8 +14,21 @@ export default async function EncounterDetailPage({
 }) {
     const ctx = await getActiveClinicContext()
     if (!ctx) return redirect('/login')
+    if (!ctx.permissions.has('encounters:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Clinical Encounter</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view clinical encounters.
+                </p>
+            </div>
+        )
+    }
 
     const { id } = await params
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        notFound()
+    }
     const supabase = await createClient()
 
     const [{ data: encounter }, { data: patients }, { data: addenda }] = await Promise.all([
@@ -41,10 +54,23 @@ export default async function EncounterDetailPage({
 
     if (!encounter) notFound()
 
+    const patientList = [...(patients ?? [])]
+    if (encounter.patient_id && !patientList.some(p => p.id === encounter.patient_id)) {
+        const { data: missingPatient } = await supabase
+            .from('patients')
+            .select('id, full_name, patient_code')
+            .eq('id', encounter.patient_id)
+            .eq('clinic_id', ctx.clinicId)
+            .maybeSingle()
+        if (missingPatient) {
+            patientList.unshift(missingPatient)
+        }
+    }
+
     return (
         <div className="space-y-6">
             <EncounterWorkspaceClient
-                patients={patients ?? []}
+                patients={patientList}
                 enabledSpecialties={ctx.specialtyKeys}
                 canViewConfidential={ctx.permissions.has('encounters:confidential')}
                 canSign={ctx.permissions.has('encounters:sign')}

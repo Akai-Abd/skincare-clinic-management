@@ -10,7 +10,30 @@ import {
 } from '@/lib/auth/clinic-context'
 import { getSpecialtyPack, isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
-import { APP_BRAND } from '@/lib/brand'
+import { APP_BRAND, SUPPORTED_CURRENCIES } from '@/lib/brand'
+
+const SUPPORTED_CURRENCY_CODES = new Set<string>(SUPPORTED_CURRENCIES.map(c => c.code))
+
+function isValidTimeZone(tz: string): boolean {
+    try {
+        Intl.DateTimeFormat(undefined, { timeZone: tz })
+        return true
+    } catch {
+        return false
+    }
+}
+
+function isValidLocale(locale: string): boolean {
+    try {
+        return Intl.getCanonicalLocales(locale).length > 0
+    } catch {
+        return false
+    }
+}
+
+function isValidCurrency(code: string): boolean {
+    return SUPPORTED_CURRENCY_CODES.has(code.toUpperCase())
+}
 
 const onboardingSchema = z.object({
     full_name: z.string().trim().min(2).max(120),
@@ -20,10 +43,10 @@ const onboardingSchema = z.object({
     clinic_name: z.string().trim().min(2).max(150),
     clinic_address: z.string().trim().max(500).optional(),
     phone: z.string().trim().max(30).optional(),
-    country_code: z.string().trim().min(2).max(3).default(APP_BRAND.defaultCountryCode),
-    timezone: z.string().trim().min(2).max(60).default(APP_BRAND.defaultTimeZone),
-    locale: z.string().trim().min(2).max(15).default(APP_BRAND.defaultLocale),
-    currency: z.string().trim().length(3).default(APP_BRAND.defaultCurrency),
+    country_code: z.string().trim().regex(/^[A-Za-z]{2,3}$/, 'Invalid country code').default(APP_BRAND.defaultCountryCode),
+    timezone: z.string().trim().min(2).max(60).refine(isValidTimeZone, 'Invalid IANA timezone').default(APP_BRAND.defaultTimeZone),
+    locale: z.string().trim().min(2).max(15).refine(isValidLocale, 'Invalid locale tag').default(APP_BRAND.defaultLocale),
+    currency: z.string().trim().length(3).refine(isValidCurrency, 'Unsupported currency').default(APP_BRAND.defaultCurrency),
     default_dial_code: z.string().trim().min(1).max(5).default(APP_BRAND.defaultDialCode),
     tax_label: z.string().trim().min(1).max(20).default(APP_BRAND.defaultTaxLabel),
     tax_number: z.string().trim().max(50).optional(),
@@ -55,62 +78,35 @@ export async function createClinicAndOnboard(rawInput: z.infer<typeof onboarding
     const specialties = validSpecialties.length > 0 ? validSpecialties : ['general_medicine']
     const primaryPack = getSpecialtyPack(specialties[0])
 
-    // 1. Create clinic
-    const { data: clinic, error: clinicError } = await supabase
-        .from('clinics')
-        .insert({
-            name: input.clinic_name,
-            slug: slugifyClinicName(input.clinic_name),
-            address: input.clinic_address || null,
-            phone: input.phone || null,
-            email: user.email || null,
-            country_code: input.country_code,
-            timezone: input.timezone,
-            locale: input.locale,
-            currency: input.currency.toUpperCase(),
-            default_dial_code: input.default_dial_code.replace(/\D/g, '') || '91',
-            tax_label: input.tax_label,
-            tax_number: input.tax_number || null,
-            enabled_specialties: specialties,
-        })
-        .select('id, name')
-        .single()
-
-    if (clinicError || !clinic) {
-        return { success: false, error: clinicError?.message || 'Failed to create clinic' }
-    }
-
-    // 2. Create owner membership (is_provider = true)
-    const { error: memError } = await supabase.from('clinic_memberships').insert({
-        clinic_id: clinic.id,
-        user_id: user.id,
-        role: 'clinic_owner',
-        is_provider: true,
-        specialty_keys: specialties,
-        status: 'active',
+    // 1. Atomically create clinic, owner membership, and doctor profile in one DB transaction
+    const { data: rpcRes, error: rpcError } = await supabase.rpc('create_clinic_and_onboard', {
+        p_clinic_name: input.clinic_name,
+        p_slug: slugifyClinicName(input.clinic_name),
+        p_clinic_address: input.clinic_address || null,
+        p_phone: input.phone || null,
+        p_country_code: input.country_code.toUpperCase(),
+        p_timezone: input.timezone,
+        p_locale: input.locale,
+        p_currency: input.currency.toUpperCase(),
+        p_default_dial_code: input.default_dial_code.replace(/\D/g, '') || '91',
+        p_tax_label: input.tax_label,
+        p_tax_number: input.tax_number || null,
+        p_enabled_specialties: specialties,
+        p_full_name: input.full_name,
+        p_specialization: primaryPack.shortLabel,
+        p_qualifications: input.qualifications || null,
+        p_license_number: input.license_number || null,
+        p_licensing_body: input.licensing_body || null,
     })
 
-    if (memError) {
-        return { success: false, error: memError.message }
+    const onboardResult = rpcRes as { success?: boolean; error?: string; clinic_id?: string } | null
+    if (rpcError || !onboardResult?.success || !onboardResult.clinic_id) {
+        return {
+            success: false,
+            error: rpcError?.message || onboardResult?.error || 'Failed to create clinic workspace',
+        }
     }
-
-    // 3. Upsert doctor profile
-    await supabase.from('doctors').upsert({
-        id: user.id,
-        email: user.email || null,
-        full_name: input.full_name,
-        specialization: primaryPack.shortLabel,
-        primary_specialty: specialties[0],
-        secondary_specialties: specialties.slice(1),
-        qualifications: input.qualifications || null,
-        license_number: input.license_number || null,
-        licensing_body: input.licensing_body || null,
-        clinic_name: input.clinic_name,
-        clinic_address: input.clinic_address || '',
-        phone: input.phone || null,
-        default_clinic_id: clinic.id,
-        updated_at: new Date().toISOString(),
-    })
+    const clinic = { id: onboardResult.clinic_id, name: input.clinic_name }
 
     // 4. Seed starter catalog, Rx templates & consent templates
     if (input.seed_starter_data) {
@@ -216,14 +212,16 @@ const updateClinicSchema = z.object({
     name: z.string().trim().min(2).max(150).optional(),
     address: z.string().trim().max(500).optional(),
     phone: z.string().trim().max(30).optional(),
-    timezone: z.string().trim().max(60).optional(),
-    locale: z.string().trim().max(15).optional(),
-    currency: z.string().trim().length(3).optional(),
+    timezone: z.string().trim().max(60).refine(isValidTimeZone, 'Invalid IANA timezone').optional(),
+    locale: z.string().trim().max(15).refine(isValidLocale, 'Invalid locale tag').optional(),
+    currency: z.string().trim().length(3).refine(isValidCurrency, 'Unsupported currency').optional(),
     default_dial_code: z.string().trim().max(5).optional(),
     tax_label: z.string().trim().max(20).optional(),
     tax_number: z.string().trim().max(50).optional(),
     default_tax_percent: z.coerce.number().min(0).max(50).optional(),
     enabled_specialties: z.array(z.string()).min(1).optional(),
+    print_settings: z.record(z.string(), z.unknown()).optional(),
+    logo_url: z.string().max(1000).optional().nullable(),
 })
 
 export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchema>) {
@@ -263,4 +261,13 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
     revalidatePath('/settings')
     revalidatePath('/', 'layout')
     return { success: true }
+}
+
+export async function getActiveClinicSettings() {
+    const guard = await requireClinicContext('clinic:manage')
+    if (!guard.ok) return { ok: false as const, error: guard.error }
+    return {
+        ok: true as const,
+        clinic: guard.ctx.clinic,
+    }
 }

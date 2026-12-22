@@ -13,6 +13,16 @@ export const metadata: Metadata = { title: 'Follow-up Recalls' }
 export default async function RecallsPage() {
     const ctx = await getActiveClinicContext()
     if (!ctx) return redirect('/login')
+    if (!ctx.permissions.has('appointments:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Follow-up & Recall Queue</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view follow-up recalls.
+                </p>
+            </div>
+        )
+    }
 
     const supabase = await createClient()
     const { data: recalls } = await supabase

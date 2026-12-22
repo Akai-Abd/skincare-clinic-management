@@ -54,6 +54,7 @@ export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescri
             .from('patients')
             .select('allergies')
             .eq('id', input.patient_id)
+            .eq('clinic_id', guard.ctx.clinicId)
             .maybeSingle(),
     ])
 
@@ -89,7 +90,7 @@ export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescri
         }
     }
 
-    const verificationCode = `RX-${crypto.randomBytes(4).toString('hex').toUpperCase()}`
+    const verificationCode = `RX-${crypto.randomBytes(16).toString('hex').toUpperCase()}`
     const itemsWithOverride = input.items.map(item => ({
         ...item,
         allergy_override_reason:
@@ -115,7 +116,8 @@ export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescri
     )
 
     if (error || !prescriptionId) {
-        return { success: false, error: error?.message || 'Failed to save prescription' }
+        console.error('Error creating prescription:', error)
+        return { success: false, error: 'Failed to save prescription' }
     }
 
     await logAuditEvent(guard.supabase, {

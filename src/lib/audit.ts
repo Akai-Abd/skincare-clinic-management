@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { scrubPhi } from '@/lib/observability/phi-scrub'
 
 export type AuditAction =
     | 'view'
@@ -36,7 +37,7 @@ export async function logAuditEvent(
             action: event.action,
             resource_type: event.resourceType,
             resource_id: event.resourceId ?? null,
-            metadata: event.metadata ?? {},
+            metadata: scrubPhi(event.metadata ?? {}),
         })
         if (error) {
             console.warn(

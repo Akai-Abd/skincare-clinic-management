@@ -1,7 +1,8 @@
 /**
- * Sliding-window rate limiter for public and auth routes.
- * Uses Upstash Redis REST API in production when UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN
- * are configured; falls back cleanly to an in-memory fixed-window limiter for local/dev.
+ * Fixed-window rate limiter for public and auth routes.
+ * Uses Upstash Redis REST API (INCR + EXPIRE ... NX) in production when
+ * UPSTASH_REDIS_REST_URL & UPSTASH_REDIS_REST_TOKEN are configured; falls back
+ * cleanly to an in-memory fixed-window limiter for local/dev.
  */
 
 export interface RateLimitResult {
@@ -12,6 +13,22 @@ export interface RateLimitResult {
 }
 
 const memoryBuckets = new Map<string, { count: number; resetAtMs: number }>()
+const MAX_MEMORY_BUCKETS = 5000
+const UPSTASH_TIMEOUT_MS = 2000
+
+function pruneMemoryBuckets(now: number) {
+    if (memoryBuckets.size < MAX_MEMORY_BUCKETS) return
+    for (const [k, v] of memoryBuckets) {
+        if (v.resetAtMs <= now) {
+            memoryBuckets.delete(k)
+        }
+    }
+    while (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+        const oldestKey = memoryBuckets.keys().next().value
+        if (!oldestKey) break
+        memoryBuckets.delete(oldestKey)
+    }
+}
 
 export async function checkRateLimit(
     key: string,
@@ -37,6 +54,7 @@ export async function checkRateLimit(
                     ['EXPIRE', redisKey, windowSeconds, 'NX'],
                 ]),
                 cache: 'no-store',
+                signal: AbortSignal.timeout(UPSTASH_TIMEOUT_MS),
             })
 
             if (res.ok) {
@@ -50,12 +68,13 @@ export async function checkRateLimit(
                 }
             }
         } catch {
-            // Fall through to in-memory limiter if Upstash is transiently unreachable
+            // Fall through to in-memory limiter if Upstash is transiently unreachable or times out
         }
     }
 
     const bucket = memoryBuckets.get(key)
     if (!bucket || bucket.resetAtMs <= now) {
+        pruneMemoryBuckets(now)
         memoryBuckets.set(key, { count: 1, resetAtMs: now + windowMs })
         return {
             allowed: true,

@@ -28,6 +28,17 @@ import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, Loader2, Stethoscope } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
+const CURRENCY_TO_COUNTRY: Record<string, string> = {
+    INR: 'IN',
+    USD: 'US',
+    EUR: 'IE',
+    GBP: 'GB',
+    AED: 'AE',
+    SGD: 'SG',
+    AUD: 'AU',
+    CAD: 'CA',
+}
+
 const STEPS = [
     'Profile & Credentials',
     'Select Specialties',
@@ -78,7 +89,7 @@ export default function OnboardingPage() {
                 clinic_name: clinicName.trim() || `${fullName.trim() || 'My'} Clinic`,
                 clinic_address: clinicAddress.trim() || undefined,
                 phone: phone.trim() || undefined,
-                country_code: currency === 'INR' ? 'IN' : 'US',
+                country_code: CURRENCY_TO_COUNTRY[currency] || APP_BRAND.defaultCountryCode,
                 timezone,
                 locale,
                 currency,

@@ -30,6 +30,16 @@ const SENSITIVE_KEYS = new Set([
     'chief_complaint',
     'diagnosis_summary',
     'notes',
+    'note',
+    'body',
+    'reason',
+    'content',
+    'patient_code',
+    'allergen',
+    'reaction',
+    'license_number',
+    'tax_number',
+    'medicine_name',
     'policy_number',
     'emergency_contact_phone',
 ])
@@ -49,6 +59,13 @@ export function scrubPhi<T>(input: T, depth = 0): T {
     if (depth > 6 || input === null || input === undefined) return input
     if (typeof input === 'string') return scrubPhiString(input) as unknown as T
     if (Array.isArray(input)) return input.map(item => scrubPhi(item, depth + 1)) as unknown as T
+    if (input instanceof Error) {
+        return {
+            name: scrubPhiString(input.name),
+            message: scrubPhiString(input.message),
+            ...(input.stack ? { stack: scrubPhiString(input.stack) } : {}),
+        } as unknown as T
+    }
     if (typeof input === 'object') {
         const out: Record<string, unknown> = {}
         for (const [k, v] of Object.entries(input as Record<string, unknown>)) {

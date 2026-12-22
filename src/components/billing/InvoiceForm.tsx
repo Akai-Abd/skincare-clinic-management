@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { createClient } from "@/lib/supabase/client"
+import { createInvoice } from "@/actions/invoices"
 import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import { Loader2, Plus, Trash2, Save } from "lucide-react"
 import { toast } from "sonner"
@@ -42,7 +42,6 @@ type InvoiceFormValues = z.infer<typeof invoiceSchema>
 
 export function InvoiceForm() {
     const router = useRouter()
-    const supabase = createClient()
     const [loading, setLoading] = useState(false)
 
     const form = useForm<InvoiceFormValues>({
@@ -69,45 +68,21 @@ export function InvoiceForm() {
     async function onSubmit(data: InvoiceFormValues) {
         setLoading(true)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
+            const res = await createInvoice({
+                patient_id: data.patient_id,
+                payment_method: data.payment_method,
+                status: data.status,
+                notes: data.notes,
+                items: data.items,
+            })
 
-            if (!user) throw new Error("Not authenticated")
-
-            // 1. Create Invoice
-            const { data: invoice, error: invError } = await supabase
-                .from('invoices')
-                .insert({
-                    patient_id: data.patient_id,
-                    doctor_id: user.id,
-                    invoice_number: `INV-${crypto.randomUUID().split('-')[0].toUpperCase()}`,
-                    total: subtotal,
-                    amount_paid: data.status === 'paid' ? subtotal : 0,
-                    status: data.status,
-                    payment_status: data.status === 'paid' ? 'paid' : 'pending',
-                    payment_method: data.payment_method,
-                    notes: data.notes,
-                })
-                .select()
-                .single()
-
-            if (invError) throw invError
-
-            // 2. Create Invoice Items
-            const itemsToInsert = data.items.map(item => ({
-                invoice_id: invoice.id,
-                description: item.description,
-                quantity: item.quantity,
-                unit_price: item.unit_price,
-            }))
-
-            const { error: itemsError } = await supabase
-                .from('invoice_items')
-                .insert(itemsToInsert)
-
-            if (itemsError) throw itemsError
+            if (!res.success || !res.id) {
+                toast.error("Failed to save invoice: " + (res.error || "Unknown error"))
+                return
+            }
 
             toast.success("Invoice created successfully")
-            router.push(`/billing/${invoice.id}/print`) // Redirect to print view
+            router.push(`/billing/${res.id}/print`) // Redirect to print view
             router.refresh()
 
         } catch (error: unknown) {

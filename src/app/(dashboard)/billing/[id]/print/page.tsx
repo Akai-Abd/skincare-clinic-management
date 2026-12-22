@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
-import { notFound } from "next/navigation"
+import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { notFound, redirect } from "next/navigation"
 import { InvoicePrintTemplate } from "@/components/billing/InvoicePrintTemplate"
 
 interface PageProps {
@@ -9,8 +10,12 @@ interface PageProps {
 }
 
 export default async function PrintInvoicePage({ params }: PageProps) {
-    const supabase = await createClient()
-    const { id } = await params
+    const [supabase, ctx, { id }] = await Promise.all([
+        createClient(),
+        getActiveClinicContext(),
+        params,
+    ])
+    if (!ctx) redirect('/onboarding')
 
     const { data: invoice, error } = await supabase
         .from('invoices')
@@ -21,6 +26,7 @@ export default async function PrintInvoicePage({ params }: PageProps) {
             items:invoice_items (*)
         `)
         .eq('id', id)
+        .eq('clinic_id', ctx.clinicId)
         .single()
 
     if (error || !invoice) {

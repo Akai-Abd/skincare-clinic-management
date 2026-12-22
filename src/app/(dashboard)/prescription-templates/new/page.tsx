@@ -20,6 +20,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { ArrowLeft, Loader2, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from '@/lib/supabase/client'
+import { createTemplate } from '@/actions/prescription-templates'
 import Link from 'next/link'
 
 interface CatalogMedicineItem {
@@ -85,18 +86,14 @@ export default function NewPrescriptionTemplatePage() {
     async function onSubmit(values: z.infer<typeof templateSchema>) {
         setLoading(true)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error("Not authenticated")
-
-            const { error } = await supabase.from('prescription_templates').insert({
-                doctor_id: user.id,
+            const res = await createTemplate({
                 template_name: values.template_name,
                 skin_concern: values.skin_concern,
                 medicines: values.medicines,
             })
 
-            if (error) {
-                toast.error(error.message)
+            if (res.error) {
+                toast.error(res.error)
                 return
             }
 

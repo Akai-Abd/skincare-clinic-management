@@ -22,16 +22,96 @@ import {
 import { toast } from 'sonner'
 import { Calendar, CheckCircle2, Clock, Loader2 } from 'lucide-react'
 import { APP_BRAND } from '@/lib/brand'
-import { cn } from '@/lib/utils'
+import { cn, formatDateInTimeZone } from '@/lib/utils'
 
-const CANDIDATE_SLOTS = [
-    '09:00', '09:30', '10:00', '10:30', '11:00', '11:30',
-    '12:00', '12:30', '14:00', '14:30', '15:00', '15:30',
-    '16:00', '16:30', '17:00', '17:30', '18:00', '18:30',
-]
+const DEFAULT_START_HOUR = 9
+const DEFAULT_END_HOUR = 18
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+
+function parseMinutes(hhmm: string): number | null {
+    const match = /^(\d{1,2}):(\d{2})/.exec(hhmm.trim())
+    if (!match) return null
+    const h = Number(match[1])
+    const m = Number(match[2])
+    if (h < 0 || h > 23 || m < 0 || m > 59) return null
+    return h * 60 + m
+}
+
+function formatMinutes(total: number): string {
+    const h = Math.floor(total / 60)
+    const m = total % 60
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+function getDayWorkingWindows(
+    workingHours: Record<string, unknown> | undefined,
+    dateStr: string
+): { start: number; end: number }[] | null {
+    if (!workingHours || Object.keys(workingHours).length === 0) return null
+    const parsed = new Date(`${dateStr}T12:00:00Z`)
+    if (Number.isNaN(parsed.getTime())) return null
+    const dayKey = DAY_KEYS[parsed.getUTCDay()]
+    const dayCfg = workingHours[dayKey] ?? workingHours[dayKey.toUpperCase()]
+    if (dayCfg === false || dayCfg === null) return []
+    if (dayCfg === undefined) return null
+
+    if (typeof dayCfg === 'object') {
+        const cfg = dayCfg as { closed?: boolean; start?: string; end?: string; slots?: { start: string; end: string }[] }
+        if (cfg.closed) return []
+        if (Array.isArray(cfg.slots)) {
+            return cfg.slots
+                .map(s => {
+                    const start = parseMinutes(String(s.start || ''))
+                    const end = parseMinutes(String(s.end || ''))
+                    return start !== null && end !== null && end > start ? { start, end } : null
+                })
+                .filter((w): w is { start: number; end: number } => Boolean(w))
+        }
+        if (cfg.start && cfg.end) {
+            const start = parseMinutes(cfg.start)
+            const end = parseMinutes(cfg.end)
+            if (start !== null && end !== null && end > start) return [{ start, end }]
+        }
+    }
+    return null
+}
+
+function generateCandidateSlots(
+    slotDuration: number,
+    workingHours: Record<string, unknown> | undefined,
+    dateStr: string,
+    bookingSettings?: PublicClinicInfo['booking_settings']
+): string[] {
+    const step = Math.max(10, Math.min(120, Number(slotDuration) || 30))
+    const customWindows = getDayWorkingWindows(workingHours, dateStr)
+    if (customWindows && customWindows.length === 0) return []
+
+    let windows = customWindows
+    if (!windows) {
+        const bs = bookingSettings || {}
+        const startMin = typeof bs.start_time === 'string' ? parseMinutes(bs.start_time) : null
+        const endMin = typeof bs.end_time === 'string' ? parseMinutes(bs.end_time) : null
+        if (startMin !== null && endMin !== null && endMin > startMin) {
+            windows = [{ start: startMin, end: endMin }]
+        } else {
+            windows = [
+                { start: DEFAULT_START_HOUR * 60, end: 13 * 60 },
+                { start: 14 * 60, end: (DEFAULT_END_HOUR + 1) * 60 },
+            ]
+        }
+    }
+
+    const slots: string[] = []
+    for (const w of windows) {
+        for (let t = w.start; t + step <= w.end; t += step) {
+            slots.push(formatMinutes(t))
+        }
+    }
+    return slots
+}
 
 export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
-    const todayIso = new Date().toISOString().slice(0, 10)
+    const todayIso = formatDateInTimeZone(new Date(), clinic.timezone)
     const [doctorId, setDoctorId] = useState(clinic.doctors[0]?.id || '')
     const [date, setDate] = useState(todayIso)
     const [bookedSlots, setBookedSlots] = useState<{ appointment_time: string; duration: number }[]>([])
@@ -47,6 +127,24 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
         appointment_date?: string
         appointment_time?: string
     } | null>(null)
+
+    const selectedDoctor = clinic.doctors.find(d => d.id === doctorId) ?? clinic.doctors[0]
+    const slotDuration = Math.max(
+        10,
+        Math.min(
+            120,
+            Number(selectedDoctor?.slot_duration_minutes) ||
+                Number(clinic.booking_settings?.default_slot_duration_minutes) ||
+                30
+        )
+    )
+    const candidateSlots = generateCandidateSlots(
+        slotDuration,
+        selectedDoctor?.working_hours,
+        date,
+        clinic.booking_settings
+    )
+    const bookingEnabled = clinic.booking_settings?.enabled !== false
 
     useEffect(() => {
         if (!doctorId || !date) return
@@ -70,11 +168,11 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
     function isSlotBooked(slot: string): boolean {
         const [sh, sm] = slot.split(':').map(Number)
         const sStart = sh * 60 + sm
-        const sEnd = sStart + 30
+        const sEnd = sStart + slotDuration
         return bookedSlots.some(b => {
             const [bh, bm] = b.appointment_time.split(':').map(Number)
             const bStart = bh * 60 + bm
-            const bEnd = bStart + (Number(b.duration) || 30)
+            const bEnd = bStart + (Number(b.duration) || slotDuration)
             return sStart < bEnd && bStart < sEnd
         })
     }
@@ -95,7 +193,7 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
                 patient_email: email,
                 appointment_date: date,
                 appointment_time: selectedTime,
-                duration: 30,
+                duration: slotDuration,
                 notes,
             })
             if (!res.success) {
@@ -148,9 +246,9 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                {clinic.doctors.length === 0 ? (
+                {!bookingEnabled || clinic.doctors.length === 0 ? (
                     <p className="text-sm text-muted-foreground py-6 text-center">
-                        Online booking is currently unavailable because no doctors are accepting online slots.
+                        Online booking is currently unavailable for this clinic.
                     </p>
                 ) : (
                     <form onSubmit={handleBook} className="space-y-5">
@@ -182,33 +280,39 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
 
                         <div className="space-y-2">
                             <Label className="flex items-center gap-1.5">
-                                <Clock className="w-3.5 h-3.5" /> Available Time Slots
+                                <Clock className="w-3.5 h-3.5" /> Available Time Slots ({slotDuration} min)
                                 {loadingSlots && <Loader2 className="w-3.5 h-3.5 animate-spin ml-1" />}
                             </Label>
-                            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                                {CANDIDATE_SLOTS.map(slot => {
-                                    const occupied = isSlotBooked(slot)
-                                    const active = selectedTime === slot
-                                    return (
-                                        <button
-                                            key={slot}
-                                            type="button"
-                                            disabled={occupied}
-                                            onClick={() => setSelectedTime(slot)}
-                                            className={cn(
-                                                'py-2 rounded-md border text-xs font-medium transition-colors',
-                                                occupied
-                                                    ? 'bg-muted text-muted-foreground line-through cursor-not-allowed opacity-50'
-                                                    : active
-                                                        ? 'border-teal-500 bg-teal-500/15 text-teal-400'
-                                                        : 'hover:border-teal-500/50'
-                                            )}
-                                        >
-                                            {slot}
-                                        </button>
-                                    )
-                                })}
-                            </div>
+                            {candidateSlots.length === 0 ? (
+                                <p className="text-xs text-muted-foreground py-3 border rounded-md text-center">
+                                    No consultation slots available on this date. Please choose another day.
+                                </p>
+                            ) : (
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                                    {candidateSlots.map(slot => {
+                                        const occupied = isSlotBooked(slot)
+                                        const active = selectedTime === slot
+                                        return (
+                                            <button
+                                                key={slot}
+                                                type="button"
+                                                disabled={occupied}
+                                                onClick={() => setSelectedTime(slot)}
+                                                className={cn(
+                                                    'py-2 rounded-md border text-xs font-medium transition-colors',
+                                                    occupied
+                                                        ? 'bg-muted text-muted-foreground line-through cursor-not-allowed opacity-50'
+                                                        : active
+                                                            ? 'border-teal-500 bg-teal-500/15 text-teal-400'
+                                                            : 'hover:border-teal-500/50'
+                                                )}
+                                            >
+                                                {slot}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         <div className="grid gap-3 sm:grid-cols-2">

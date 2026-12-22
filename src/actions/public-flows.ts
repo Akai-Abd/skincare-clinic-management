@@ -1,9 +1,9 @@
 'use server'
 
 import crypto from 'node:crypto'
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { ACTIVE_CLINIC_COOKIE, requireClinicContext } from '@/lib/auth/clinic-context'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
 import { checkRateLimit } from '@/lib/rate-limit'
@@ -23,13 +23,21 @@ export async function createConsentSigningLink(consentFormId: string, ttlHours =
     const guard = await requireClinicContext('consents:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsedId = z.string().uuid().safeParse(consentFormId)
+    if (!parsedId.success) return { success: false, error: 'Invalid consent form ID' }
+
+    const parsedTtl = z.coerce.number().int().min(1).max(720).safeParse(ttlHours)
+    if (!parsedTtl.success) {
+        return { success: false, error: 'Link expiry must be between 1 and 720 hours' }
+    }
+
     const rawToken = crypto.randomBytes(24).toString('base64url')
     const tokenHash = hashToken(rawToken)
-    const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000).toISOString()
+    const expiresAt = new Date(Date.now() + parsedTtl.data * 60 * 60 * 1000).toISOString()
 
     const { error } = await guard.supabase.from('consent_signing_tokens').insert({
         clinic_id: guard.ctx.clinicId,
-        consent_form_id: consentFormId,
+        consent_form_id: parsedId.data,
         token_hash: tokenHash,
         expires_at: expiresAt,
     })
@@ -41,7 +49,7 @@ export async function createConsentSigningLink(consentFormId: string, ttlHours =
         actorUserId: guard.ctx.userId,
         action: 'invite',
         resourceType: 'consent_signing_token',
-        resourceId: consentFormId,
+        resourceId: parsedId.data,
     })
 
     return {
@@ -124,15 +132,26 @@ export interface PublicClinicInfo {
     timezone: string
     currency: string
     enabled_specialties: string[]
+    booking_settings?: {
+        enabled?: boolean
+        start_time?: string
+        end_time?: string
+        default_slot_duration_minutes?: number
+    }
     doctors: {
         id: string
         full_name: string
         specialization: string
         slot_duration_minutes: number
+        working_hours?: Record<string, unknown>
     }[]
 }
 
 export async function getPublicClinicForBooking(slug: string): Promise<PublicClinicInfo | null> {
+    if (!slug || slug.length < 2 || slug.length > 100) return null
+    const rl = await checkRateLimit(await getClientKey('public-clinic'), 60, 60)
+    if (!rl.allowed) return null
+
     const supabase = await createClient()
     const { data, error } = await supabase.rpc('get_public_clinic_for_booking', {
         p_slug: slug,
@@ -142,6 +161,12 @@ export async function getPublicClinicForBooking(slug: string): Promise<PublicCli
 }
 
 export async function getPublicBookedSlots(slug: string, doctorId: string, date: string) {
+    if (!slug || !z.string().uuid().safeParse(doctorId).success || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return []
+    }
+    const rl = await checkRateLimit(await getClientKey('public-slots'), 60, 60)
+    if (!rl.allowed) return []
+
     const supabase = await createClient()
     const { data, error } = await supabase.rpc('get_public_booked_slots', {
         p_slug: slug,
@@ -156,7 +181,15 @@ const publicBookingSchema = z.object({
     slug: z.string().min(2).max(100),
     doctor_id: z.string().uuid(),
     patient_name: z.string().trim().min(2).max(120),
-    patient_phone: z.string().trim().min(7).max(25),
+    patient_phone: z
+        .string()
+        .trim()
+        .min(7)
+        .max(25)
+        .refine(v => {
+            const digits = v.replace(/\D/g, '')
+            return digits.length >= 7 && digits.length <= 15
+        }, { message: 'Enter a valid phone number (7–15 digits)' }),
     patient_email: z.string().trim().email().optional().or(z.literal('')),
     appointment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     appointment_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
@@ -231,9 +264,14 @@ export async function verifyPrescriptionCode(code: string): Promise<{
 }
 
 export async function acceptClinicInvitation(rawToken: string) {
+    const rl = await checkRateLimit(await getClientKey('invite-accept'), 15, 60)
+    if (!rl.allowed) return { success: false, error: 'Too many attempts. Please wait a minute.' }
+
     const user = await getAuthUser()
     if (!user) return { success: false, error: 'Please sign in first to accept this invitation' }
-    if (!rawToken || rawToken.length < 16) return { success: false, error: 'Invalid invitation link' }
+    if (!rawToken || rawToken.length < 16 || rawToken.length > 200) {
+        return { success: false, error: 'Invalid invitation link' }
+    }
 
     const supabase = await createClient()
     const { data, error } = await supabase.rpc('accept_clinic_invitation', {
@@ -243,5 +281,16 @@ export async function acceptClinicInvitation(rawToken: string) {
     if (error || !data) {
         return { success: false, error: error?.message || 'Could not accept invitation' }
     }
-    return data as { success: boolean; error?: string; clinic_id?: string }
+    const result = data as { success: boolean; error?: string; clinic_id?: string }
+    if (result.success && result.clinic_id) {
+        const cookieStore = await cookies()
+        cookieStore.set(ACTIVE_CLINIC_COOKIE, result.clinic_id, {
+            httpOnly: true,
+            sameSite: 'lax',
+            path: '/',
+            secure: process.env.NODE_ENV === 'production',
+            maxAge: 60 * 60 * 24 * 365,
+        })
+    }
+    return result
 }

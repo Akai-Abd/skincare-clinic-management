@@ -14,6 +14,16 @@ export const metadata: Metadata = { title: 'Encounters' }
 export default async function EncountersPage() {
     const ctx = await getActiveClinicContext()
     if (!ctx) return redirect('/login')
+    if (!ctx.permissions.has('encounters:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Clinical Encounters</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view clinical encounters.
+                </p>
+            </div>
+        )
+    }
 
     const supabase = await createClient()
     const { data: encounters } = await supabase

@@ -1,10 +1,30 @@
 'use server'
 
+import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import { calculatePregnancyDates } from '@/lib/clinical/safety'
+
+const ORDER_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
+    ordered: ['sample_collected', 'resulted', 'cancelled'],
+    sample_collected: ['resulted', 'cancelled'],
+    resulted: ['reviewed'],
+    reviewed: [],
+    cancelled: [],
+}
+
+const RECALL_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
+    pending: ['reminded', 'booked', 'completed', 'dismissed'],
+    reminded: ['booked', 'completed', 'dismissed'],
+    booked: ['completed', 'dismissed', 'pending'],
+    completed: [],
+    dismissed: ['pending'],
+}
+
+const orderStatusSchema = z.enum(['ordered', 'sample_collected', 'resulted', 'reviewed', 'cancelled'])
+const recallStatusSchema = z.enum(['pending', 'reminded', 'booked', 'completed', 'dismissed'])
 
 const vitalsSchema = z.object({
     patient_id: z.string().uuid(),
@@ -36,6 +56,13 @@ export async function recordVitals(raw: z.infer<typeof vitalsSchema>) {
     })
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'patient_vitals',
+        resourceId: parsed.data.patient_id,
+    })
     revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true }
 }
@@ -64,6 +91,14 @@ export async function addAllergy(raw: z.infer<typeof allergySchema>) {
     })
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'patient_allergy',
+        resourceId: parsed.data.patient_id,
+        metadata: { severity: parsed.data.severity },
+    })
     revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true }
 }
@@ -92,6 +127,13 @@ export async function addCondition(raw: z.infer<typeof conditionSchema>) {
     })
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'patient_condition',
+        resourceId: parsed.data.patient_id,
+    })
     revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true }
 }
@@ -120,6 +162,14 @@ export async function createDiagnosticOrder(raw: z.infer<typeof orderSchema>) {
     })
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'diagnostic_order',
+        resourceId: parsed.data.patient_id,
+        metadata: { order_type: parsed.data.order_type, priority: parsed.data.priority },
+    })
     revalidatePath('/orders')
     revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true }
@@ -132,13 +182,47 @@ export async function updateDiagnosticOrderStatus(
     const guard = await requireClinicContext('orders:result')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsedId = z.string().uuid().safeParse(orderId)
+    if (!parsedId.success) return { success: false, error: 'Invalid order ID' }
+
+    const parsedStatus = orderStatusSchema.safeParse(status)
+    if (!parsedStatus.success) return { success: false, error: 'Invalid order status' }
+
+    const { data: current, error: fetchErr } = await guard.supabase
+        .from('diagnostic_orders')
+        .select('id, status')
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+
+    if (fetchErr) return { success: false, error: fetchErr.message }
+    if (!current) return { success: false, error: 'Diagnostic order not found' }
+
+    if (current.status !== parsedStatus.data) {
+        const allowed = ORDER_STATUS_TRANSITIONS[current.status] ?? []
+        if (!allowed.includes(parsedStatus.data)) {
+            return {
+                success: false,
+                error: `Cannot transition order from ${current.status} to ${parsedStatus.data}`,
+            }
+        }
+    }
+
     const { error } = await guard.supabase
         .from('diagnostic_orders')
-        .update({ status })
-        .eq('id', orderId)
+        .update({ status: parsedStatus.data })
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'update',
+        resourceType: 'diagnostic_order',
+        resourceId: parsedId.data,
+        metadata: { status: parsedStatus.data },
+    })
     revalidatePath('/orders')
     return { success: true }
 }
@@ -170,6 +254,13 @@ export async function createRecall(raw: {
     })
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'follow_up_recall',
+        resourceId: parsed.data.patient_id,
+    })
     revalidatePath('/recalls')
     return { success: true }
 }
@@ -181,101 +272,172 @@ export async function updateRecallStatus(
     const guard = await requireClinicContext('appointments:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsedId = z.string().uuid().safeParse(recallId)
+    if (!parsedId.success) return { success: false, error: 'Invalid recall ID' }
+
+    const parsedStatus = recallStatusSchema.safeParse(status)
+    if (!parsedStatus.success) return { success: false, error: 'Invalid recall status' }
+
+    const { data: current, error: fetchErr } = await guard.supabase
+        .from('follow_up_recalls')
+        .select('id, status')
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+
+    if (fetchErr) return { success: false, error: fetchErr.message }
+    if (!current) return { success: false, error: 'Recall not found' }
+
+    if (current.status !== parsedStatus.data) {
+        const allowed = RECALL_STATUS_TRANSITIONS[current.status] ?? []
+        if (!allowed.includes(parsedStatus.data)) {
+            return {
+                success: false,
+                error: `Cannot transition recall from ${current.status} to ${parsedStatus.data}`,
+            }
+        }
+    }
+
     const { error } = await guard.supabase
         .from('follow_up_recalls')
         .update({
-            status,
-            ...(status === 'reminded' ? { reminded_at: new Date().toISOString() } : {}),
+            status: parsedStatus.data,
+            ...(parsedStatus.data === 'reminded' ? { reminded_at: new Date().toISOString() } : {}),
         })
-        .eq('id', recallId)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) return { success: false, error: error.message }
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'update',
+        resourceType: 'follow_up_recall',
+        resourceId: parsedId.data,
+        metadata: { status: parsedStatus.data },
+    })
     revalidatePath('/recalls')
     return { success: true }
 }
 
-export async function saveDentalChartEntry(raw: {
-    patient_id: string
-    tooth_number: string
-    surfaces: string[]
-    condition: string
-    status: 'existing' | 'planned' | 'in_progress' | 'completed'
-    notes?: string
-}) {
+const dentalChartSchema = z.object({
+    patient_id: z.string().uuid(),
+    tooth_number: z.string().trim().regex(/^[1-8][1-8]$/, 'Invalid FDI tooth number'),
+    surfaces: z.array(z.string().trim().min(1).max(20)).max(6),
+    condition: z.string().trim().min(1).max(100),
+    status: z.enum(['existing', 'planned', 'in_progress', 'completed']),
+    notes: z.string().max(1000).optional(),
+})
+
+export async function saveDentalChartEntry(raw: z.infer<typeof dentalChartSchema>) {
     const guard = await requireClinicContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsed = dentalChartSchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid dental chart entry' }
+    }
+
     const { error } = await guard.supabase.from('dental_chart_entries').insert({
         clinic_id: guard.ctx.clinicId,
-        patient_id: raw.patient_id,
-        tooth_number: raw.tooth_number,
-        surfaces: raw.surfaces,
-        condition: raw.condition,
-        status: raw.status,
-        notes: raw.notes || null,
+        patient_id: parsed.data.patient_id,
+        tooth_number: parsed.data.tooth_number,
+        surfaces: parsed.data.surfaces,
+        condition: parsed.data.condition,
+        status: parsed.data.status,
+        notes: parsed.data.notes || null,
         updated_by: guard.ctx.userId,
     })
 
     if (error) return { success: false, error: error.message }
-    revalidatePath(`/patients/${raw.patient_id}`)
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'dental_chart_entry',
+        resourceId: parsed.data.patient_id,
+        metadata: { tooth_number: parsed.data.tooth_number, status: parsed.data.status },
+    })
+    revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true }
 }
 
-export async function saveImmunization(raw: {
-    patient_id: string
-    vaccine_name: string
-    dose_number: number
-    due_date?: string
-    given_date?: string
-    status: 'scheduled' | 'administered' | 'deferred' | 'declined'
-    batch_number?: string
-}) {
+const immunizationSchema = z.object({
+    patient_id: z.string().uuid(),
+    vaccine_name: z.string().trim().min(1).max(150),
+    dose_number: z.coerce.number().int().min(1).max(20).default(1),
+    due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    given_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    status: z.enum(['scheduled', 'administered', 'deferred', 'declined']),
+    batch_number: z.string().trim().max(80).optional(),
+})
+
+export async function saveImmunization(raw: z.input<typeof immunizationSchema>) {
     const guard = await requireClinicContext('vitals:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
+    const parsed = immunizationSchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid immunization data' }
+    }
+
     const { error } = await guard.supabase.from('immunizations').insert({
         clinic_id: guard.ctx.clinicId,
-        patient_id: raw.patient_id,
-        vaccine_name: raw.vaccine_name,
-        dose_number: raw.dose_number || 1,
-        due_date: raw.due_date || null,
-        given_date: raw.given_date || null,
-        status: raw.status,
-        batch_number: raw.batch_number || null,
-        administered_by: raw.status === 'administered' ? guard.ctx.userId : null,
+        patient_id: parsed.data.patient_id,
+        vaccine_name: parsed.data.vaccine_name,
+        dose_number: parsed.data.dose_number,
+        due_date: parsed.data.due_date || null,
+        given_date: parsed.data.given_date || null,
+        status: parsed.data.status,
+        batch_number: parsed.data.batch_number || null,
+        administered_by: parsed.data.status === 'administered' ? guard.ctx.userId : null,
     })
 
     if (error) return { success: false, error: error.message }
-    revalidatePath(`/patients/${raw.patient_id}`)
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'create',
+        resourceType: 'immunization',
+        resourceId: parsed.data.patient_id,
+        metadata: { status: parsed.data.status },
+    })
+    revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true }
 }
 
-export async function savePregnancy(raw: {
-    patient_id: string
-    lmp_date: string
-    gravidity: number
-    parity: number
-    abortions?: number
-    living?: number
-    high_risk?: boolean
-}) {
+const pregnancySchema = z.object({
+    patient_id: z.string().uuid(),
+    lmp_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    gravidity: z.coerce.number().int().min(1).max(30),
+    parity: z.coerce.number().int().min(0).max(30),
+    abortions: z.coerce.number().int().min(0).max(30).default(0),
+    living: z.coerce.number().int().min(0).max(30).default(0),
+    high_risk: z.boolean().default(false),
+})
+
+export async function savePregnancy(raw: z.input<typeof pregnancySchema>) {
     const guard = await requireClinicContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
-    const calc = calculatePregnancyDates(raw.lmp_date)
+    const parsed = pregnancySchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid pregnancy record' }
+    }
+
+    const calc = calculatePregnancyDates(parsed.data.lmp_date)
     if (!calc) return { success: false, error: 'Invalid LMP date' }
 
     const { error } = await guard.supabase.from('pregnancies').insert({
         clinic_id: guard.ctx.clinicId,
-        patient_id: raw.patient_id,
-        lmp_date: raw.lmp_date,
+        patient_id: parsed.data.patient_id,
+        lmp_date: parsed.data.lmp_date,
         edd_date: calc.edd,
-        gravidity: raw.gravidity,
-        parity: raw.parity,
-        abortions: raw.abortions ?? 0,
-        living: raw.living ?? 0,
-        high_risk: Boolean(raw.high_risk),
+        gravidity: parsed.data.gravidity,
+        parity: parsed.data.parity,
+        abortions: parsed.data.abortions,
+        living: parsed.data.living,
+        high_risk: parsed.data.high_risk,
         outcome: 'ongoing',
     })
 
@@ -285,36 +447,43 @@ export async function savePregnancy(raw: {
         actorUserId: guard.ctx.userId,
         action: 'create',
         resourceType: 'pregnancy',
-        resourceId: raw.patient_id,
+        resourceId: parsed.data.patient_id,
     })
-    revalidatePath(`/patients/${raw.patient_id}`)
+    revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true, edd: calc.edd }
 }
 
-export async function issueMedicalCertificate(raw: {
-    patient_id: string
-    certificate_type: 'sick_leave' | 'fitness' | 'immunization' | 'discharge_summary' | 'attendance' | 'custom'
-    title: string
-    body: string
-    valid_from?: string
-    valid_until?: string
-}) {
+const certificateSchema = z.object({
+    patient_id: z.string().uuid(),
+    certificate_type: z.enum(['sick_leave', 'fitness', 'immunization', 'discharge_summary', 'attendance', 'custom']),
+    title: z.string().trim().min(2).max(200),
+    body: z.string().trim().min(10).max(10000),
+    valid_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+})
+
+export async function issueMedicalCertificate(raw: z.infer<typeof certificateSchema>) {
     const guard = await requireClinicContext('encounters:sign')
     if (!guard.ok) return { success: false, error: guard.error }
 
-    const code = `CERT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+    const parsed = certificateSchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid certificate details' }
+    }
+
+    const code = `CERT-${crypto.randomBytes(16).toString('hex').toUpperCase()}`
     const { data, error } = await guard.supabase
         .from('medical_certificates')
         .insert({
             clinic_id: guard.ctx.clinicId,
-            patient_id: raw.patient_id,
+            patient_id: parsed.data.patient_id,
             doctor_id: guard.ctx.userId,
-            certificate_type: raw.certificate_type,
+            certificate_type: parsed.data.certificate_type,
             verification_code: code,
-            title: raw.title,
-            body: raw.body,
-            valid_from: raw.valid_from || null,
-            valid_until: raw.valid_until || null,
+            title: parsed.data.title,
+            body: parsed.data.body,
+            valid_from: parsed.data.valid_from || null,
+            valid_until: parsed.data.valid_until || null,
         })
         .select('id, verification_code')
         .single()
