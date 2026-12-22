@@ -12,6 +12,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'tests/db-security-integration.sql'
+      - '.github/workflows/db-integration.yml'
 
 permissions:
   contents: read
@@ -84,7 +85,11 @@ jobs:
           );
           ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
           CREATE OR REPLACE FUNCTION storage.foldername(name TEXT) RETURNS TEXT[] LANGUAGE sql IMMUTABLE AS $$
-              SELECT string_to_array(name, '/');
+              SELECT CASE
+                  WHEN array_length(string_to_array(name, '/'), 1) > 1
+                  THEN (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
+                  ELSE ARRAY[]::TEXT[]
+              END;
           $$;
           GRANT USAGE ON SCHEMA public, auth, storage TO anon, authenticated;
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;

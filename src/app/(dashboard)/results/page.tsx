@@ -10,6 +10,16 @@ import { GalleryCard } from "@/components/app/GalleryCard"
 export default async function ResultsPage() {
     const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
     if (!ctx) redirect('/onboarding')
+    if (!ctx.permissions.has('treatments:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Gallery & Results</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view clinical photos or results.
+                </p>
+            </div>
+        )
+    }
 
     // Fetch treatments that have photos (either before or after) directly via Postgres array filtering
     const { data: treatments, error } = await supabase

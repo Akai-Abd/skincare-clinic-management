@@ -130,10 +130,10 @@ flowchart TB
 ## 6. Verification Baseline (v1.0.0)
 
 - **TypeScript:** `npx tsc --noEmit` — 0 errors
-- **Tests:** `npm test` — 28/28 passed (10 suites)
+- **Tests:** `npm test` — 55/55 passed (19 suites)
 - **Lint:** `npm run lint` — 0 errors
 - **Build:** `npm run build` — 41/41 routes built
-- **Live DB:** 14 ordered migrations (`phase0` → `phase9` hardening), plus CI SQL security integration tests (`tests/db-security-integration.sql`).
+- **Live DB:** 16 ordered migrations (`phase0` → `20261233_review_fixes`), plus CI SQL security integration tests (`tests/db-security-integration.sql`).
 
 ---
 

@@ -73,7 +73,7 @@ export default function NewTreatmentPage() {
                     const uploaded = await uploadPrivateTreatmentPhoto(fd)
                     if (!uploaded.success || !uploaded.path) {
                         toast.error(`Failed to upload ${file.name}: ${uploaded.error || 'Unknown error'}`)
-                        continue
+                        return
                     }
                     photoPaths.push(uploaded.path)
                 }

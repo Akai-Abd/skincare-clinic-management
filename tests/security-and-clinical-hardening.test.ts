@@ -60,12 +60,28 @@ describe('clinical safety hardening', () => {
         const incomplete = scorePHQ9([1, 2, 3])
         assert.equal(incomplete.isComplete, false)
         assert.equal(incomplete.severity, 'Incomplete')
+
+        const sparse = scorePHQ9([1, undefined, 2, 0, 0, 0, 0, 0, 0])
+        assert.equal(sparse.isComplete, false)
+        assert.equal(sparse.severity, 'Incomplete')
+
+        const fractional = scorePHQ9([1.5, 0, 0, 0, 0, 0, 0, 0, 0])
+        assert.equal(fractional.isComplete, false)
+        assert.equal(fractional.severity, 'Incomplete')
     })
 
     it('should flag incomplete GAD-7 arrays instead of scoring as minimal', () => {
         const incomplete = scoreGAD7([1, 0, 2])
         assert.equal(incomplete.isComplete, false)
         assert.equal(incomplete.severity, 'Incomplete')
+
+        const sparse = scoreGAD7([0, 1, undefined, 0, 1, 0, 0])
+        assert.equal(sparse.isComplete, false)
+        assert.equal(sparse.severity, 'Incomplete')
+
+        const fractional = scoreGAD7([0, 1, 0.5, 0, 1, 0, 0])
+        assert.equal(fractional.isComplete, false)
+        assert.equal(fractional.severity, 'Incomplete')
 
         const complete = scoreGAD7([0, 1, 1, 0, 1, 0, 0])
         assert.equal(complete.isComplete, true)
@@ -113,13 +129,23 @@ describe('RBAC, immutability, token entropy & migration contracts', () => {
         assert.doesNotMatch(src, /role:\s*'clinic_owner'/)
     })
 
-    it('should enforce RBAC guards on clinical pages and filter MobileSidebar', () => {
+    it('should enforce RBAC guards on clinical and admin pages and filter MobileSidebar', () => {
         assert.match(read('src/app/(dashboard)/encounters/page.tsx'), /permissions\.has\('encounters:read'\)/)
         assert.match(read('src/app/(dashboard)/encounters/new/page.tsx'), /permissions\.has\('encounters:write'\)/)
         assert.match(read('src/app/(dashboard)/encounters/[id]/page.tsx'), /permissions\.has\('encounters:read'\)/)
+        assert.match(read('src/app/(dashboard)/encounters/[id]/page.tsx'), /canWrite=\{ctx\.permissions\.has\('encounters:write'\)\}/)
         assert.match(read('src/app/(dashboard)/orders/page.tsx'), /permissions\.has\('orders:read'\)/)
         assert.match(read('src/app/(dashboard)/recalls/page.tsx'), /permissions\.has\('appointments:read'\)/)
         assert.match(read('src/app/(dashboard)/queue/page.tsx'), /permissions\.has\('queue:manage'\)/)
+        assert.match(read('src/app/(dashboard)/patients/page.tsx'), /permissions\.has\('patients:read'\)/)
+        assert.match(read('src/app/(dashboard)/patients/[id]/page.tsx'), /permissions\.has\('patients:read'\)/)
+        assert.match(read('src/app/(dashboard)/billing/page.tsx'), /permissions\.has\('billing:read'\)/)
+        assert.match(read('src/app/(dashboard)/billing/[id]/print/page.tsx'), /permissions\.has\('billing:read'\)/)
+        assert.match(read('src/app/(dashboard)/consent-forms/page.tsx'), /permissions\.has\('consents:read'\)/)
+        assert.match(read('src/app/(dashboard)/consent-forms/[id]/page.tsx'), /permissions\.has\('consents:read'\)/)
+        assert.match(read('src/app/(dashboard)/treatments/page.tsx'), /permissions\.has\('treatments:read'\)/)
+        assert.match(read('src/app/(dashboard)/treatments/[id]/page.tsx'), /permissions\.has\('treatments:read'\)/)
+        assert.match(read('src/app/(dashboard)/results/page.tsx'), /permissions\.has\('treatments:read'\)/)
         assert.match(read('src/components/app/MobileSidebar.tsx'), /requiredPermission/)
         assert.match(read('src/components/app/Header.tsx'), /enabled_modules/)
     })

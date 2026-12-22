@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Labs & Diagnostic Orders' }
 
 export default async function OrdersPage() {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('orders:read')) {
         return (
             <div className="p-6">

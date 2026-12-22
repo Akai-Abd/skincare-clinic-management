@@ -68,15 +68,15 @@ export async function savePatient(input: SavePatientInput) {
             gender: data.gender,
             updated_at: new Date().toISOString(),
         }
-        if ('email' in input) updatePayload.email = data.email || null
-        if ('date_of_birth' in input) updatePayload.date_of_birth = data.date_of_birth || null
-        if ('age' in input) updatePayload.age = data.age ?? null
-        if ('address_street' in input) updatePayload.address_street = data.address_street || null
-        if ('address_city' in input) updatePayload.address_city = data.address_city || null
-        if ('skin_type' in input) updatePayload.skin_type = data.skin_type || null
-        if ('medical_history' in input) updatePayload.medical_history = data.medical_history || null
-        if ('allergies' in input) updatePayload.allergies = data.allergies ?? []
-        if ('profile_photo_url' in input) updatePayload.profile_photo_url = data.profile_photo_url || null
+        if (input.email !== undefined) updatePayload.email = data.email || null
+        if (input.date_of_birth !== undefined) updatePayload.date_of_birth = data.date_of_birth || null
+        if (input.age !== undefined) updatePayload.age = data.age ?? null
+        if (input.address_street !== undefined) updatePayload.address_street = data.address_street || null
+        if (input.address_city !== undefined) updatePayload.address_city = data.address_city || null
+        if (input.skin_type !== undefined) updatePayload.skin_type = data.skin_type || null
+        if (input.medical_history !== undefined) updatePayload.medical_history = data.medical_history || null
+        if (input.allergies !== undefined) updatePayload.allergies = data.allergies ?? []
+        if (input.profile_photo_url !== undefined) updatePayload.profile_photo_url = data.profile_photo_url || null
 
         const { data: updated, error } = await guard.supabase
             .from('patients')

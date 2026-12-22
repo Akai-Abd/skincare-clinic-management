@@ -21,7 +21,7 @@ import { Loader2, Save, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
 import { uploadClinicLogo } from "@/actions/storage"
-import { updateClinicSettings } from "@/actions/clinic"
+import { getActiveClinicSettings, updateClinicSettings } from "@/actions/clinic"
 import { PrintPreview } from "@/components/settings/PrintPreview"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SecuritySettings } from "./security-form"
@@ -29,8 +29,8 @@ import { SecuritySettings } from "./security-form"
 const profileSchema = z.object({
     full_name: z.string().min(2, "Name required"),
     specialization: z.string().min(2, "Specialization required"),
-    clinic_name: z.string().min(2, "Clinic Name required"),
-    clinic_address: z.string().min(5, "Address required"),
+    clinic_name: z.string().optional(),
+    clinic_address: z.string().optional(),
     phone: z.string().optional(),
     clinic_logo_url: z.string().optional(),
     print_settings: z.object({
@@ -47,6 +47,7 @@ export default function SettingsPage() {
     const [uploading, setUploading] = useState(false)
     const supabase = createClient()
     const [user, setUser] = useState<string | null>(null)
+    const [canManageClinic, setCanManageClinic] = useState(false)
 
     const form = useForm<z.infer<typeof profileSchema>>({
         resolver: zodResolver(profileSchema),
@@ -86,24 +87,35 @@ export default function SettingsPage() {
             const userId = user.id
             setUser(userId)
 
-            const { data } = await supabase.from('doctors').select('*').eq('id', userId).single()
+            const [{ data }, clinicSettings] = await Promise.all([
+                supabase.from('doctors').select('*').eq('id', userId).maybeSingle(),
+                getActiveClinicSettings(),
+            ])
 
-            if (data) {
-                form.reset({
-                    full_name: data.full_name || "",
-                    specialization: data.specialization || "",
-                    clinic_name: data.clinic_name || "",
-                    clinic_address: data.clinic_address || "",
-                    phone: data.phone || "",
-                    clinic_logo_url: data.clinic_logo_url || "",
-                    print_settings: data.print_settings || {
-                        headerText: "",
-                        footerText: "",
-                        showLogo: true,
-                        primaryColor: "#0f172a"
-                    }
-                })
+            const managedClinic = clinicSettings.ok ? clinicSettings.clinic : null
+            setCanManageClinic(clinicSettings.ok)
+
+            const printSettings = (managedClinic?.print_settings ?? data?.print_settings ?? {}) as {
+                headerText?: string
+                footerText?: string
+                showLogo?: boolean
+                primaryColor?: string
             }
+
+            form.reset({
+                full_name: data?.full_name || "",
+                specialization: data?.specialization || "",
+                clinic_name: managedClinic?.name || data?.clinic_name || "",
+                clinic_address: managedClinic?.address || data?.clinic_address || "",
+                phone: managedClinic?.phone || data?.phone || "",
+                clinic_logo_url: managedClinic?.logo_url || data?.clinic_logo_url || "",
+                print_settings: {
+                    headerText: printSettings.headerText ?? "",
+                    footerText: printSettings.footerText ?? "",
+                    showLogo: printSettings.showLogo ?? true,
+                    primaryColor: printSettings.primaryColor ?? "#0f172a",
+                }
+            })
             setFetching(false)
         }
         fetchProfile()
@@ -129,31 +141,57 @@ export default function SettingsPage() {
     }
 
     async function onSubmit(values: z.infer<typeof profileSchema>) {
+        if (!user) {
+            toast.error("Please sign in again to save settings")
+            return
+        }
+        if (canManageClinic) {
+            if (!values.clinic_name || values.clinic_name.trim().length < 2) {
+                form.setError("clinic_name", { message: "Clinic Name required" })
+                return
+            }
+            if (!values.clinic_address || values.clinic_address.trim().length < 5) {
+                form.setError("clinic_address", { message: "Address required" })
+                return
+            }
+        }
         setLoading(true)
         try {
-            const { error } = await supabase.from('doctors').upsert({
+            const doctorPayload: Record<string, unknown> = {
                 id: user,
+                full_name: values.full_name,
+                specialization: values.specialization,
                 updated_at: new Date().toISOString(),
-                ...values
-            })
+            }
+            if (canManageClinic) {
+                doctorPayload.clinic_name = values.clinic_name
+                doctorPayload.clinic_address = values.clinic_address
+                doctorPayload.phone = values.phone
+                doctorPayload.clinic_logo_url = values.clinic_logo_url
+                doctorPayload.print_settings = values.print_settings
+            }
+
+            const { error } = await supabase.from('doctors').upsert(doctorPayload)
 
             if (error) {
                 console.error("Supabase upsert error:", error)
-                toast.error(error.message)
+                toast.error("Failed to update profile settings")
                 return
             }
 
-            const clinicRes = await updateClinicSettings({
-                name: values.clinic_name,
-                address: values.clinic_address,
-                phone: values.phone || undefined,
-                logo_url: values.clinic_logo_url || null,
-                print_settings: values.print_settings as Record<string, unknown> | undefined,
-            })
+            if (canManageClinic) {
+                const clinicRes = await updateClinicSettings({
+                    name: values.clinic_name?.trim() || undefined,
+                    address: values.clinic_address?.trim() || undefined,
+                    phone: values.phone || undefined,
+                    logo_url: values.clinic_logo_url || null,
+                    print_settings: values.print_settings as Record<string, unknown> | undefined,
+                })
 
-            if (!clinicRes.success) {
-                toast.warning(clinicRes.error || "Doctor profile saved, but clinic settings could not be updated")
-                return
+                if (!clinicRes.success) {
+                    toast.warning(clinicRes.error || "Doctor profile saved, but clinic settings could not be updated")
+                    return
+                }
             }
 
             toast.success("Settings updated")
@@ -223,7 +261,12 @@ export default function SettingsPage() {
                                 </div>
 
                                 <div className="space-y-4 mt-6">
-                                    <h3 className="text-lg font-medium">Clinic Information</h3>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <h3 className="text-lg font-medium">Clinic Information</h3>
+                                        {!canManageClinic && (
+                                            <span className="text-xs text-muted-foreground">Read-only (managed by clinic owner/admin)</span>
+                                        )}
+                                    </div>
                                     <div className="grid grid-cols-1 gap-6">
                                         <FormField
                                             control={form.control}
@@ -232,7 +275,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Clinic Name</FormLabel>
                                                     <FormControl>
-                                                        <Input placeholder="Doctor's Pro Clinic" {...field} />
+                                                        <Input disabled={!canManageClinic} placeholder="Doctor's Pro Clinic" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -245,7 +288,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Address</FormLabel>
                                                     <FormControl>
-                                                        <Textarea placeholder="123 Clinic St, City, PIN" {...field} />
+                                                        <Textarea disabled={!canManageClinic} placeholder="123 Clinic St, City, PIN" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -258,7 +301,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Contact Phone</FormLabel>
                                                     <FormControl>
-                                                        <Input placeholder="+1 234 567 890" {...field} />
+                                                        <Input disabled={!canManageClinic} placeholder="+1 234 567 890" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -292,11 +335,11 @@ export default function SettingsPage() {
                                                             type="file"
                                                             accept="image/*"
                                                             onChange={onLogoUpload}
-                                                            disabled={uploading}
+                                                            disabled={uploading || !canManageClinic}
                                                             className="hidden"
                                                             id="logo-upload"
                                                         />
-                                                        <Button type="button" variant="outline" disabled={uploading} asChild>
+                                                        <Button type="button" variant="outline" disabled={uploading || !canManageClinic} asChild>
                                                             <label htmlFor="logo-upload" className="cursor-pointer">
                                                                 {uploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
                                                                 {watchedLogo ? 'Change Logo' : 'Upload Logo'}
@@ -315,7 +358,7 @@ export default function SettingsPage() {
                                                     <FormLabel>Brand Color</FormLabel>
                                                     <div className="flex gap-2 items-center">
                                                         <FormControl>
-                                                            <Input type="color" {...field} className="w-20 h-10 p-1" />
+                                                            <Input type="color" disabled={!canManageClinic} {...field} className="w-20 h-10 p-1" />
                                                         </FormControl>
                                                         <span className="text-sm text-gray-500">{field.value}</span>
                                                     </div>
@@ -339,6 +382,7 @@ export default function SettingsPage() {
                                                     </div>
                                                     <FormControl>
                                                         <Switch
+                                                            disabled={!canManageClinic}
                                                             checked={field.value}
                                                             onCheckedChange={field.onChange}
                                                         />
@@ -353,7 +397,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Custom Header Text (Optional)</FormLabel>
                                                     <FormControl>
-                                                        <Input placeholder="e.g. contact@clinic.com" {...field} />
+                                                        <Input disabled={!canManageClinic} placeholder="e.g. contact@clinic.com" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -366,7 +410,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Custom Footer Text</FormLabel>
                                                     <FormControl>
-                                                        <Textarea placeholder="e.g. Consult valid for 7 days" {...field} />
+                                                        <Textarea disabled={!canManageClinic} placeholder="e.g. Consult valid for 7 days" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>

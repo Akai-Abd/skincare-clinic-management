@@ -12,7 +12,7 @@ export default async function NewEncounterPage({
     searchParams: Promise<{ patientId?: string; appointmentId?: string }>
 }) {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('encounters:write')) {
         return (
             <div className="p-6">
@@ -52,11 +52,12 @@ export default async function NewEncounterPage({
     return (
         <EncounterWorkspaceClient
             patients={patientList}
-            initialPatientId={params.patientId}
+            initialPatientId={initialPatient?.id}
             initialAppointmentId={params.appointmentId}
             enabledSpecialties={ctx.specialtyKeys}
             canViewConfidential={ctx.permissions.has('encounters:confidential')}
             canSign={ctx.permissions.has('encounters:sign')}
+            canWrite={ctx.permissions.has('encounters:write')}
         />
     )
 }

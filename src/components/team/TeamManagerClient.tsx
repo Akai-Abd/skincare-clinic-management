@@ -63,10 +63,16 @@ export function TeamManagerClient({
     ) {
         setUpdatingMemberId(member.id)
         try {
+            const nextIsProvider =
+                nextRole === 'doctor'
+                    ? true
+                    : nextRole === 'clinic_owner'
+                      ? member.is_provider
+                      : false
             const res = await updateMemberRole(
                 member.id,
                 nextRole,
-                member.is_provider || nextRole === 'doctor',
+                nextIsProvider,
                 nextStatus
             )
             if (!res.success) {
@@ -164,9 +170,13 @@ export function TeamManagerClient({
                             <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => {
-                                    navigator.clipboard.writeText(lastInviteLink)
-                                    toast.success('Copied invite link')
+                                onClick={async () => {
+                                    try {
+                                        await navigator.clipboard.writeText(lastInviteLink)
+                                        toast.success('Copied invite link')
+                                    } catch {
+                                        toast.error('Could not copy link — copy it manually')
+                                    }
                                 }}
                             >
                                 <Copy className="w-3.5 h-3.5 mr-1" /> Copy

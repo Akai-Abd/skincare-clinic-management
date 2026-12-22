@@ -40,7 +40,10 @@ export async function createTemplate(data: TemplateData) {
             medicines: data.medicines,
         })
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error creating template:', error)
+        return { error: 'Failed to create template' }
+    }
 
     revalidatePath('/prescription-templates')
     return { success: true }
@@ -50,7 +53,7 @@ export async function updateTemplate(id: string, data: TemplateData) {
     const guard = await requireClinicContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
 
-    const { error } = await guard.supabase
+    const { data: updated, error } = await guard.supabase
         .from('prescription_templates')
         .update({
             template_name: data.template_name,
@@ -59,8 +62,14 @@ export async function updateTemplate(id: string, data: TemplateData) {
         })
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error updating template:', error)
+        return { error: 'Failed to update template' }
+    }
+    if (!updated) return { error: 'Template not found' }
 
     revalidatePath('/prescription-templates')
     return { success: true }
@@ -70,13 +79,19 @@ export async function deleteTemplate(id: string) {
     const guard = await requireClinicContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
 
-    const { error } = await guard.supabase
+    const { data: deleted, error } = await guard.supabase
         .from('prescription_templates')
         .delete()
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error deleting template:', error)
+        return { error: 'Failed to delete template' }
+    }
+    if (!deleted) return { error: 'Template not found' }
 
     revalidatePath('/prescription-templates')
     return { success: true }

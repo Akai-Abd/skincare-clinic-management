@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { findOverlappingAppointment } from '../src/lib/clinical/safety.ts'
 import { scrubPhi } from '../src/lib/observability/phi-scrub.ts'
@@ -144,14 +144,12 @@ describe('hardening regression checks for UI, actions, and migration', () => {
         assert.ok((appts.match(/logAuditEvent/g) ?? []).length >= 3)
     })
 
-    it('should not return raw DB error.message in patients.ts, prescriptions.ts, or appointments.ts', () => {
-        for (const rel of [
-            'src/actions/patients.ts',
-            'src/actions/prescriptions.ts',
-            'src/actions/appointments.ts',
-        ]) {
-            const src = readRepoFile(rel)
-            assert.doesNotMatch(src, /error\??\.message/, `Raw error.message leaked in ${rel}`)
+    it('should not return raw DB error.message in any src/actions file', () => {
+        const actionsDir = resolve(root, 'src/actions')
+        const files = readdirSync(actionsDir).filter(f => f.endsWith('.ts'))
+        for (const file of files) {
+            const src = readRepoFile(`src/actions/${file}`)
+            assert.doesNotMatch(src, /error\??\.message/i, `Raw error.message leaked in src/actions/${file}`)
         }
     })
 

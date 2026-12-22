@@ -35,6 +35,7 @@ interface EncounterFormProps {
     enabledSpecialties: string[]
     canViewConfidential: boolean
     canSign: boolean
+    canWrite?: boolean
     existingEncounter?: {
         id: string
         patient_id: string
@@ -60,12 +61,14 @@ export function EncounterWorkspaceClient({
     enabledSpecialties,
     canViewConfidential,
     canSign,
+    canWrite = true,
     existingEncounter,
 }: EncounterFormProps) {
     const router = useRouter()
     const isSigned =
         existingEncounter?.status === 'signed' ||
         existingEncounter?.status === 'amended'
+    const isLocked = isSigned || !canWrite
 
     const [patientId, setPatientId] = useState(existingEncounter?.patient_id || initialPatientId)
     const [specialtyKey, setSpecialtyKey] = useState(
@@ -218,13 +221,13 @@ export function EncounterWorkspaceClient({
                     </p>
                 </div>
                 <div className="flex gap-2">
-                    {!existingEncounter && (
+                    {!existingEncounter && canWrite && (
                         <Button onClick={handleSave} disabled={saving}>
                             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                             Save Encounter
                         </Button>
                     )}
-                    {existingEncounter && !isSigned && (
+                    {existingEncounter && !isSigned && canWrite && (
                         <Button variant="outline" onClick={handleSaveDraft} disabled={saving}>
                             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                             Save Draft
@@ -262,7 +265,7 @@ export function EncounterWorkspaceClient({
                         <Select
                             value={specialtyKey}
                             onValueChange={setSpecialtyKey}
-                            disabled={isSigned}
+                            disabled={isLocked}
                         >
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
@@ -274,7 +277,7 @@ export function EncounterWorkspaceClient({
                     </div>
                     <div className="space-y-1.5">
                         <Label>Visit Type</Label>
-                        <Select value={visitType} onValueChange={setVisitType} disabled={isSigned}>
+                        <Select value={visitType} onValueChange={setVisitType} disabled={isLocked}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="new">New Consultation</SelectItem>
@@ -306,7 +309,7 @@ export function EncounterWorkspaceClient({
                             <div className="space-y-1.5">
                                 <Label>{pack.terminology.concern}</Label>
                                 <Input
-                                    disabled={isSigned}
+                                    disabled={isLocked}
                                     placeholder="Primary reason for visit..."
                                     value={chiefComplaint}
                                     onChange={e => setChiefComplaint(e.target.value)}
@@ -315,19 +318,19 @@ export function EncounterWorkspaceClient({
                             <div className="grid gap-4 md:grid-cols-2">
                                 <div className="space-y-1.5">
                                     <Label>Subjective (S)</Label>
-                                    <Textarea disabled={isSigned} rows={4} value={subjective} onChange={e => setSubjective(e.target.value)} placeholder="Patient history, symptoms, duration..." />
+                                    <Textarea disabled={isLocked} rows={4} value={subjective} onChange={e => setSubjective(e.target.value)} placeholder="Patient history, symptoms, duration..." />
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label>Objective (O)</Label>
-                                    <Textarea disabled={isSigned} rows={4} value={objective} onChange={e => setObjective(e.target.value)} placeholder="Physical exam, key vitals, lab findings..." />
+                                    <Textarea disabled={isLocked} rows={4} value={objective} onChange={e => setObjective(e.target.value)} placeholder="Physical exam, key vitals, lab findings..." />
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label>Assessment (A)</Label>
-                                    <Textarea disabled={isSigned} rows={4} value={assessment} onChange={e => setAssessment(e.target.value)} placeholder="Working diagnosis, differential..." />
+                                    <Textarea disabled={isLocked} rows={4} value={assessment} onChange={e => setAssessment(e.target.value)} placeholder="Working diagnosis, differential..." />
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label>Plan (P)</Label>
-                                    <Textarea disabled={isSigned} rows={4} value={plan} onChange={e => setPlan(e.target.value)} placeholder="Medications, tests, counseling, referrals..." />
+                                    <Textarea disabled={isLocked} rows={4} value={plan} onChange={e => setPlan(e.target.value)} placeholder="Medications, tests, counseling, referrals..." />
                                 </div>
                             </div>
                             {canViewConfidential && (
@@ -336,7 +339,7 @@ export function EncounterWorkspaceClient({
                                         Confidential Provider Notes (Hidden from reception / non-clinical staff)
                                     </Label>
                                     <Textarea
-                                        disabled={isSigned}
+                                        disabled={isLocked}
                                         rows={3}
                                         value={confidentialNotes}
                                         onChange={e => setConfidentialNotes(e.target.value)}
@@ -353,7 +356,7 @@ export function EncounterWorkspaceClient({
                         widgetKeys={pack.widgetKeys}
                         data={specialtyData}
                         onChange={setSpecialtyData}
-                        readOnly={isSigned}
+                        readOnly={isLocked}
                     />
                     <Card>
                         <CardHeader>
@@ -363,7 +366,7 @@ export function EncounterWorkspaceClient({
                             <DynamicFieldRenderer
                                 fields={pack.encounterFields}
                                 values={specialtyData}
-                                disabled={isSigned}
+                                disabled={isLocked}
                                 onChange={(k, v) => setSpecialtyData(prev => ({ ...prev, [k]: v }))}
                             />
                         </CardContent>
@@ -377,7 +380,7 @@ export function EncounterWorkspaceClient({
                                 <Label>Next Follow-up Date</Label>
                                 <Input
                                     type="date"
-                                    disabled={isSigned}
+                                    disabled={isLocked}
                                     value={followUpDate}
                                     onChange={e => setFollowUpDate(e.target.value)}
                                 />
@@ -385,7 +388,7 @@ export function EncounterWorkspaceClient({
                             <div className="space-y-1.5">
                                 <Label>Recall / Reminder Reason</Label>
                                 <Input
-                                    disabled={isSigned}
+                                    disabled={isLocked}
                                     placeholder="e.g. Repeat HbA1c & review"
                                     value={followUpInstructions}
                                     onChange={e => setFollowUpInstructions(e.target.value)}
@@ -396,7 +399,7 @@ export function EncounterWorkspaceClient({
                 </TabsContent>
             </Tabs>
 
-            {isSigned && existingEncounter && (
+            {isSigned && existingEncounter && canWrite && (
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-base">Add Timestamped Addendum</CardTitle>

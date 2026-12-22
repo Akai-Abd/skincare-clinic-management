@@ -52,7 +52,8 @@ export async function createTreatment(raw: z.infer<typeof createTreatmentSchema>
         .single()
 
     if (error || !created) {
-        return { success: false, error: error?.message || 'Failed to save treatment' }
+        if (error) console.error('Error creating treatment:', error)
+        return { success: false, error: 'Failed to save treatment' }
     }
 
     revalidatePath('/treatments')
@@ -103,7 +104,8 @@ export async function addTreatmentPhotos(
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (updateError) {
-        return { success: false, error: updateError.message }
+        console.error('Error updating treatment photos:', updateError)
+        return { success: false, error: 'Failed to update treatment photos' }
     }
 
     revalidatePath(`/treatments/${treatmentId}`)

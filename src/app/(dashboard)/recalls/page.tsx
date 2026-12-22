@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: 'Follow-up Recalls' }
 
 export default async function RecallsPage() {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('appointments:read')) {
         return (
             <div className="p-6">

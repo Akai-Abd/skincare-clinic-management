@@ -24,7 +24,7 @@ const signConsentSchema = z.object({
     signed_by_name: z.string().trim().min(1).max(150),
 })
 
-const statusSchema = z.enum(['pending', 'signed', 'declined', 'expired'])
+const statusSchema = z.enum(['pending', 'declined', 'expired'])
 
 export async function getConsentForms(filters?: {
     status?: string
@@ -116,7 +116,8 @@ export async function createConsentForm(data: {
         .single()
 
     if (error) {
-        return { error: error.message }
+        console.error('Error creating consent form:', error)
+        return { error: 'Failed to create consent form' }
     }
 
     revalidatePath('/consent-forms')
@@ -151,7 +152,8 @@ export async function signConsentForm(id: string, data: {
         .maybeSingle()
 
     if (error) {
-        return { error: error.message }
+        console.error('Error signing consent form:', error)
+        return { error: 'Failed to sign consent form' }
     }
     if (!updated) {
         return { error: 'Consent form is not pending or not found' }
@@ -184,7 +186,8 @@ export async function updateConsentFormStatus(id: string, status: string) {
         .maybeSingle()
 
     if (error) {
-        return { error: error.message }
+        console.error('Error updating consent form status:', error)
+        return { error: 'Failed to update consent form status' }
     }
     if (!updated) {
         return { error: 'Consent form not found or already signed (immutable)' }
@@ -212,7 +215,8 @@ export async function deleteConsentForm(id: string) {
         .maybeSingle()
 
     if (error) {
-        return { error: error.message }
+        console.error('Error deleting consent form:', error)
+        return { error: 'Failed to delete consent form' }
     }
     if (!deleted) {
         return { error: 'Consent form not found or already signed (immutable)' }

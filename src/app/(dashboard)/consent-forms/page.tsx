@@ -10,6 +10,16 @@ import { ShieldCheck } from "lucide-react"
 export default async function ConsentFormsPage() {
     const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
     if (!ctx) redirect('/onboarding')
+    if (!ctx.permissions.has('consents:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Consent Forms</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view consent forms.
+                </p>
+            </div>
+        )
+    }
 
     const { data: forms, error } = await supabase
         .from('consent_forms')

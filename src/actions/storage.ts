@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
+import { requireClinicContext } from "@/lib/auth/clinic-context"
 
 const MIME_TO_EXT: Record<string, string> = {
     'image/jpeg': 'jpg',
@@ -10,13 +10,9 @@ const MIME_TO_EXT: Record<string, string> = {
 }
 
 export async function uploadClinicLogo(formData: FormData) {
-    const [supabase, user] = await Promise.all([
-        createClient(),
-        getAuthUser(),
-    ])
-
-    if (!user) {
-        return { error: 'Not authenticated' }
+    const guard = await requireClinicContext('clinic:manage')
+    if (!guard.ok) {
+        return { error: guard.error }
     }
 
     const file = formData.get('file')
@@ -34,8 +30,8 @@ export async function uploadClinicLogo(formData: FormData) {
         return { error: 'File too large. Maximum size is 5MB.' }
     }
 
-    const filePath = `${user.id}/clinic-logo-${crypto.randomUUID()}.${fileExt}`
-    const { error: uploadError } = await supabase.storage
+    const filePath = `${guard.ctx.userId}/clinic-logo-${crypto.randomUUID()}.${fileExt}`
+    const { error: uploadError } = await guard.supabase.storage
         .from('clinic-assets')
         .upload(filePath, file, {
             contentType: file.type,
@@ -43,10 +39,11 @@ export async function uploadClinicLogo(formData: FormData) {
         })
 
     if (uploadError) {
-        return { error: uploadError.message }
+        console.error('Error uploading clinic logo:', uploadError)
+        return { error: 'Failed to upload clinic logo' }
     }
 
-    const { data: { publicUrl } } = supabase.storage
+    const { data: { publicUrl } } = guard.supabase.storage
         .from('clinic-assets')
         .getPublicUrl(filePath)
 

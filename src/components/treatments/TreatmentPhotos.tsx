@@ -139,8 +139,8 @@ export function TreatmentPhotos({
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {photos.map((photo) => (
                             <div key={photo.path} className="relative aspect-square rounded-lg overflow-hidden bg-muted group border">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
                                 {photo.url ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
                                     <img src={photo.url} alt={`${label} photo`} className="w-full h-full object-cover" />
                                 ) : (
                                     <div className="flex items-center justify-center w-full h-full text-xs text-muted-foreground">Unavailable</div>

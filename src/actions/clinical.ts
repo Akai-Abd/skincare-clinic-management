@@ -55,7 +55,10 @@ export async function recordVitals(raw: z.infer<typeof vitalsSchema>) {
         ...parsed.data,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -90,7 +93,10 @@ export async function addAllergy(raw: z.infer<typeof allergySchema>) {
         verified_at: new Date().toISOString(),
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -126,7 +132,10 @@ export async function addCondition(raw: z.infer<typeof conditionSchema>) {
         ...parsed.data,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -161,7 +170,10 @@ export async function createDiagnosticOrder(raw: z.infer<typeof orderSchema>) {
         status: 'ordered',
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -214,7 +226,10 @@ export async function updateDiagnosticOrderStatus(
         .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -253,7 +268,10 @@ export async function createRecall(raw: {
         status: 'pending',
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -307,7 +325,10 @@ export async function updateRecallStatus(
         .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -349,7 +370,10 @@ export async function saveDentalChartEntry(raw: z.infer<typeof dentalChartSchema
         updated_by: guard.ctx.userId,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -393,7 +417,10 @@ export async function saveImmunization(raw: z.input<typeof immunizationSchema>) 
         administered_by: parsed.data.status === 'administered' ? guard.ctx.userId : null,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -441,7 +468,10 @@ export async function savePregnancy(raw: z.input<typeof pregnancySchema>) {
         outcome: 'ongoing',
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -488,7 +518,10 @@ export async function issueMedicalCertificate(raw: z.infer<typeof certificateSch
         .select('id, verification_code')
         .single()
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Clinical database error:', error)
+        return { success: false, error: 'Failed to save clinical record' }
+    }
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,

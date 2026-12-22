@@ -237,9 +237,13 @@ export function ConsentFormViewer({ form }: ConsentFormViewerProps) {
                                                 size="sm"
                                                 variant="ghost"
                                                 className="h-6 px-2 shrink-0"
-                                                onClick={() => {
-                                                    navigator.clipboard.writeText(signingLink)
-                                                    toast.success("Signing link copied")
+                                                onClick={async () => {
+                                                    try {
+                                                        await navigator.clipboard.writeText(signingLink)
+                                                        toast.success("Signing link copied")
+                                                    } catch {
+                                                        toast.error("Could not copy link — copy it manually")
+                                                    }
                                                 }}
                                             >
                                                 <Copy className="h-3 w-3" />

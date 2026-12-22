@@ -70,7 +70,10 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
         .select()
         .single()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error adding medicine to treatment:', error)
+        return { error: 'Failed to add medicine to treatment' }
+    }
 
     revalidatePath(`/treatments/${data.treatment_id}`)
     return { success: true, data: created }
@@ -88,13 +91,19 @@ export async function removeMedicineFromTreatment(id: string, treatmentId: strin
         .maybeSingle()
     if (!treatment) return { error: 'Treatment not found in active clinic' }
 
-    const { error } = await guard.supabase
+    const { data: deleted, error } = await guard.supabase
         .from('treatment_medicines')
         .delete()
         .eq('id', id)
         .eq('treatment_id', treatment.id)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error removing medicine from treatment:', error)
+        return { error: 'Failed to remove medicine from treatment' }
+    }
+    if (!deleted) return { error: 'Medicine entry not found' }
 
     revalidatePath(`/treatments/${treatmentId}`)
     return { success: true }

@@ -4,7 +4,6 @@ import { formatDateInTimeZone } from '@/lib/utils'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
-import { findOverlappingAppointment } from '@/lib/clinical/safety'
 import { logAuditEvent } from '@/lib/audit'
 
 const APPOINTMENT_STATUSES = [
@@ -146,45 +145,21 @@ export async function updateAppointment(
     if (parsed.data.status === 'in_consultation') updates.started_at = new Date().toISOString()
     if (parsed.data.status === 'completed') updates.completed_at = new Date().toISOString()
 
-    // Check slot overlap if date, time, or duration changes
-    if (parsed.data.appointment_date || parsed.data.appointment_time || parsed.data.duration) {
-        const { data: current } = await guard.supabase
-            .from('appointments')
-            .select('doctor_id, appointment_date, appointment_time, duration')
-            .eq('id', parsedId.data)
-            .eq('clinic_id', guard.ctx.clinicId)
-            .maybeSingle()
+    const { data: rpcRes, error: rpcError } = await guard.supabase.rpc('reschedule_appointment_atomic', {
+        p_clinic_id: guard.ctx.clinicId,
+        p_appointment_id: parsedId.data,
+        p_date: parsed.data.appointment_date ?? null,
+        p_time: parsed.data.appointment_time ?? null,
+        p_duration: parsed.data.duration ?? null,
+        p_updates: updates,
+    })
 
-        if (current) {
-            const targetDate = parsed.data.appointment_date || current.appointment_date
-            const targetTime = parsed.data.appointment_time || current.appointment_time
-            const targetDur = parsed.data.duration ?? current.duration ?? 30
-
-            const { data: sameDay } = await guard.supabase
-                .from('appointments')
-                .select('id, appointment_time, duration, status')
-                .eq('clinic_id', guard.ctx.clinicId)
-                .eq('doctor_id', current.doctor_id)
-                .eq('appointment_date', targetDate)
-
-            const conflict = findOverlappingAppointment(sameDay ?? [], targetTime, targetDur, parsedId.data)
-            if (conflict) {
-                return {
-                    error: `Time slot overlaps with an existing appointment at ${conflict.appointment_time.slice(0, 5)}`,
-                }
-            }
+    const result = rpcRes as { success?: boolean; error?: string } | null
+    if (rpcError || !result?.success) {
+        if (rpcError) {
+            console.error('Error updating appointment:', rpcError)
         }
-    }
-
-    const { error } = await guard.supabase
-        .from('appointments')
-        .update(updates)
-        .eq('id', parsedId.data)
-        .eq('clinic_id', guard.ctx.clinicId)
-
-    if (error) {
-        console.error('Error updating appointment:', error)
-        return { error: 'Failed to update appointment' }
+        return { error: result?.error || 'Failed to update appointment' }
     }
 
     await logAuditEvent(guard.supabase, {
@@ -192,7 +167,7 @@ export async function updateAppointment(
         actorUserId: guard.ctx.userId,
         action: 'update',
         resourceType: 'appointment',
-        resourceId: id,
+        resourceId: parsedId.data,
         metadata: parsed.data.status ? { status: parsed.data.status } : undefined,
     })
 
@@ -209,15 +184,20 @@ export async function deleteAppointment(id: string) {
     const parsedId = z.string().uuid().safeParse(id)
     if (!parsedId.success) return { error: 'Invalid appointment ID' }
 
-    const { error } = await guard.supabase
+    const { data: deleted, error } = await guard.supabase
         .from('appointments')
         .delete()
         .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
     if (error) {
         console.error('Error deleting appointment:', error)
         return { error: 'Failed to delete appointment' }
+    }
+    if (!deleted) {
+        return { error: 'Appointment not found or already deleted' }
     }
 
     await logAuditEvent(guard.supabase, {

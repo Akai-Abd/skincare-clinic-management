@@ -113,12 +113,14 @@ NEXT_PUBLIC_SENTRY_DSN=
 12. `20261229_phase7b_revoke_anon_auth_only_rpcs.sql` — Revoke `PUBLIC`/`anon` execute from authenticated-only RPCs
 13. `20261230_security_hardening.sql` — Fix cross-tenant RLS fallback, owner escalation, encounter immutability, child-table RLS, cross-tenant FK triggers, audit poisoning, storage policies, and invite acceptance hardening
 14. `20261231_important_hardening.sql` — Advisory locks/TZ/phone validation for bookings, atomic appointment creation & onboarding RPCs, `email_confirmed_at` checks, least-privilege RLS, append-only `encounter_addenda`/`inventory_movements`/signed `consent_forms`, active colleague RLS, empty Rx code guard, and `booking_settings` enforcement
+15. `20261232_revoke_trigger_fn_execute.sql` — Revoke direct execute on `enforce_cross_tenant_fk_match()` trigger function
+16. `20261233_review_fixes.sql` — Close `clinic_memberships` self-owner RLS hole & privilege override protection, enforce `clinic_id IS NULL` + child-table FK matching, block signed encounter `DELETE`/timestamp tampering, verb-split `treatments`/`invoices` RLS, timestamp overlap checks & working-hours enforcement, `reschedule_appointment_atomic` & `create_invoice_atomic` RPCs, consent signature guard, and legacy paid invoice backfill
 
 ### 4. Scripts
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (28 tests)
+npm test         # Run Node test suite (55 tests)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
 npm run build    # Production Next.js build (41 routes)
@@ -150,7 +152,7 @@ npm run build    # Production Next.js build (41 routes)
 │   │   ├── brand.ts         # Centralized branding & regional defaults (India / INR)
 │   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory fixed-window limiter
 │   │   └── storage-urls.ts  # Private signed URL helpers
-├── supabase/migrations/     # 14 ordered PostgreSQL migrations
+├── supabase/migrations/     # 16 ordered PostgreSQL migrations
 ├── tests/                   # Core, dashboard, RBAC, specialty, safety, and compliance tests
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```

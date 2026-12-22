@@ -45,23 +45,34 @@ export async function createLog(data: CreateLogData) {
         .select()
         .single()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error creating communication log:', error)
+        return { error: 'Failed to create communication log' }
+    }
 
     revalidatePath(`/patients/${data.patient_id}`)
     return { success: true, data: created }
 }
 
 export async function deleteLog(id: string, patientId: string) {
-    const guard = await requireClinicContext('patients:write')
+    const guard = await requireClinicContext('clinic:manage')
     if (!guard.ok) return { error: guard.error }
 
-    const { error } = await guard.supabase
+    const { data: deleted, error } = await guard.supabase
         .from('communication_logs')
         .delete()
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error deleting communication log:', error)
+        return { error: 'Failed to delete communication log' }
+    }
+    if (!deleted) {
+        return { error: 'Communication log not found' }
+    }
 
     revalidatePath(`/patients/${patientId}`)
     return { success: true }

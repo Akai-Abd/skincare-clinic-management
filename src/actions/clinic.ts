@@ -101,9 +101,10 @@ export async function createClinicAndOnboard(rawInput: z.infer<typeof onboarding
 
     const onboardResult = rpcRes as { success?: boolean; error?: string; clinic_id?: string } | null
     if (rpcError || !onboardResult?.success || !onboardResult.clinic_id) {
+        if (rpcError) console.error('Error creating clinic workspace:', rpcError)
         return {
             success: false,
-            error: rpcError?.message || onboardResult?.error || 'Failed to create clinic workspace',
+            error: onboardResult?.error || 'Failed to create clinic workspace',
         }
     }
     const clinic = { id: onboardResult.clinic_id, name: input.clinic_name }
@@ -208,6 +209,20 @@ export async function switchActiveClinic(clinicId: string) {
     return { success: true }
 }
 
+function isSafeLogoUrl(url: string): boolean {
+    const trimmed = url.trim()
+    if (!trimmed) return true
+    if (trimmed.startsWith('https://')) {
+        try {
+            const parsed = new URL(trimmed)
+            return parsed.protocol === 'https:'
+        } catch {
+            return false
+        }
+    }
+    return false
+}
+
 const updateClinicSchema = z.object({
     name: z.string().trim().min(2).max(150).optional(),
     address: z.string().trim().max(500).optional(),
@@ -221,7 +236,12 @@ const updateClinicSchema = z.object({
     default_tax_percent: z.coerce.number().min(0).max(50).optional(),
     enabled_specialties: z.array(z.string()).min(1).optional(),
     print_settings: z.record(z.string(), z.unknown()).optional(),
-    logo_url: z.string().max(1000).optional().nullable(),
+    logo_url: z
+        .string()
+        .max(1000)
+        .refine(isSafeLogoUrl, 'Logo URL must use HTTPS')
+        .optional()
+        .nullable(),
 })
 
 export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchema>) {
@@ -248,7 +268,10 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
         .update(updates)
         .eq('id', guard.ctx.clinicId)
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error updating clinic settings:', error)
+        return { success: false, error: 'Failed to update clinic settings' }
+    }
 
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,

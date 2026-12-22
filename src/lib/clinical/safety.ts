@@ -164,19 +164,32 @@ export function calculatePregnancyDates(lmpDateStr: string, referenceDate: Date 
 }
 
 function isValidScaleItem(v: unknown): v is number {
-    return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 3
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3
+}
+
+function checkScaleComplete(responses: unknown[], expectedLength: number): boolean {
+    if (responses.length < expectedLength) return false
+    for (let i = 0; i < expectedLength; i++) {
+        if (!isValidScaleItem(responses[i])) return false
+    }
+    return true
 }
 
 /** Scores PHQ-9 (0-27) depression severity, flagging incomplete questionnaires and Q9 self-harm risk. */
-export function scorePHQ9(responses: number[]): {
+export function scorePHQ9(responses: (number | null | undefined)[]): {
     total: number
     severity: string
     selfHarmAlert: boolean
     isComplete: boolean
 } {
-    const items = responses.slice(0, 9)
-    const isComplete = items.length === 9 && items.every(isValidScaleItem)
-    const total = items.reduce((sum, v) => sum + Math.min(3, Math.max(0, Number(v) || 0)), 0)
+    const isComplete = checkScaleComplete(responses, 9)
+    let total = 0
+    for (let i = 0; i < Math.min(9, responses.length); i++) {
+        const val = responses[i]
+        if (typeof val === 'number' && Number.isFinite(val)) {
+            total += Math.min(3, Math.max(0, val))
+        }
+    }
     const q9 = Number(responses[8])
     const selfHarmAlert = Number.isFinite(q9) && q9 > 0
     if (!isComplete) {
@@ -190,14 +203,19 @@ export function scorePHQ9(responses: number[]): {
 }
 
 /** Scores GAD-7 (0-21) anxiety severity, flagging incomplete questionnaires. */
-export function scoreGAD7(responses: number[]): {
+export function scoreGAD7(responses: (number | null | undefined)[]): {
     total: number
     severity: string
     isComplete: boolean
 } {
-    const items = responses.slice(0, 7)
-    const isComplete = items.length === 7 && items.every(isValidScaleItem)
-    const total = items.reduce((sum, v) => sum + Math.min(3, Math.max(0, Number(v) || 0)), 0)
+    const isComplete = checkScaleComplete(responses, 7)
+    let total = 0
+    for (let i = 0; i < Math.min(7, responses.length); i++) {
+        const val = responses[i]
+        if (typeof val === 'number' && Number.isFinite(val)) {
+            total += Math.min(3, Math.max(0, val))
+        }
+    }
     if (!isComplete) {
         return { total, severity: 'Incomplete', isComplete: false }
     }

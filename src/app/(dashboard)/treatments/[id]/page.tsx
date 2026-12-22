@@ -25,6 +25,19 @@ export default async function TreatmentPage({ params }: PageProps) {
         params,
     ])
     if (!ctx) redirect('/onboarding')
+    if (!ctx.permissions.has('treatments:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Treatment Details</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view treatments or procedures.
+                </p>
+            </div>
+        )
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        notFound()
+    }
 
     const { data: treatment, error } = await supabase
         .from('treatments')

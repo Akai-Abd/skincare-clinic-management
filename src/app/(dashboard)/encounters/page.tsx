@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Encounters' }
 
 export default async function EncountersPage() {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('encounters:read')) {
         return (
             <div className="p-6">
@@ -42,9 +42,11 @@ export default async function EncountersPage() {
                         SOAP consultations, specialty charts, and signed visit notes.
                     </p>
                 </div>
-                <Button asChild>
-                    <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> New Encounter</Link>
-                </Button>
+                {ctx.permissions.has('encounters:write') && (
+                    <Button asChild>
+                        <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> New Encounter</Link>
+                    </Button>
+                )}
             </div>
             <Card>
                 <CardHeader>
@@ -73,7 +75,7 @@ export default async function EncountersPage() {
                                             {enc.encounter_date} • {pack.shortLabel}
                                         </p>
                                     </div>
-                                    <Badge variant={enc.status === 'signed' ? 'default' : 'secondary'}>
+                                    <Badge variant={enc.status === 'signed' || enc.status === 'amended' ? 'default' : 'secondary'}>
                                         {enc.status}
                                     </Badge>
                                 </Link>

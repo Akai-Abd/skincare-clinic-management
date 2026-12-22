@@ -77,7 +77,10 @@ export async function createEncounter(raw: z.infer<typeof encounterSchema>) {
         .select('id')
         .single()
 
-    if (error || !created) return { success: false, error: error?.message || 'Failed to create encounter' }
+    if (error || !created) {
+        if (error) console.error('Error creating encounter:', error)
+        return { success: false, error: 'Failed to create encounter' }
+    }
 
     if (data.follow_up_date) {
         await guard.supabase.from('follow_up_recalls').insert({
@@ -144,7 +147,10 @@ export async function updateEncounterDraft(
         .eq('clinic_id', guard.ctx.clinicId)
         .maybeSingle()
 
-    if (fetchError) return { success: false, error: fetchError.message }
+    if (fetchError) {
+        console.error('Error fetching encounter:', fetchError)
+        return { success: false, error: 'Failed to load encounter' }
+    }
     if (!existing) return { success: false, error: 'Encounter not found' }
     if (existing.status !== 'draft' && existing.status !== 'in_progress') {
         return { success: false, error: 'Encounter is already locked and cannot be edited' }
@@ -203,7 +209,10 @@ export async function updateEncounterDraft(
         .select('id')
         .maybeSingle()
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error saving encounter record:', error)
+        return { success: false, error: 'Failed to save encounter record' }
+    }
     if (!updated) return { success: false, error: 'Encounter not found or already locked' }
 
     revalidatePath(`/encounters/${parsedId.data}`)
@@ -230,7 +239,10 @@ export async function signEncounter(encounterId: string) {
         .select('id')
         .maybeSingle()
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error saving encounter record:', error)
+        return { success: false, error: 'Failed to save encounter record' }
+    }
     if (!signed) return { success: false, error: 'Encounter not found or already signed' }
 
     await logAuditEvent(guard.supabase, {
@@ -265,7 +277,10 @@ export async function addEncounterAddendum(encounterId: string, note: string) {
         note: parsedNote.data,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error saving encounter record:', error)
+        return { success: false, error: 'Failed to save encounter record' }
+    }
 
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Team & Roles' }
 
 export default async function TeamPage() {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('staff:manage')) {
         return (
             <div className="p-6">

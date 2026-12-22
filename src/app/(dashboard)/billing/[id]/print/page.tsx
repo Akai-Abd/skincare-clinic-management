@@ -16,6 +16,19 @@ export default async function PrintInvoicePage({ params }: PageProps) {
         params,
     ])
     if (!ctx) redirect('/onboarding')
+    if (!ctx.permissions.has('billing:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Invoice</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view invoices.
+                </p>
+            </div>
+        )
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        notFound()
+    }
 
     const { data: invoice, error } = await supabase
         .from('invoices')

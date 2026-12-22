@@ -149,12 +149,12 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
     useEffect(() => {
         if (!doctorId || !date) return
         let cancelled = false
+        setSelectedTime('')
         setLoadingSlots(true)
         getPublicBookedSlots(clinic.slug, doctorId, date)
             .then(slots => {
                 if (!cancelled) {
                     setBookedSlots(slots)
-                    setSelectedTime('')
                 }
             })
             .finally(() => {
@@ -179,7 +179,7 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
 
     async function handleBook(e: React.FormEvent) {
         e.preventDefault()
-        if (!doctorId || !selectedTime) {
+        if (!doctorId || !selectedTime || loadingSlots) {
             toast.error('Please pick a doctor and an available time slot')
             return
         }

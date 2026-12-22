@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { formatCurrency } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Billing" }
 import { Button } from "@/components/ui/button"
@@ -17,6 +18,16 @@ import { InvoiceWithPatient } from "@/types"
 export default async function InvoicesPage() {
     const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
     if (!ctx) redirect('/onboarding')
+    if (!ctx.permissions.has('billing:read')) {
+        return (
+            <div className="p-6">
+                <h1 className="text-2xl font-bold">Invoices</h1>
+                <p className="text-sm text-muted-foreground mt-2">
+                    Your role does not have permission to view billing or invoices.
+                </p>
+            </div>
+        )
+    }
 
     const { data: invoices } = await supabase
         .from('invoices')
@@ -43,10 +54,27 @@ export default async function InvoicesPage() {
     }
 
     typedInvoices.forEach(inv => {
-        if (inv.status === 'paid' || inv.payment_status === 'paid') {
+        const rawStatus = String(inv.status || '').toLowerCase()
+        const rawPayStatus = String(inv.payment_status || '').toLowerCase()
+        if (
+            rawStatus === 'cancelled' ||
+            rawStatus === 'void' ||
+            rawStatus === 'refunded' ||
+            rawStatus === 'draft' ||
+            rawPayStatus === 'cancelled' ||
+            rawPayStatus === 'void' ||
+            rawPayStatus === 'refunded'
+        ) {
+            return
+        }
+        const rawState = rawPayStatus || rawStatus
+        const total = Math.max(0, Number(inv.total || 0))
+        const rawPaid = inv.amount_paid !== null && inv.amount_paid !== undefined ? Math.max(0, Number(inv.amount_paid || 0)) : 0
+        const paid = rawPaid === 0 && (rawState === 'paid' || rawState === 'settled') ? total : Math.min(total, rawPaid)
+        if (paid > 0) {
             const dateKey = format(new Date(inv.created_at), "dd MMM");
             if (revenueMap.has(dateKey)) {
-                revenueMap.set(dateKey, (revenueMap.get(dateKey) || 0) + (inv.total || 0));
+                revenueMap.set(dateKey, (revenueMap.get(dateKey) || 0) + paid);
             }
         }
     });
@@ -76,7 +104,11 @@ export default async function InvoicesPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">
-                            ₹{chartData.reduce((acc, curr) => acc + curr.total, 0).toFixed(2)}
+                            {formatCurrency(
+                                chartData.reduce((acc, curr) => acc + curr.total, 0),
+                                ctx.clinic.currency,
+                                ctx.clinic.locale
+                            )}
                         </div>
                     </CardContent>
                 </Card>

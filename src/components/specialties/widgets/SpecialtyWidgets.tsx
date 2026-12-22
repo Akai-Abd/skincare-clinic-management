@@ -59,6 +59,7 @@ export function DentalOdontogramWidget({ data, onChange, readOnly }: WidgetProps
                     <button
                         key={t}
                         type="button"
+                        disabled={readOnly}
                         onClick={() => applyTooth(t)}
                         className={`p-1.5 rounded border text-xs font-mono transition-colors ${TOOTH_COLORS[status] || TOOTH_COLORS.healthy} ${selectedTooth === t ? 'ring-2 ring-teal-400' : ''}`}
                         title={`Tooth ${t}: ${status}`}
@@ -121,6 +122,7 @@ export function DermatologyBodyMapWidget({ data, onChange, readOnly }: WidgetPro
                     <button
                         key={zone}
                         type="button"
+                        disabled={readOnly}
                         onClick={() => toggle(zone)}
                         className={`px-3 py-1.5 rounded-lg text-xs border transition-colors ${
                             selected.includes(zone)
@@ -229,9 +231,22 @@ const GAD7_LABELS = [
     'Feeling afraid as if something awful might happen',
 ]
 
+function normalizeScaleArray(raw: unknown, length: number): (number | undefined)[] {
+    const out: (number | undefined)[] = Array.from({ length }, () => undefined)
+    if (Array.isArray(raw)) {
+        for (let i = 0; i < length; i++) {
+            const v = raw[i]
+            if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3) {
+                out[i] = v
+            }
+        }
+    }
+    return out
+}
+
 export function MentalHealthScalesWidget({ data, onChange, readOnly }: WidgetProps) {
-    const phq = Array.isArray(data.phq9) ? (data.phq9 as number[]) : Array(9).fill(0)
-    const gad = Array.isArray(data.gad7) ? (data.gad7 as number[]) : Array(7).fill(0)
+    const phq = normalizeScaleArray(data.phq9, 9)
+    const gad = normalizeScaleArray(data.gad7, 7)
     const phqResult = scorePHQ9(phq)
     const gadResult = scoreGAD7(gad)
 
@@ -253,7 +268,7 @@ export function MentalHealthScalesWidget({ data, onChange, readOnly }: WidgetPro
                 {phqResult.selfHarmAlert && (
                     <div
                         role="alert"
-                        className="rounded-lg border border-rose-500/50 bg-rose-500/10 p-3 text-xs text-rose-200"
+                        className="rounded-lg border border-rose-500/50 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200"
                     >
                         <strong>Urgent clinical safety alert:</strong> Patient endorsed thoughts of self-harm or being better off dead (PHQ-9 Q9 &gt; 0). Perform immediate suicide risk assessment and document safety plan.
                     </div>
@@ -268,12 +283,19 @@ export function MentalHealthScalesWidget({ data, onChange, readOnly }: WidgetPro
                                     type="number"
                                     min={0}
                                     max={3}
+                                    step={1}
+                                    placeholder="—"
                                     disabled={readOnly}
                                     className="w-16 h-7 text-xs shrink-0"
-                                    value={phq[i] ?? 0}
+                                    value={phq[i] ?? ''}
                                     onChange={e => {
                                         const next = [...phq]
-                                        next[i] = Math.min(3, Math.max(0, Number(e.target.value) || 0))
+                                        const rawVal = e.target.value
+                                        const parsed = Number(rawVal)
+                                        next[i] =
+                                            rawVal === '' || !Number.isFinite(parsed)
+                                                ? undefined
+                                                : Math.min(3, Math.max(0, Math.trunc(parsed)))
                                         onChange({ ...data, phq9: next })
                                     }}
                                 />
@@ -289,12 +311,19 @@ export function MentalHealthScalesWidget({ data, onChange, readOnly }: WidgetPro
                                     type="number"
                                     min={0}
                                     max={3}
+                                    step={1}
+                                    placeholder="—"
                                     disabled={readOnly}
                                     className="w-16 h-7 text-xs shrink-0"
-                                    value={gad[i] ?? 0}
+                                    value={gad[i] ?? ''}
                                     onChange={e => {
                                         const next = [...gad]
-                                        next[i] = Math.min(3, Math.max(0, Number(e.target.value) || 0))
+                                        const rawVal = e.target.value
+                                        const parsed = Number(rawVal)
+                                        next[i] =
+                                            rawVal === '' || !Number.isFinite(parsed)
+                                                ? undefined
+                                                : Math.min(3, Math.max(0, Math.trunc(parsed)))
                                         onChange({ ...data, gad7: next })
                                     }}
                                 />

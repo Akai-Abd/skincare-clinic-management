@@ -42,7 +42,10 @@ export async function createConsentSigningLink(consentFormId: string, ttlHours =
         expires_at: expiresAt,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error creating consent signing token:', error)
+        return { success: false, error: 'Failed to create signing link' }
+    }
 
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
@@ -117,7 +120,8 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
     })
 
     if (error || !data) {
-        return { success: false, error: error?.message || 'Failed to submit signature' }
+        if (error) console.error('Error submitting public consent signature:', error)
+        return { success: false, error: 'Failed to submit signature' }
     }
     return data as { success: boolean; error?: string }
 }
@@ -220,7 +224,8 @@ export async function createPublicBooking(raw: z.input<typeof publicBookingSchem
     })
 
     if (error || !data) {
-        return { success: false, error: error?.message || 'Booking failed' }
+        if (error) console.error('Error creating public booking:', error)
+        return { success: false, error: 'Booking failed' }
     }
     return data as {
         success: boolean
@@ -279,7 +284,8 @@ export async function acceptClinicInvitation(rawToken: string) {
     })
 
     if (error || !data) {
-        return { success: false, error: error?.message || 'Could not accept invitation' }
+        if (error) console.error('Error accepting clinic invitation:', error)
+        return { success: false, error: 'Could not accept invitation' }
     }
     const result = data as { success: boolean; error?: string; clinic_id?: string }
     if (result.success && result.clinic_id) {

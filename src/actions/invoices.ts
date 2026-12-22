@@ -32,46 +32,29 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
     }
 
     const data = parsed.data
-    const subtotal = data.items.reduce((acc, item) => acc + item.quantity * item.unit_price, 0)
     const invoiceNumber = `INV-${crypto.randomUUID().split('-')[0].toUpperCase()}`
 
-    const { data: invoice, error: invError } = await guard.supabase
-        .from('invoices')
-        .insert({
-            clinic_id: guard.ctx.clinicId,
-            patient_id: data.patient_id,
-            doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
-            invoice_number: invoiceNumber,
-            currency: guard.ctx.clinic.currency,
-            subtotal,
-            total: subtotal,
-            amount_paid: data.status === 'paid' ? subtotal : 0,
-            status: data.status,
-            payment_status: data.status === 'paid' ? 'paid' : 'pending',
-            payment_method: data.payment_method,
-            notes: data.notes || null,
-        })
-        .select('id')
-        .single()
+    const { data: rpcRes, error: rpcError } = await guard.supabase.rpc('create_invoice_atomic', {
+        p_clinic_id: guard.ctx.clinicId,
+        p_patient_id: data.patient_id,
+        p_doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
+        p_invoice_number: invoiceNumber,
+        p_currency: guard.ctx.clinic.currency,
+        p_status: data.status,
+        p_payment_method: data.payment_method,
+        p_notes: data.notes || null,
+        p_items: data.items,
+    })
 
-    if (invError || !invoice) {
-        return { success: false, error: invError?.message || 'Failed to create invoice' }
-    }
-
-    const itemsToInsert = data.items.map(item => ({
-        invoice_id: invoice.id,
-        description: item.description,
-        quantity: item.quantity,
-        unit_price: item.unit_price,
-        total: item.quantity * item.unit_price,
-    }))
-
-    const { error: itemsError } = await guard.supabase
-        .from('invoice_items')
-        .insert(itemsToInsert)
-
-    if (itemsError) {
-        return { success: false, error: itemsError.message }
+    const result = rpcRes as { success?: boolean; id?: string; error?: string } | null
+    if (rpcError || !result?.success || !result.id) {
+        if (rpcError) {
+            console.error('Error creating invoice:', rpcError)
+        }
+        return {
+            success: false,
+            error: result?.error || 'Failed to create invoice',
+        }
     }
 
     await logAuditEvent(guard.supabase, {
@@ -79,10 +62,10 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
         actorUserId: guard.ctx.userId,
         action: 'create',
         resourceType: 'invoice',
-        resourceId: invoice.id,
+        resourceId: result.id,
     })
 
     revalidatePath('/billing')
     revalidatePath('/analytics')
-    return { success: true, id: invoice.id }
+    return { success: true, id: result.id }
 }

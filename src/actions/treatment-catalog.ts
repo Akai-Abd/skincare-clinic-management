@@ -57,7 +57,10 @@ export async function createCatalogItem(data: CatalogItemData) {
             category: data.category,
         })
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error creating catalog item:', error)
+        return { error: 'Failed to create catalog item' }
+    }
 
     revalidatePath('/treatment-catalog')
     return { success: true }
@@ -73,7 +76,7 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
     const durationMinutes = parseOptionalNonNegative(data.duration_minutes, v => Number.parseInt(v, 10))
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
-    const { error } = await guard.supabase
+    const { data: updated, error } = await guard.supabase
         .from('treatment_catalog')
         .update({
             name: data.name,
@@ -84,8 +87,14 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
         })
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error updating catalog item:', error)
+        return { error: 'Failed to update catalog item' }
+    }
+    if (!updated) return { error: 'Catalog item not found' }
 
     revalidatePath('/treatment-catalog')
     return { success: true }
@@ -95,13 +104,19 @@ export async function deleteCatalogItem(id: string) {
     const guard = await requireClinicContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
 
-    const { error } = await guard.supabase
+    const { data: deleted, error } = await guard.supabase
         .from('treatment_catalog')
         .delete()
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { error: error.message }
+    if (error) {
+        console.error('Error deleting catalog item:', error)
+        return { error: 'Failed to delete catalog item' }
+    }
+    if (!deleted) return { error: 'Catalog item not found' }
 
     revalidatePath('/treatment-catalog')
     return { success: true }

@@ -17,7 +17,7 @@ function getRollingWindowStart(days: number, timeZone: string): { iso: string; d
 
 export default async function AnalyticsPage() {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
 
     if (!ctx.permissions.has('analytics:read')) {
         return (
@@ -60,16 +60,28 @@ export default async function AnalyticsPage() {
     let pending = 0
     for (const inv of invRows) {
         const total = Math.max(0, Number(inv.total || 0))
-        const rawState = String(inv.payment_status || inv.status || '').toLowerCase()
-        if (rawState === 'cancelled' || rawState === 'void' || rawState === 'refunded') {
+        const rawStatus = String(inv.status || '').toLowerCase()
+        const rawPayStatus = String(inv.payment_status || '').toLowerCase()
+        if (
+            rawStatus === 'cancelled' ||
+            rawStatus === 'void' ||
+            rawStatus === 'refunded' ||
+            rawStatus === 'draft' ||
+            rawPayStatus === 'cancelled' ||
+            rawPayStatus === 'void' ||
+            rawPayStatus === 'refunded'
+        ) {
             continue
         }
-        const paid =
+        const rawState = rawPayStatus || rawStatus
+        const rawPaid =
             inv.amount_paid !== null && inv.amount_paid !== undefined
                 ? Math.max(0, Number(inv.amount_paid || 0))
-                : rawState === 'paid' || rawState === 'settled'
-                  ? total
-                  : 0
+                : 0
+        const paid =
+            rawPaid === 0 && (rawState === 'paid' || rawState === 'settled')
+                ? total
+                : rawPaid
         collected += Math.min(total, paid)
         pending += Math.max(0, total - paid)
     }

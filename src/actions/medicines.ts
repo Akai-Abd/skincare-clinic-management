@@ -33,7 +33,10 @@ export async function createMedicine(raw: z.infer<typeof createMedicineSchema>) 
         description: parsed.data.description || null,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error creating medicine:', error)
+        return { success: false, error: 'Failed to create medicine' }
+    }
 
     revalidatePath('/medicines')
     return { success: true }

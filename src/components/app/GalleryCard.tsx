@@ -64,8 +64,8 @@ export function GalleryCard({ item }: GalleryCardProps) {
                 <div className="aspect-square bg-muted rounded-md overflow-hidden relative group">
                     {primary ? (
                         <>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
                             {displayUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
                                 <img
                                     src={displayUrl}
                                     alt={`${label} photo`}

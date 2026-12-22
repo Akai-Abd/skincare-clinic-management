@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Live Queue' }
 
 export default async function QueuePage() {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('queue:manage')) {
         return (
             <div className="p-6">
@@ -56,9 +56,11 @@ export default async function QueuePage() {
                     <Button variant="outline" asChild>
                         <Link href="/appointments"><Calendar className="w-4 h-4 mr-2" /> Calendar</Link>
                     </Button>
-                    <Button asChild>
-                        <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> Start Encounter</Link>
-                    </Button>
+                    {ctx.permissions.has('encounters:write') && (
+                        <Button asChild>
+                            <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> Start Encounter</Link>
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -91,13 +93,15 @@ export default async function QueuePage() {
                                                 </div>
                                                 {item.is_telehealth && <Badge variant="outline" className="text-[10px]">Video</Badge>}
                                             </div>
-                                            <div className="flex gap-2">
-                                                <Button size="sm" variant="outline" className="w-full h-7 text-xs" asChild>
-                                                    <Link href={`/encounters/new?patientId=${item.patient_id}&appointmentId=${item.id}`}>
-                                                        <Stethoscope className="w-3 h-3 mr-1" /> Consult
-                                                    </Link>
-                                                </Button>
-                                            </div>
+                                            {ctx.permissions.has('encounters:write') && (
+                                                <div className="flex gap-2">
+                                                    <Button size="sm" variant="outline" className="w-full h-7 text-xs" asChild>
+                                                        <Link href={`/encounters/new?patientId=${item.patient_id}&appointmentId=${item.id}`}>
+                                                            <Stethoscope className="w-3 h-3 mr-1" /> Consult
+                                                        </Link>
+                                                    </Button>
+                                                </div>
+                                            )}
                                         </div>
                                     )
                                 })

@@ -13,7 +13,7 @@ export default async function EncounterDetailPage({
     params: Promise<{ id: string }>
 }) {
     const ctx = await getActiveClinicContext()
-    if (!ctx) return redirect('/login')
+    if (!ctx) return redirect('/onboarding')
     if (!ctx.permissions.has('encounters:read')) {
         return (
             <div className="p-6">
@@ -74,6 +74,7 @@ export default async function EncounterDetailPage({
                 enabledSpecialties={ctx.specialtyKeys}
                 canViewConfidential={ctx.permissions.has('encounters:confidential')}
                 canSign={ctx.permissions.has('encounters:sign')}
+                canWrite={ctx.permissions.has('encounters:write')}
                 existingEncounter={{
                     id: encounter.id,
                     patient_id: encounter.patient_id,

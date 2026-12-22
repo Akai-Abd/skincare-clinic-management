@@ -46,7 +46,10 @@ export async function inviteTeamMember(raw: z.infer<typeof inviteSchema>) {
         expires_at: expiresAt,
     })
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error creating invitation:', error)
+        return { success: false, error: 'Failed to create invitation' }
+    }
 
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
@@ -108,18 +111,33 @@ export async function updateMemberRole(
         }
     }
 
-    const { error } = await guard.supabase
+    const resolvedIsProvider =
+        parsedRole.data === 'doctor'
+            ? true
+            : parsedRole.data === 'clinic_owner'
+              ? isProvider
+              : false
+
+    const { data: updated, error } = await guard.supabase
         .from('clinic_memberships')
         .update({
             role: parsedRole.data,
-            is_provider: isProvider || parsedRole.data === 'doctor',
+            is_provider: resolvedIsProvider,
             status: parsedStatus.data,
             updated_at: new Date().toISOString(),
         })
         .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error updating team member:', error)
+        return { success: false, error: 'Failed to update team member' }
+    }
+    if (!updated) {
+        return { success: false, error: 'Membership not found or update denied' }
+    }
 
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
@@ -141,13 +159,21 @@ export async function revokeInvitation(invitationId: string) {
     const parsedId = z.string().uuid().safeParse(invitationId)
     if (!parsedId.success) return { success: false, error: 'Invalid invitation ID' }
 
-    const { error } = await guard.supabase
+    const { data: deleted, error } = await guard.supabase
         .from('clinic_invitations')
         .delete()
         .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
 
-    if (error) return { success: false, error: error.message }
+    if (error) {
+        console.error('Error revoking invitation:', error)
+        return { success: false, error: 'Failed to revoke invitation' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Invitation not found' }
+    }
 
     revalidatePath('/team')
     return { success: true }

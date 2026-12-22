@@ -56,7 +56,8 @@ export function PatientPortalClient() {
         setLoadError(null)
         const linkRes = await supabase.rpc('link_patient_portal_user')
         if (linkRes.error) {
-            setLoadError(linkRes.error.message || 'Could not link patient portal records')
+            console.error('Error linking patient portal records:', linkRes.error)
+            setLoadError('Could not link patient portal records. Please try again shortly.')
             toast.error('Could not sync patient portal access')
         }
         const [pRes, aRes, rxRes, oRes, resRes, iRes, cRes, certRes] = await Promise.all([
@@ -192,7 +193,7 @@ export function PatientPortalClient() {
                 </div>
 
                 {loadError && (
-                    <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
+                    <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-200">
                         {loadError}
                     </div>
                 )}
