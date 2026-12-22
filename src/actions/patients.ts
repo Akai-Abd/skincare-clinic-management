@@ -1,7 +1,8 @@
 'use server'
 
-import { createClient, getAuthUser } from "@/lib/supabase/server"
-import { revalidatePath } from "next/cache"
+import { revalidatePath } from 'next/cache'
+import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { logAuditEvent } from '@/lib/audit'
 
 export interface SavePatientInput {
     id?: string
@@ -20,17 +21,14 @@ export interface SavePatientInput {
 }
 
 export async function savePatient(input: SavePatientInput) {
-    const [supabase, user] = await Promise.all([
-        createClient(),
-        getAuthUser(),
-    ])
-
-    if (!user) {
-        return { success: false, error: "Not authenticated" }
+    const guard = await requireClinicContext('patients:write')
+    if (!guard.ok) {
+        return { success: false, error: guard.error }
     }
 
     const payload = {
-        doctor_id: user.id,
+        clinic_id: guard.ctx.clinicId,
+        doctor_id: guard.ctx.userId,
         full_name: input.full_name,
         phone: input.phone,
         email: input.email || null,
@@ -47,29 +45,45 @@ export async function savePatient(input: SavePatientInput) {
     }
 
     if (input.id) {
-        const { error } = await supabase
+        const { error } = await guard.supabase
             .from('patients')
             .update(payload)
             .eq('id', input.id)
-            .eq('doctor_id', user.id)
+            .eq('clinic_id', guard.ctx.clinicId)
 
         if (error) {
             console.error('Error updating patient:', error)
             return { success: false, error: error.message }
         }
+        await logAuditEvent(guard.supabase, {
+            clinicId: guard.ctx.clinicId,
+            actorUserId: guard.ctx.userId,
+            action: 'update',
+            resourceType: 'patient',
+            resourceId: input.id,
+        })
     } else {
         const patientCode = `PT-${crypto.randomUUID().split('-')[0].toUpperCase()}`
-        const { error } = await supabase
+        const { data: created, error } = await guard.supabase
             .from('patients')
             .insert({
                 ...payload,
                 patient_code: patientCode,
             })
+            .select('id')
+            .single()
 
         if (error) {
             console.error('Error creating patient:', error)
             return { success: false, error: error.message }
         }
+        await logAuditEvent(guard.supabase, {
+            clinicId: guard.ctx.clinicId,
+            actorUserId: guard.ctx.userId,
+            action: 'create',
+            resourceType: 'patient',
+            resourceId: created?.id ?? null,
+        })
     }
 
     revalidatePath('/patients')
@@ -78,25 +92,29 @@ export async function savePatient(input: SavePatientInput) {
 }
 
 export async function deletePatient(id: string) {
-    const [supabase, user] = await Promise.all([
-        createClient(),
-        getAuthUser(),
-    ])
-
-    if (!user) {
-        return { success: false, error: "Not authenticated" }
+    const guard = await requireClinicContext('patients:delete')
+    if (!guard.ok) {
+        return { success: false, error: guard.error }
     }
 
-    const { error } = await supabase
+    const { error } = await guard.supabase
         .from('patients')
         .delete()
         .eq('id', id)
-        .eq('doctor_id', user.id)
+        .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) {
         console.error('Error deleting patient:', error)
         return { success: false, error: error.message }
     }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'patient',
+        resourceId: id,
+    })
 
     revalidatePath('/patients')
     revalidatePath('/dashboard')

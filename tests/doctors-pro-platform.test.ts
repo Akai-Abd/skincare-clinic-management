@@ -27,6 +27,8 @@ import {
     sanitizePhoneNumber,
 } from '../src/lib/whatsapp.ts'
 import { isSafeStoragePath, extractStoragePath } from '../src/lib/storage-urls.ts'
+import { checkRateLimit } from '../src/lib/rate-limit.ts'
+import { scrubPhi, sentryBeforeSendPhiScrubber } from '../src/lib/observability/phi-scrub.ts'
 
 describe("Doctor's Pro brand & defaults", () => {
     it("should default to Doctor's Pro with India/INR regional configuration", () => {
@@ -177,5 +179,38 @@ describe('global whatsapp & storage path security', () => {
             extractStoragePath('https://proj.supabase.co/storage/v1/object/sign/patient-photos/c1/a.png?token=xyz', 'patient-photos'),
             'c1/a.png'
         )
+    })
+})
+
+describe('compliance: rate limiting & PHI scrubbing', () => {
+    it('should enforce in-memory sliding-window rate limits cleanly', async () => {
+        const key = `unit-test-${Date.now()}`
+        const first = await checkRateLimit(key, 2, 60)
+        const second = await checkRateLimit(key, 2, 60)
+        const third = await checkRateLimit(key, 2, 60)
+        assert.equal(first.allowed, true)
+        assert.equal(second.allowed, true)
+        assert.equal(third.allowed, false)
+        assert.equal(third.remaining, 0)
+    })
+
+    it('should scrub sensitive PHI/PII keys, emails, phones, and base64 signatures', () => {
+        const scrubbed = sentryBeforeSendPhiScrubber({
+            message: 'Failed for patient john@example.com phone +91 98765 43210',
+            extra: {
+                full_name: 'Jane Doe',
+                signature_data: 'data:image/png;base64,iVBORw0KGgoAAAANS',
+                allergies: 'Penicillin',
+                statusCode: 500,
+            },
+        })
+        assert.equal((scrubbed.extra as Record<string, unknown>).full_name, '[REDACTED]')
+        assert.equal((scrubbed.extra as Record<string, unknown>).signature_data, '[REDACTED]')
+        assert.equal((scrubbed.extra as Record<string, unknown>).allergies, '[REDACTED]')
+        assert.equal((scrubbed.extra as Record<string, unknown>).statusCode, 500)
+        assert.ok(String(scrubbed.message).includes('[REDACTED_EMAIL]'))
+        assert.ok(String(scrubbed.message).includes('[REDACTED_PHONE]'))
+        const inline = scrubPhi('img=data:image/png;base64,AAAA1111==')
+        assert.equal(inline, 'img=[REDACTED_IMAGE]')
     })
 })

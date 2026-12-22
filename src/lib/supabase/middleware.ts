@@ -20,6 +20,7 @@ function getPublicPaths() {
         '/book',
         '/consent',
         '/rx/verify',
+        '/portal',
         '/api/health',
     ]
     if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_SETUP === 'true') {

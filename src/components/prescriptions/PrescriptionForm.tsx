@@ -18,7 +18,8 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { createClient } from "@/lib/supabase/client"
-import { Loader2, Plus, Trash2, Save } from "lucide-react"
+import { createPrescriptionAtomic } from "@/actions/prescriptions"
+import { Loader2, Plus, Trash2, Save, AlertTriangle } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Medicine } from "@/types"
@@ -42,6 +43,8 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
     const supabase = createClient()
     const [loading, setLoading] = useState(false)
     const [medicines, setMedicines] = useState<Medicine[]>([])
+    const [allergyWarning, setAllergyWarning] = useState<string | null>(null)
+    const [overrideReason, setOverrideReason] = useState("")
 
     // Fetch medicines for dropdown
     useEffect(() => {
@@ -67,45 +70,41 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
 
     async function onSubmit(data: PrescriptionFormValues) {
         setLoading(true)
+        setAllergyWarning(null)
         try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error("Not authenticated")
+            const res = await createPrescriptionAtomic({
+                patient_id: patientId,
+                appointment_id: appointmentId || null,
+                notes: data.notes,
+                allergy_override_reason: overrideReason.trim() || undefined,
+                items: data.items.map(item => ({
+                    medicine_id: item.medicine_id,
+                    medicine_name:
+                        medicines.find(m => m.id === item.medicine_id)?.name ||
+                        item.medicine_name ||
+                        "Medication",
+                    dosage: item.dosage,
+                    frequency: item.frequency,
+                    duration: item.duration,
+                    instructions: item.instructions,
+                })),
+            })
 
-            // 1. Create Prescription
-            const { data: prescription, error: presError } = await supabase
-                .from('prescriptions')
-                .insert({
-                    patient_id: patientId,
-                    doctor_id: user.id,
-                    appointment_id: appointmentId || null,
-                    notes: data.notes,
-                })
-                .select()
-                .single()
+            if (!res.success || !res.id) {
+                if (res.allergyConflicts && res.allergyConflicts.length > 0) {
+                    setAllergyWarning(res.error || "Severe drug allergy conflict detected.")
+                }
+                toast.error(res.error || "Failed to save prescription")
+                return
+            }
 
-            if (presError) throw presError
-
-            // 2. Create Items
-            const itemsToInsert = data.items.map(item => ({
-                prescription_id: prescription.id,
-                medicine_id: item.medicine_id,
-                medicine_name: medicines.find(m => m.id === item.medicine_id)?.name || "Unknown",
-                dosage: item.dosage,
-                frequency: item.frequency,
-                duration: item.duration,
-                instructions: item.instructions,
-            }))
-
-            const { error: itemsError } = await supabase
-                .from('prescription_items')
-                .insert(itemsToInsert)
-
-            if (itemsError) throw itemsError
-
-            toast.success("Prescription created successfully")
-            router.push(`/prescriptions/${prescription.id}/print`) // Redirect to print view
+            if (res.allergyConflicts && res.allergyConflicts.length > 0) {
+                toast.warning("Prescription saved with documented allergy override")
+            } else {
+                toast.success("Prescription created successfully")
+            }
+            router.push(`/prescriptions/${res.id}/print`)
             router.refresh()
-
         } catch (error: unknown) {
             const msg = error instanceof Error ? error.message : "Failed to save prescription"
             toast.error("Failed to save prescription: " + msg)
@@ -249,6 +248,22 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
                         </Card>
                     ))}
                 </div>
+
+                {allergyWarning && (
+                    <Card className="border-rose-500/60 bg-rose-500/10">
+                        <CardContent className="pt-4 space-y-2">
+                            <p className="text-sm font-medium text-rose-400 flex items-center gap-2">
+                                <AlertTriangle className="h-4 w-4 shrink-0" />
+                                {allergyWarning}
+                            </p>
+                            <Input
+                                placeholder="Document clinical override reason to proceed..."
+                                value={overrideReason}
+                                onChange={e => setOverrideReason(e.target.value)}
+                            />
+                        </CardContent>
+                    </Card>
+                )}
 
                 <div className="flex gap-4">
                     <Button

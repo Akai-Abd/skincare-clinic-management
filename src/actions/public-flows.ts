@@ -1,13 +1,21 @@
 'use server'
 
 import crypto from 'node:crypto'
+import { headers } from 'next/headers'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 function hashToken(raw: string): string {
     return crypto.createHash('sha256').update(raw).digest('hex')
+}
+
+async function getClientKey(prefix: string): Promise<string> {
+    const h = await headers()
+    const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'anon'
+    return `${prefix}:${ip}`
 }
 
 /** Generates a single-use expiring remote consent signing link for patients. */
@@ -43,6 +51,32 @@ export async function createConsentSigningLink(consentFormId: string, ttlHours =
     }
 }
 
+export async function getPublicConsentByToken(rawToken: string) {
+    if (!rawToken || rawToken.length < 16) {
+        return { valid: false, error: 'Signing link is invalid' }
+    }
+    const rl = await checkRateLimit(await getClientKey('consent-get'), 30, 60)
+    if (!rl.allowed) return { valid: false, error: 'Too many requests. Please wait a minute.' }
+
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('get_public_consent_by_token', {
+        p_token_hash: hashToken(rawToken),
+    })
+
+    if (error || !data) {
+        return { valid: false, error: 'Could not load consent form' }
+    }
+    return data as {
+        valid: boolean
+        error?: string
+        title?: string
+        content?: string
+        form_type?: string
+        clinic_name?: string
+        expires_at?: string
+    }
+}
+
 const publicSignSchema = z.object({
     token: z.string().min(16).max(200),
     signed_by_name: z.string().trim().min(2).max(150),
@@ -58,45 +92,156 @@ const publicSignSchema = z.object({
         ),
 })
 
-/** Note: For production unauthenticated writes, execute via a SECURITY DEFINER RPC. */
 export async function submitPublicConsentSignature(raw: z.infer<typeof publicSignSchema>) {
+    const rl = await checkRateLimit(await getClientKey('consent-sign'), 10, 60)
+    if (!rl.allowed) return { success: false, error: 'Too many requests. Please try again shortly.' }
+
     const parsed = publicSignSchema.safeParse(raw)
     if (!parsed.success) {
         return { success: false, error: parsed.error.issues[0]?.message || 'Invalid submission' }
     }
 
     const supabase = await createClient()
-    const tokenHash = hashToken(parsed.data.token)
+    const { data, error } = await supabase.rpc('submit_public_consent_by_token', {
+        p_token_hash: hashToken(parsed.data.token),
+        p_signed_by_name: parsed.data.signed_by_name,
+        p_signature_data: parsed.data.signature_data,
+    })
 
-    const { data: tokenRow } = await supabase
-        .from('consent_signing_tokens')
-        .select('id, consent_form_id, expires_at, used_at')
-        .eq('token_hash', tokenHash)
-        .maybeSingle()
+    if (error || !data) {
+        return { success: false, error: error?.message || 'Failed to submit signature' }
+    }
+    return data as { success: boolean; error?: string }
+}
 
-    if (!tokenRow) return { success: false, error: 'Signing link is invalid or unavailable' }
-    if (tokenRow.used_at) return { success: false, error: 'This consent link has already been used' }
-    if (new Date(tokenRow.expires_at).getTime() < Date.now()) {
-        return { success: false, error: 'This consent link has expired' }
+export interface PublicClinicInfo {
+    id: string
+    name: string
+    slug: string
+    logo_url: string | null
+    address: string | null
+    city: string | null
+    timezone: string
+    currency: string
+    enabled_specialties: string[]
+    doctors: {
+        id: string
+        full_name: string
+        specialization: string
+        slot_duration_minutes: number
+    }[]
+}
+
+export async function getPublicClinicForBooking(slug: string): Promise<PublicClinicInfo | null> {
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('get_public_clinic_for_booking', {
+        p_slug: slug,
+    })
+    if (error || !data) return null
+    return data as PublicClinicInfo
+}
+
+export async function getPublicBookedSlots(slug: string, doctorId: string, date: string) {
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('get_public_booked_slots', {
+        p_slug: slug,
+        p_doctor_id: doctorId,
+        p_date: date,
+    })
+    if (error || !data) return []
+    return data as { appointment_time: string; duration: number }[]
+}
+
+const publicBookingSchema = z.object({
+    slug: z.string().min(2).max(100),
+    doctor_id: z.string().uuid(),
+    patient_name: z.string().trim().min(2).max(120),
+    patient_phone: z.string().trim().min(7).max(25),
+    patient_email: z.string().trim().email().optional().or(z.literal('')),
+    appointment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    appointment_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
+    duration: z.coerce.number().int().min(10).max(120).default(30),
+    notes: z.string().max(500).optional(),
+})
+
+export async function createPublicBooking(raw: z.input<typeof publicBookingSchema>) {
+    const rl = await checkRateLimit(await getClientKey('public-book'), 10, 60)
+    if (!rl.allowed) return { success: false, error: 'Too many booking attempts. Please wait a minute.' }
+
+    const parsed = publicBookingSchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid booking details' }
     }
 
-    const { error: signErr } = await supabase
-        .from('consent_forms')
-        .update({
-            status: 'signed',
-            signed_at: new Date().toISOString(),
-            signed_by_name: parsed.data.signed_by_name,
-            signature_data: parsed.data.signature_data,
-        })
-        .eq('id', tokenRow.consent_form_id)
-        .eq('status', 'pending')
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('create_public_booking', {
+        p_slug: parsed.data.slug,
+        p_doctor_id: parsed.data.doctor_id,
+        p_patient_name: parsed.data.patient_name,
+        p_patient_phone: parsed.data.patient_phone,
+        p_patient_email: parsed.data.patient_email || null,
+        p_date: parsed.data.appointment_date,
+        p_time: parsed.data.appointment_time,
+        p_duration: parsed.data.duration,
+        p_notes: parsed.data.notes || null,
+    })
 
-    if (signErr) return { success: false, error: signErr.message }
+    if (error || !data) {
+        return { success: false, error: error?.message || 'Booking failed' }
+    }
+    return data as {
+        success: boolean
+        error?: string
+        appointment_id?: string
+        token_number?: number
+        appointment_date?: string
+        appointment_time?: string
+    }
+}
 
-    await supabase
-        .from('consent_signing_tokens')
-        .update({ used_at: new Date().toISOString() })
-        .eq('id', tokenRow.id)
+export async function verifyPrescriptionCode(code: string): Promise<{
+    valid: boolean
+    rateLimited?: boolean
+    verification_code?: string
+    issued_at?: string
+    clinic_name?: string
+    doctor_name?: string
+    specialization?: string
+    license_number?: string
+    licensing_body?: string
+}> {
+    const rl = await checkRateLimit(await getClientKey('rx-verify'), 30, 60)
+    if (!rl.allowed) return { valid: false, rateLimited: true }
 
-    return { success: true }
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('verify_prescription_code', {
+        p_code: code.trim(),
+    })
+    if (error || !data) return { valid: false }
+    return data as {
+        valid: boolean
+        verification_code?: string
+        issued_at?: string
+        clinic_name?: string
+        doctor_name?: string
+        specialization?: string
+        license_number?: string
+        licensing_body?: string
+    }
+}
+
+export async function acceptClinicInvitation(rawToken: string) {
+    const user = await getAuthUser()
+    if (!user) return { success: false, error: 'Please sign in first to accept this invitation' }
+    if (!rawToken || rawToken.length < 16) return { success: false, error: 'Invalid invitation link' }
+
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('accept_clinic_invitation', {
+        p_token_hash: hashToken(rawToken),
+    })
+
+    if (error || !data) {
+        return { success: false, error: error?.message || 'Could not accept invitation' }
+    }
+    return data as { success: boolean; error?: string; clinic_id?: string }
 }

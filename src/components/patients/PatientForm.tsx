@@ -24,6 +24,8 @@ import { Loader2, Camera, X } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Patient } from "@/types"
 import { savePatient } from '@/actions/patients'
+import { getSignedPatientPhotoUrl, uploadPrivatePatientPhoto } from '@/actions/storage-signed'
+import { useEffect } from 'react'
 
 const patientSchema = z.object({
     full_name: z.string().min(2, { message: "Name must be at least 2 characters." }),
@@ -51,8 +53,19 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
     const supabase = createClient()
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [photoFile, setPhotoFile] = useState<File | null>(null)
-    const [photoPreview, setPhotoPreview] = useState<string | null>(initialData?.profile_photo_url || null)
+    const [photoPreview, setPhotoPreview] = useState<string | null>(null)
     const [removePhoto, setRemovePhoto] = useState(false)
+
+    useEffect(() => {
+        if (!initialData?.profile_photo_url) return
+        let cancelled = false
+        getSignedPatientPhotoUrl(initialData.profile_photo_url).then(signed => {
+            if (!cancelled && signed) setPhotoPreview(signed)
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [initialData?.profile_photo_url])
 
     const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0]
@@ -122,52 +135,21 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 }
             }
 
-            // Handle photo upload
+            // Handle private photo upload (clinic-scoped, signed URL access only)
             let profilePhotoUrl = initialData?.profile_photo_url || null
 
             if (photoFile) {
-                const mimeToExt: Record<string, string> = {
-                    'image/jpeg': 'jpg',
-                    'image/png': 'png',
-                    'image/webp': 'webp',
-                    'image/gif': 'gif',
-                }
-                const fileExt = mimeToExt[photoFile.type] || 'jpg'
-                const filePath = `${user.id}/${initialData?.id || crypto.randomUUID()}.${fileExt}`
+                const uploadFd = new FormData()
+                uploadFd.append('file', photoFile)
+                if (initialData?.id) uploadFd.append('patientId', initialData.id)
 
-                // Delete old photo if replacing and inside current doctor's folder
-                if (initialData?.profile_photo_url) {
-                    const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]?.split('?')[0]
-                    if (oldPath) {
-                        const decodedOld = decodeURIComponent(oldPath)
-                        if (decodedOld.startsWith(`${user.id}/`) && !decodedOld.includes('..')) {
-                            await supabase.storage.from('patient-photos').remove([decodedOld])
-                        }
-                    }
-                }
-
-                const { error: uploadError } = await supabase.storage
-                    .from('patient-photos')
-                    .upload(filePath, photoFile, { contentType: photoFile.type, upsert: true })
-
-                if (uploadError) {
-                    toast.error('Failed to upload photo: ' + uploadError.message)
+                const uploaded = await uploadPrivatePatientPhoto(uploadFd)
+                if (!uploaded.success || !uploaded.path) {
+                    toast.error('Failed to upload photo: ' + (uploaded.error || 'Unknown error'))
                     return
                 }
-
-                const { data: publicUrlData } = supabase.storage
-                    .from('patient-photos')
-                    .getPublicUrl(filePath)
-
-                profilePhotoUrl = publicUrlData.publicUrl
+                profilePhotoUrl = uploaded.path
             } else if (removePhoto && initialData?.profile_photo_url) {
-                const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]?.split('?')[0]
-                if (oldPath) {
-                    const decodedOld = decodeURIComponent(oldPath)
-                    if (decodedOld.startsWith(`${user.id}/`) && !decodedOld.includes('..')) {
-                        await supabase.storage.from('patient-photos').remove([decodedOld])
-                    }
-                }
                 profilePhotoUrl = null
             }
 
