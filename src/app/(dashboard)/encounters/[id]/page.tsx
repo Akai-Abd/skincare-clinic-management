@@ -31,7 +31,7 @@ export default async function EncounterDetailPage({
     }
     const supabase = await createClient()
 
-    const [{ data: encounter }, { data: patients }, { data: addenda }, { data: confidentialNotes }] = await Promise.all([
+    const [{ data: encounter }, { data: patients }, { data: addenda }, confidentialResult] = await Promise.all([
         supabase
             .from('encounters')
             .select('id, clinic_id, patient_id, doctor_id, appointment_id, location_id, specialty_key, visit_type, encounter_date, chief_complaint, history_of_present_illness, subjective, objective, assessment, plan, specialty_data, status, signed_at, signed_by, follow_up_date, follow_up_instructions, created_by, created_at, updated_at')
@@ -52,8 +52,14 @@ export default async function EncounterDetailPage({
             .order('created_at', { ascending: false }),
         ctx.permissions.has('encounters:confidential')
             ? supabase.rpc('get_encounter_confidential_notes', { p_encounter_id: id })
-            : Promise.resolve({ data: null }),
+            : Promise.resolve({ data: null, error: null }),
     ])
+
+    const confidentialLoadFailed = ctx.permissions.has('encounters:confidential') && Boolean(confidentialResult.error)
+    if (confidentialLoadFailed) {
+        console.error('Error loading confidential encounter notes:', confidentialResult.error)
+    }
+    const confidentialNotes = confidentialResult.data
 
     if (!encounter) notFound()
 
@@ -76,6 +82,7 @@ export default async function EncounterDetailPage({
                 patients={patientList}
                 enabledSpecialties={ctx.specialtyKeys}
                 canViewConfidential={ctx.permissions.has('encounters:confidential')}
+                confidentialLoadFailed={confidentialLoadFailed}
                 canSign={ctx.permissions.has('encounters:sign')}
                 canWrite={ctx.permissions.has('encounters:write')}
                 existingEncounter={{
@@ -88,7 +95,7 @@ export default async function EncounterDetailPage({
                     objective: encounter.objective,
                     assessment: encounter.assessment,
                     plan: encounter.plan,
-                    confidential_notes: ctx.permissions.has('encounters:confidential')
+                    confidential_notes: ctx.permissions.has('encounters:confidential') && !confidentialLoadFailed
                         ? (typeof confidentialNotes === 'string' ? confidentialNotes : null)
                         : null,
                     specialty_data: (encounter.specialty_data as Record<string, unknown>) || {},

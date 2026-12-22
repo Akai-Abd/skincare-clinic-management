@@ -3,8 +3,25 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
-import { checkAllergyConflicts, type AllergyRecord } from "@/lib/clinical/safety"
+import { checkAllergyConflicts } from "@/lib/clinical/safety"
+import { fetchActivePatientAllergies } from "@/lib/clinical/allergies"
 import { logAuditEvent } from "@/lib/audit"
+
+const uuidSchema = z.string().uuid()
+
+const addTreatmentMedicineSchema = z.object({
+    treatment_id: uuidSchema,
+    patient_id: uuidSchema.optional().or(z.literal('')),
+    medicine_name: z.string().trim().min(1, 'Medicine name is required').max(200),
+    medicine_type: z.string().max(100).optional(),
+    dosage: z.string().max(100).optional(),
+    frequency: z.string().max(100).optional(),
+    duration: z.string().max(100).optional(),
+    timing: z.array(z.string().max(50)).max(20).optional(),
+    special_instructions: z.string().max(1000).optional(),
+    quantity: z.string().max(100).optional(),
+    allergy_override_reason: z.string().max(500).optional(),
+})
 
 export async function getMedicinesForTreatment(treatmentId: string) {
     const guard = await requireClinicContext('treatments:read')
@@ -49,57 +66,34 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
     const guard = await requireClinicContext('treatments:write')
     if (!guard.ok) return { error: guard.error }
 
-    if (!z.string().uuid().safeParse(data.treatment_id).success) {
-        return { error: 'Invalid treatment ID' }
+    const parsed = addTreatmentMedicineSchema.safeParse(data)
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message || 'Invalid medicine details' }
     }
-    if (!data.medicine_name?.trim()) {
-        return { error: 'Medicine name is required' }
-    }
+    const input = parsed.data
 
     const { data: treatment } = await guard.supabase
         .from('treatments')
         .select('id, patient_id')
-        .eq('id', data.treatment_id)
+        .eq('id', input.treatment_id)
         .eq('clinic_id', guard.ctx.clinicId)
         .maybeSingle()
     if (!treatment) return { error: 'Treatment not found in active clinic' }
 
-    // Check active structured + legacy allergies before adding treatment medication
-    const [{ data: structuredAllergies }, { data: patientRow }] = await Promise.all([
-        guard.supabase
-            .from('patient_allergies')
-            .select('allergen, severity, status')
-            .eq('patient_id', treatment.patient_id)
-            .eq('clinic_id', guard.ctx.clinicId)
-            .eq('status', 'active'),
-        guard.supabase
-            .from('patients')
-            .select('allergies')
-            .eq('id', treatment.patient_id)
-            .eq('clinic_id', guard.ctx.clinicId)
-            .maybeSingle(),
-    ])
-
-    const allergyList: AllergyRecord[] = [...((structuredAllergies ?? []) as AllergyRecord[])]
-    if (patientRow?.allergies) {
-        const legacy = Array.isArray(patientRow.allergies)
-            ? patientRow.allergies
-            : String(patientRow.allergies)
-                  .split(',')
-                  .map(s => s.trim())
-                  .filter(Boolean)
-        for (const allergen of legacy) {
-            if (!allergyList.some(a => a.allergen.toLowerCase() === allergen.toLowerCase())) {
-                allergyList.push({ allergen, severity: 'moderate', status: 'active' })
-            }
-        }
+    const allergyRes = await fetchActivePatientAllergies(
+        guard.supabase,
+        guard.ctx.clinicId,
+        treatment.patient_id
+    )
+    if (!allergyRes.ok) {
+        return { error: allergyRes.error }
     }
 
-    const conflicts = checkAllergyConflicts(allergyList, [data.medicine_name.trim()])
+    const conflicts = checkAllergyConflicts(allergyRes.allergies, [input.medicine_name])
     const severeConflicts = conflicts.filter(
         c => c.severity === 'severe' || c.severity === 'life_threatening'
     )
-    if (severeConflicts.length > 0 && !data.allergy_override_reason?.trim()) {
+    if (severeConflicts.length > 0 && !input.allergy_override_reason?.trim()) {
         return {
             error: `Blocking allergy conflict: ${severeConflicts[0].medicineName} (${severeConflicts[0].reason}). Document an override reason to proceed.`,
             allergyConflicts: conflicts,
@@ -111,19 +105,14 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
         .insert({
             treatment_id: treatment.id,
             patient_id: treatment.patient_id,
-            medicine_name: data.medicine_name.trim(),
-            medicine_type: data.medicine_type,
-            dosage: data.dosage,
-            frequency: data.frequency,
-            duration: data.duration,
-            timing: data.timing,
-            special_instructions:
-                data.allergy_override_reason?.trim()
-                    ? [data.special_instructions, `Allergy override: ${data.allergy_override_reason.trim()}`]
-                          .filter(Boolean)
-                          .join(' | ')
-                    : data.special_instructions,
-            quantity: data.quantity,
+            medicine_name: input.medicine_name,
+            medicine_type: input.medicine_type,
+            dosage: input.dosage,
+            frequency: input.frequency,
+            duration: input.duration,
+            timing: input.timing,
+            special_instructions: input.special_instructions,
+            quantity: input.quantity,
         })
         .select()
         .single()
@@ -139,16 +128,23 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
         action: conflicts.length > 0 ? 'override' : 'create',
         resourceType: 'treatment_medicine',
         resourceId: created?.id ?? treatment.id,
-        metadata: { conflictCount: conflicts.length },
+        metadata: {
+            conflictCount: conflicts.length,
+            overrideDocumented: Boolean(input.allergy_override_reason?.trim()),
+        },
     })
 
-    revalidatePath(`/treatments/${data.treatment_id}`)
+    revalidatePath(`/treatments/${input.treatment_id}`)
     return { success: true, data: created, allergyConflicts: conflicts }
 }
 
 export async function removeMedicineFromTreatment(id: string, treatmentId: string) {
     const guard = await requireClinicContext('treatments:write')
     if (!guard.ok) return { error: guard.error }
+
+    if (!uuidSchema.safeParse(id).success || !uuidSchema.safeParse(treatmentId).success) {
+        return { error: 'Invalid identifier' }
+    }
 
     const { data: treatment } = await guard.supabase
         .from('treatments')

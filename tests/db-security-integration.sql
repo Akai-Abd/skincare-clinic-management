@@ -325,43 +325,92 @@ DO $$
 DECLARE
     v_suspended_visible INTEGER;
     v_res JSONB;
+    v_blocked BOOLEAN;
+    v_rows INTEGER;
 BEGIN
     SELECT COUNT(*) INTO v_suspended_visible FROM public.doctors WHERE id = '00000000-0000-0000-0000-000000000004';
     IF v_suspended_visible <> 0 THEN
         RAISE EXCEPTION 'FAIL: suspended colleague visible via Doctors RLS policy';
     END IF;
 
+    v_blocked := false;
     BEGIN
         UPDATE public.clinic_memberships
         SET role = 'clinic_owner'
         WHERE clinic_id = '10000000-0000-0000-0000-000000000001'
           AND user_id = '00000000-0000-0000-0000-000000000002';
-        IF FOUND THEN
-            RAISE EXCEPTION 'FAIL: clinic_admin escalated to clinic_owner';
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN
+            v_blocked := true;
         END IF;
-    EXCEPTION WHEN insufficient_privilege OR raise_exception THEN
-        NULL;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%owner%' OR SQLERRM LIKE '%role%' OR SQLERRM LIKE '%permission%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: clinic_admin escalated to clinic_owner';
+    END IF;
 
+    v_blocked := false;
     BEGIN
         UPDATE public.clinic_memberships
         SET permissions_override = '{"encounters:sign": true}'::jsonb
         WHERE clinic_id = '10000000-0000-0000-0000-000000000001'
           AND user_id = '00000000-0000-0000-0000-000000000002';
-        IF FOUND THEN
-            RAISE EXCEPTION 'FAIL: clinic_admin modified permissions_override';
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN
+            v_blocked := true;
         END IF;
-    EXCEPTION WHEN raise_exception THEN
-        NULL;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%permission overrides%' OR SQLERRM LIKE '%clinic owner%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: clinic_admin modified permissions_override';
+    END IF;
 
+    v_blocked := false;
     BEGIN
         INSERT INTO public.clinic_memberships (clinic_id, user_id, role, status, permissions_override)
         VALUES ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'receptionist', 'active', '{"encounters:sign": true}'::jsonb);
-        RAISE EXCEPTION 'FAIL: clinic_admin inserted membership with permissions_override!';
-    EXCEPTION WHEN insufficient_privilege OR raise_exception THEN
-        NULL;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%permission overrides%' OR SQLERRM LIKE '%clinic owner%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: clinic_admin inserted membership with permissions_override!';
+    END IF;
+
+    -- Self-invitation by clinic_admin must be blocked
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.clinic_invitations (clinic_id, email, role, is_provider, token_hash, invited_by, expires_at)
+        VALUES ('10000000-0000-0000-0000-000000000001', 'admin-a@example.com', 'doctor', true, 'hash-self-promo', '00000000-0000-0000-0000-000000000002', now() + interval '7 days');
+    EXCEPTION WHEN raise_exception THEN
+        IF SQLERRM LIKE '%invite themselves%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: clinic_admin created self-promotion invitation!';
+    END IF;
 
     -- Mismatched invite error must NOT leak invited email address
     v_res := public.accept_clinic_invitation('hash-susp-test');
@@ -391,48 +440,106 @@ SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 DO $$
 DECLARE
     v_res JSONB;
+    v_blocked BOOLEAN;
+    v_rows INTEGER;
 BEGIN
+    v_blocked := false;
     BEGIN
         INSERT INTO public.treatments (clinic_id, patient_id, doctor_id, treatment_name, treatment_date)
         VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Unauthorized', CURRENT_DATE);
-        RAISE EXCEPTION 'FAIL: medical_assistant inserted treatment!';
     EXCEPTION WHEN insufficient_privilege THEN
-        NULL;
+        v_blocked := true;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: medical_assistant inserted treatment!';
+    END IF;
 
-    -- CRITICAL #2 regression: cannot hijack portal_user_id or move clinic_id
+    -- CRITICAL #2 regression: cannot hijack portal_user_id on UPDATE or INSERT, or move clinic_id
+    v_blocked := false;
     BEGIN
         UPDATE public.patients
         SET portal_user_id = '00000000-0000-0000-0000-000000000005'
         WHERE id = '20000000-0000-0000-0000-000000000001';
-        RAISE EXCEPTION 'FAIL: medical_assistant hijacked patients.portal_user_id!';
-    EXCEPTION WHEN raise_exception OR insufficient_privilege THEN
-        NULL;
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN
+            v_blocked := true;
+        END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%portal link%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: medical_assistant hijacked patients.portal_user_id via UPDATE!';
+    END IF;
 
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.patients (clinic_id, doctor_id, full_name, portal_user_id)
+        VALUES ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Spoofed Portal', '00000000-0000-0000-0000-000000000005');
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%portal link%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: medical_assistant spoofed patients.portal_user_id via INSERT!';
+    END IF;
+
+    v_blocked := false;
     BEGIN
         UPDATE public.patients
         SET clinic_id = '10000000-0000-0000-0000-000000000002'
         WHERE id = '20000000-0000-0000-0000-000000000001';
-        RAISE EXCEPTION 'FAIL: medical_assistant moved patient to another clinic!';
-    EXCEPTION WHEN raise_exception OR insufficient_privilege THEN
-        NULL;
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN
+            v_blocked := true;
+        END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%different clinic%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: medical_assistant moved patient to another clinic!';
+    END IF;
 
     -- CRITICAL #3 regression: cannot SELECT confidential_notes column or call RPC
+    v_blocked := false;
     BEGIN
         PERFORM confidential_notes FROM public.encounters WHERE id = '30000000-0000-0000-0000-000000000001';
-        RAISE EXCEPTION 'FAIL: medical_assistant read encounters.confidential_notes directly!';
     EXCEPTION WHEN insufficient_privilege THEN
-        NULL;
+        v_blocked := true;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: medical_assistant read encounters.confidential_notes directly!';
+    END IF;
 
+    v_blocked := false;
     BEGIN
         PERFORM public.get_encounter_confidential_notes('30000000-0000-0000-0000-000000000001');
-        RAISE EXCEPTION 'FAIL: medical_assistant read confidential notes via RPC!';
     EXCEPTION WHEN raise_exception THEN
-        NULL;
+        IF SQLERRM LIKE '%confidential encounter notes%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: medical_assistant read confidential notes via RPC!';
+    END IF;
 
     -- CRITICAL #1 regression: existing non-owner CAN accept valid role promotion invite
     v_res := public.accept_clinic_invitation('hash-promo-test');
@@ -441,24 +548,37 @@ BEGIN
     END IF;
 
     -- CRITICAL #3 regression: nurse CANNOT insert a pre-signed encounter
+    v_blocked := false;
     BEGIN
         INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, status, signed_by, signed_at)
         VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'signed', '00000000-0000-0000-0000-000000000001', now());
-        RAISE EXCEPTION 'FAIL: nurse inserted pre-signed encounter!';
-    EXCEPTION WHEN raise_exception OR insufficient_privilege THEN
-        NULL;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    WHEN raise_exception THEN
+        IF SQLERRM LIKE '%sign%' OR SQLERRM LIKE '%signed%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: nurse inserted pre-signed encounter!';
+    END IF;
 END $$;
 
--- 12. Doctor impersonation blocked in create_prescription_atomic & mark_invoice_paid_atomic works
+-- 12. Doctor impersonation blocked in create_prescription_atomic & mark_invoice_paid_atomic checks status/payment_status
 SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
 
 DO $$
 DECLARE
     v_inv JSONB;
     v_paid JSONB;
+    v_inv_ref JSONB;
+    v_ref_paid JSONB;
     v_pay_count INTEGER;
+    v_blocked BOOLEAN;
 BEGIN
+    v_blocked := false;
     BEGIN
         PERFORM public.create_prescription_atomic(
             '10000000-0000-0000-0000-000000000001',
@@ -467,10 +587,16 @@ BEGIN
             NULL, NULL, NULL, NULL, NULL, 'RX-IMPERSONATE-TEST',
             '[{"medicine_name":"Test","dosage":"1","frequency":"OD","duration":"1d"}]'::jsonb
         );
-        RAISE EXCEPTION 'FAIL: create_prescription_atomic allowed doctor impersonation!';
     EXCEPTION WHEN raise_exception THEN
-        NULL;
+        IF SQLERRM LIKE '%authenticated prescribing provider%' THEN
+            v_blocked := true;
+        ELSE
+            RAISE;
+        END IF;
     END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: create_prescription_atomic allowed doctor impersonation!';
+    END IF;
 
     -- mark_invoice_paid_atomic creates payment row for pending invoice
     v_inv := public.create_invoice_atomic(
@@ -487,6 +613,20 @@ BEGIN
     SELECT COUNT(*) INTO v_pay_count FROM public.payments WHERE invoice_id = (v_inv->>'id')::UUID AND amount = 300;
     IF v_pay_count <> 1 THEN
         RAISE EXCEPTION 'FAIL: mark_invoice_paid_atomic did not record payment row, got %', v_pay_count;
+    END IF;
+
+    -- mark_invoice_paid_atomic rejects payment_status = 'refunded'
+    v_inv_ref := public.create_invoice_atomic(
+        '10000000-0000-0000-0000-000000000001',
+        '20000000-0000-0000-0000-000000000001',
+        '00000000-0000-0000-0000-000000000001',
+        'INV-REF-TEST', 'INR', 'pending', 'card', 'Refund test',
+        '[{"description":"Consult","quantity":1,"unit_price":100}]'::jsonb
+    );
+    UPDATE public.invoices SET payment_status = 'refunded' WHERE id = (v_inv_ref->>'id')::UUID;
+    v_ref_paid := public.mark_invoice_paid_atomic('10000000-0000-0000-0000-000000000001', (v_inv_ref->>'id')::UUID);
+    IF (v_ref_paid->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: mark_invoice_paid_atomic paid a refunded invoice: %', v_ref_paid;
     END IF;
 END $$;
 

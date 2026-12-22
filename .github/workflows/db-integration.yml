@@ -92,6 +92,7 @@ jobs:
               END;
           $$;
           GRANT USAGE ON SCHEMA public, auth, storage TO anon, authenticated;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
           SQL
 
@@ -158,7 +159,6 @@ jobs:
             echo "Applying $f"
             psql -v ON_ERROR_STOP=1 -f "$f"
           done
-          psql -v ON_ERROR_STOP=1 -c "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;"
 
       - name: Run DB security integration test suite
         run: psql -v ON_ERROR_STOP=1 -f tests/db-security-integration.sql

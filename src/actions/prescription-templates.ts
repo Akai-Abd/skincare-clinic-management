@@ -1,7 +1,11 @@
 'use server'
 
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { logAuditEvent } from "@/lib/audit"
+
+const uuidSchema = z.string().uuid()
 
 export async function getTemplates() {
     const guard = await requireClinicContext('prescriptions:read')
@@ -52,6 +56,7 @@ export async function createTemplate(data: TemplateData) {
 export async function updateTemplate(id: string, data: TemplateData) {
     const guard = await requireClinicContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
+    if (!uuidSchema.safeParse(id).success) return { error: 'Invalid template ID' }
 
     const { data: updated, error } = await guard.supabase
         .from('prescription_templates')
@@ -78,6 +83,7 @@ export async function updateTemplate(id: string, data: TemplateData) {
 export async function deleteTemplate(id: string) {
     const guard = await requireClinicContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
+    if (!uuidSchema.safeParse(id).success) return { error: 'Invalid template ID' }
 
     const { data: deleted, error } = await guard.supabase
         .from('prescription_templates')
@@ -92,6 +98,14 @@ export async function deleteTemplate(id: string) {
         return { error: 'Failed to delete template' }
     }
     if (!deleted) return { error: 'Template not found' }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'prescription_template',
+        resourceId: id,
+    })
 
     revalidatePath('/prescription-templates')
     return { success: true }

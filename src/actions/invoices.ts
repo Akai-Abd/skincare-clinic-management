@@ -82,20 +82,22 @@ export async function markInvoicePaid(invoiceId: string) {
         p_invoice_id: parsedId.data,
     })
 
-    const result = rpcRes as { success?: boolean; error?: string } | null
+    const result = rpcRes as { success?: boolean; error?: string; already_paid?: boolean } | null
     if (rpcError || !result?.success) {
         if (rpcError) console.error('Error marking invoice paid:', rpcError)
         return { success: false, error: result?.error || 'Failed to update invoice' }
     }
 
-    await logAuditEvent(guard.supabase, {
-        clinicId: guard.ctx.clinicId,
-        actorUserId: guard.ctx.userId,
-        action: 'update',
-        resourceType: 'invoice',
-        resourceId: parsedId.data,
-        metadata: { status: 'paid' },
-    })
+    if (!result.already_paid) {
+        await logAuditEvent(guard.supabase, {
+            clinicId: guard.ctx.clinicId,
+            actorUserId: guard.ctx.userId,
+            action: 'update',
+            resourceType: 'invoice',
+            resourceId: parsedId.data,
+            metadata: { status: 'paid' },
+        })
+    }
 
     revalidatePath('/billing')
     revalidatePath(`/billing/${parsedId.data}/print`)

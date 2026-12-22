@@ -3,6 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { logAuditEvent } from '@/lib/audit'
+
+const uuidSchema = z.string().uuid()
 
 const createMedicineSchema = z.object({
     name: z.string().trim().min(2, 'Name is required').max(200),
@@ -37,6 +40,91 @@ export async function createMedicine(raw: z.infer<typeof createMedicineSchema>) 
         console.error('Error creating medicine:', error)
         return { success: false, error: 'Failed to create medicine' }
     }
+
+    revalidatePath('/medicines')
+    return { success: true }
+}
+
+export async function updateMedicine(id: string, raw: z.infer<typeof createMedicineSchema>) {
+    const guard = await requireClinicContext('inventory:write')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    if (!uuidSchema.safeParse(id).success) {
+        return { success: false, error: 'Invalid medicine ID' }
+    }
+
+    const parsed = createMedicineSchema.safeParse(raw)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid medicine data' }
+    }
+
+    const { data: updated, error } = await guard.supabase
+        .from('medicine_catalog')
+        .update({
+            name: parsed.data.name,
+            category: parsed.data.category,
+            stock: parsed.data.stock,
+            unit_price: parsed.data.unit_price,
+            min_stock_alert: parsed.data.min_stock_alert,
+            description: parsed.data.description || null,
+        })
+        .eq('id', id)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
+
+    if (error) {
+        console.error('Error updating medicine:', error)
+        return { success: false, error: 'Failed to update medicine' }
+    }
+    if (!updated) {
+        return { success: false, error: 'Medicine not found or update denied' }
+    }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'update',
+        resourceType: 'medicine_catalog',
+        resourceId: id,
+    })
+
+    revalidatePath('/medicines')
+    revalidatePath(`/medicines/${id}/edit`)
+    return { success: true }
+}
+
+export async function deleteMedicine(id: string) {
+    const guard = await requireClinicContext('inventory:write')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    if (!uuidSchema.safeParse(id).success) {
+        return { success: false, error: 'Invalid medicine ID' }
+    }
+
+    const { data: deleted, error } = await guard.supabase
+        .from('medicine_catalog')
+        .delete()
+        .eq('id', id)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .select('id')
+        .maybeSingle()
+
+    if (error) {
+        console.error('Error deleting medicine:', error)
+        return { success: false, error: 'Failed to delete medicine' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Medicine not found or delete denied' }
+    }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'medicine_catalog',
+        resourceId: id,
+    })
 
     revalidatePath('/medicines')
     return { success: true }

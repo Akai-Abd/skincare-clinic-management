@@ -4,7 +4,7 @@ import { format } from "date-fns"
 import { MoreHorizontal, Trash2, Eye } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { deleteTreatment } from "@/actions/treatments"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -43,21 +43,16 @@ interface PatientTreatmentsListProps {
 
 export function PatientTreatmentsList({ treatments }: PatientTreatmentsListProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [deleteId, setDeleteId] = useState<string | null>(null)
 
     async function handleDelete() {
         if (!deleteId) return
 
         try {
-            const { error } = await supabase
-                .from("treatments")
-                .delete()
-                .eq("id", deleteId)
+            const res = await deleteTreatment(deleteId)
 
-            if (error) {
-                toast.error("Failed to delete treatment")
-                console.error(error)
+            if (!res.success) {
+                toast.error(res.error || "Failed to delete treatment")
                 return
             }
 

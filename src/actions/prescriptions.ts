@@ -4,7 +4,8 @@ import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
-import { checkAllergyConflicts, type AllergyRecord } from '@/lib/clinical/safety'
+import { checkAllergyConflicts } from '@/lib/clinical/safety'
+import { fetchActivePatientAllergies } from '@/lib/clinical/allergies'
 import { logAuditEvent } from '@/lib/audit'
 
 const prescriptionItemSchema = z.object({
@@ -42,41 +43,17 @@ export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescri
 
     const input = parsed.data
 
-    // Fetch structured active allergies + legacy patients.allergies string/array
-    const [{ data: structuredAllergies }, { data: patientRow }] = await Promise.all([
-        guard.supabase
-            .from('patient_allergies')
-            .select('allergen, severity, status')
-            .eq('patient_id', input.patient_id)
-            .eq('clinic_id', guard.ctx.clinicId)
-            .eq('status', 'active'),
-        guard.supabase
-            .from('patients')
-            .select('allergies')
-            .eq('id', input.patient_id)
-            .eq('clinic_id', guard.ctx.clinicId)
-            .maybeSingle(),
-    ])
-
-    const allergyList: AllergyRecord[] = [
-        ...((structuredAllergies ?? []) as AllergyRecord[]),
-    ]
-    if (patientRow?.allergies) {
-        const legacy = Array.isArray(patientRow.allergies)
-            ? patientRow.allergies
-            : String(patientRow.allergies)
-                  .split(',')
-                  .map(s => s.trim())
-                  .filter(Boolean)
-        for (const allergen of legacy) {
-            if (!allergyList.some(a => a.allergen.toLowerCase() === allergen.toLowerCase())) {
-                allergyList.push({ allergen, severity: 'moderate', status: 'active' })
-            }
-        }
+    const allergyRes = await fetchActivePatientAllergies(
+        guard.supabase,
+        guard.ctx.clinicId,
+        input.patient_id
+    )
+    if (!allergyRes.ok) {
+        return { success: false, error: allergyRes.error }
     }
 
     const conflicts = checkAllergyConflicts(
-        allergyList,
+        allergyRes.allergies,
         input.items.map(i => i.medicine_name)
     )
     const severeConflicts = conflicts.filter(

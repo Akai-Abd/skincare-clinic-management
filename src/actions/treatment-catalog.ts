@@ -1,11 +1,18 @@
 'use server'
 
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { logAuditEvent } from "@/lib/audit"
 
-function parseOptionalNonNegative(raw: string | undefined, parser: (v: string) => number): number | null | 'invalid' {
+const uuidSchema = z.string().uuid()
+
+function parseOptionalNonNegative(raw: string | undefined, integerOnly: boolean): number | null | 'invalid' {
     if (!raw || raw.trim() === '') return null
-    const parsed = parser(raw)
+    const trimmed = raw.trim()
+    const pattern = integerOnly ? /^\d+$/ : /^\d+(?:\.\d+)?$/
+    if (!pattern.test(trimmed)) return 'invalid'
+    const parsed = Number(trimmed)
     if (!Number.isFinite(parsed) || parsed < 0) return 'invalid'
     return parsed
 }
@@ -39,10 +46,10 @@ export async function createCatalogItem(data: CatalogItemData) {
     const guard = await requireClinicContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
 
-    const defaultCost = parseOptionalNonNegative(data.default_cost, Number.parseFloat)
+    const defaultCost = parseOptionalNonNegative(data.default_cost, false)
     if (defaultCost === 'invalid') return { error: 'Default cost must be a non-negative number' }
 
-    const durationMinutes = parseOptionalNonNegative(data.duration_minutes, v => Number.parseInt(v, 10))
+    const durationMinutes = parseOptionalNonNegative(data.duration_minutes, true)
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
     const { error } = await guard.supabase
@@ -69,11 +76,12 @@ export async function createCatalogItem(data: CatalogItemData) {
 export async function updateCatalogItem(id: string, data: CatalogItemData) {
     const guard = await requireClinicContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
+    if (!uuidSchema.safeParse(id).success) return { error: 'Invalid catalog item ID' }
 
-    const defaultCost = parseOptionalNonNegative(data.default_cost, Number.parseFloat)
+    const defaultCost = parseOptionalNonNegative(data.default_cost, false)
     if (defaultCost === 'invalid') return { error: 'Default cost must be a non-negative number' }
 
-    const durationMinutes = parseOptionalNonNegative(data.duration_minutes, v => Number.parseInt(v, 10))
+    const durationMinutes = parseOptionalNonNegative(data.duration_minutes, true)
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
     const { data: updated, error } = await guard.supabase
@@ -103,6 +111,7 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
 export async function deleteCatalogItem(id: string) {
     const guard = await requireClinicContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
+    if (!uuidSchema.safeParse(id).success) return { error: 'Invalid catalog item ID' }
 
     const { data: deleted, error } = await guard.supabase
         .from('treatment_catalog')
@@ -117,6 +126,14 @@ export async function deleteCatalogItem(id: string) {
         return { error: 'Failed to delete catalog item' }
     }
     if (!deleted) return { error: 'Catalog item not found' }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'treatment_catalog',
+        resourceId: id,
+    })
 
     revalidatePath('/treatment-catalog')
     return { success: true }

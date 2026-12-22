@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
 import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
+import { logAuditEvent } from "@/lib/audit"
 
 const createTreatmentSchema = z.object({
     patient_id: z.string().uuid(),
@@ -111,4 +112,44 @@ export async function addTreatmentPhotos(
     revalidatePath(`/treatments/${treatmentId}`)
     revalidatePath('/results')
     return { success: true, photos: merged }
+}
+
+export async function deleteTreatment(id: string) {
+    const guard = await requireClinicContext('clinic:manage')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) {
+        return { success: false, error: 'Invalid treatment ID' }
+    }
+
+    const { data: deleted, error } = await guard.supabase
+        .from('treatments')
+        .delete()
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .select('id, patient_id')
+        .maybeSingle()
+
+    if (error) {
+        console.error('Error deleting treatment:', error)
+        return { success: false, error: 'Failed to delete treatment' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Treatment not found or delete denied' }
+    }
+
+    await logAuditEvent(guard.supabase, {
+        clinicId: guard.ctx.clinicId,
+        actorUserId: guard.ctx.userId,
+        action: 'delete',
+        resourceType: 'treatment',
+        resourceId: parsedId.data,
+    })
+
+    revalidatePath('/treatments')
+    if (deleted.patient_id) {
+        revalidatePath(`/patients/${deleted.patient_id}`)
+    }
+    return { success: true }
 }

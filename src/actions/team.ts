@@ -30,6 +30,14 @@ export async function inviteTeamMember(raw: z.infer<typeof inviteSchema>) {
         return { success: false, error: parsed.error.issues[0]?.message || 'Invalid invitation details' }
     }
 
+    if (
+        guard.ctx.role !== 'clinic_owner' &&
+        guard.ctx.userEmail &&
+        parsed.data.email.toLowerCase() === guard.ctx.userEmail.toLowerCase()
+    ) {
+        return { success: false, error: 'Non-owners cannot invite themselves to change their role' }
+    }
+
     const rawToken = crypto.randomBytes(24).toString('base64url')
     const tokenHash = hashToken(rawToken)
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()

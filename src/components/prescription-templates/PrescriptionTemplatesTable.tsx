@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Search, Trash2, Edit } from "lucide-react"
 import { PrescriptionTemplate } from "@/types"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { deleteTemplate } from "@/actions/prescription-templates"
 import { toast } from "sonner"
 import {
     AlertDialog,
@@ -36,20 +36,15 @@ interface PrescriptionTemplatesTableProps {
 
 export function PrescriptionTemplatesTable({ templates: initialTemplates }: PrescriptionTemplatesTableProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [templates, setTemplates] = useState(initialTemplates)
     const [searchQuery, setSearchQuery] = useState("")
 
     async function handleDelete(id: string) {
         try {
-            const { error } = await supabase
-                .from("prescription_templates")
-                .delete()
-                .eq("id", id)
+            const res = await deleteTemplate(id)
 
-            if (error) {
-                toast.error("Failed to delete template")
-                console.error(error)
+            if (res.error) {
+                toast.error(res.error)
                 return
             }
 

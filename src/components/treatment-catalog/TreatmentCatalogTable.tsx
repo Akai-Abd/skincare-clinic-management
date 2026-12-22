@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Search, Trash2, Edit } from "lucide-react"
 import { TreatmentCatalogItem } from "@/types"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { deleteCatalogItem } from "@/actions/treatment-catalog"
 import { toast } from "sonner"
 import {
     AlertDialog,
@@ -36,20 +36,15 @@ interface TreatmentCatalogTableProps {
 
 export function TreatmentCatalogTable({ items: initialItems }: TreatmentCatalogTableProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [items, setItems] = useState(initialItems)
     const [searchQuery, setSearchQuery] = useState("")
 
     async function handleDelete(id: string) {
         try {
-            const { error } = await supabase
-                .from("treatment_catalog")
-                .delete()
-                .eq("id", id)
+            const res = await deleteCatalogItem(id)
 
-            if (error) {
-                toast.error("Failed to delete catalog item")
-                console.error(error)
+            if (res.error) {
+                toast.error(res.error)
                 return
             }
 

@@ -34,6 +34,7 @@ interface EncounterFormProps {
     initialAppointmentId?: string
     enabledSpecialties: string[]
     canViewConfidential: boolean
+    confidentialLoadFailed?: boolean
     canSign: boolean
     canWrite?: boolean
     existingEncounter?: {
@@ -60,6 +61,7 @@ export function EncounterWorkspaceClient({
     initialAppointmentId,
     enabledSpecialties,
     canViewConfidential,
+    confidentialLoadFailed = false,
     canSign,
     canWrite = true,
     existingEncounter,
@@ -142,7 +144,7 @@ export function EncounterWorkspaceClient({
             objective,
             assessment,
             plan,
-            confidential_notes: canViewConfidential ? confidentialNotes : undefined,
+            confidential_notes: canViewConfidential && !confidentialLoadFailed ? confidentialNotes : undefined,
             specialty_data: specialtyData,
             follow_up_date: followUpDate || null,
             follow_up_instructions: followUpInstructions,
@@ -338,13 +340,19 @@ export function EncounterWorkspaceClient({
                                     <Label className="text-rose-400">
                                         Confidential Provider Notes (Hidden from reception / non-clinical staff)
                                     </Label>
-                                    <Textarea
-                                        disabled={isLocked}
-                                        rows={3}
-                                        value={confidentialNotes}
-                                        onChange={e => setConfidentialNotes(e.target.value)}
-                                        placeholder="Sensitive clinical or therapy notes..."
-                                    />
+                                    {confidentialLoadFailed ? (
+                                        <p className="text-xs text-amber-500 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5">
+                                            Confidential notes could not be loaded. Editing is disabled so existing stored notes are not overwritten.
+                                        </p>
+                                    ) : (
+                                        <Textarea
+                                            disabled={isLocked}
+                                            rows={3}
+                                            value={confidentialNotes}
+                                            onChange={e => setConfidentialNotes(e.target.value)}
+                                            placeholder="Sensitive clinical or therapy notes..."
+                                        />
+                                    )}
                                 </div>
                             )}
                         </CardContent>

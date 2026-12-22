@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge"
 import { Search, Trash2, Edit, Download, AlertTriangle } from "lucide-react"
 import { Medicine } from "@/types"
 import { useRouter } from "next/navigation"
-import { createClient } from "@/lib/supabase/client"
+import { deleteMedicine } from "@/actions/medicines"
 import { toast } from "sonner"
 import { exportToCSV } from "@/lib/export-csv"
 import {
@@ -37,20 +37,15 @@ interface MedicinesTableProps {
 
 export function MedicinesTable({ medicines: initialMedicines }: MedicinesTableProps) {
     const router = useRouter()
-    const supabase = createClient()
     const [medicines, setMedicines] = useState(initialMedicines)
     const [searchQuery, setSearchQuery] = useState("")
 
     async function handleDelete(id: string) {
         try {
-            const { error } = await supabase
-                .from("medicine_catalog")
-                .delete()
-                .eq("id", id)
+            const res = await deleteMedicine(id)
 
-            if (error) {
-                toast.error("Failed to delete medicine")
-                console.error(error)
+            if (!res.success) {
+                toast.error(res.error || "Failed to delete medicine")
                 return
             }
 
