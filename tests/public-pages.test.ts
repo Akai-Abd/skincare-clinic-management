@@ -101,3 +101,50 @@ describe('shared public shell & auth footer links', () => {
         assert.match(signup, /min-h-screen/)
     })
 })
+
+describe('legal & governance public pages', () => {
+    const legalPages = [
+        { file: 'src/app/privacy/page.tsx', route: '/privacy' },
+        { file: 'src/app/terms/page.tsx', route: '/terms' },
+        { file: 'src/app/disclaimer/page.tsx', route: '/disclaimer' },
+        { file: 'src/app/cookies/page.tsx', route: '/cookies' },
+    ]
+
+    for (const { file, route } of legalPages) {
+        it(`should render ${route} using PublicInfoShell, APP_LEGAL, metadata, and no forbidden text`, () => {
+            const content = readRepoFile(file)
+            assert.match(content, /export const metadata/)
+            assert.match(content, /PublicInfoShell/)
+            assert.match(content, new RegExp(`currentPath="${route}"`))
+            assert.match(content, /APP_LEGAL/)
+            assert.doesNotMatch(content, /example\.com|TODO/i)
+            assert.doesNotMatch(content, /auth_leaked_password_protection/)
+        })
+    }
+
+    it('should cover Indian privacy laws and Grievance Officer on /privacy', () => {
+        const privacy = readRepoFile('src/app/privacy/page.tsx')
+        assert.match(privacy, /DPDP/)
+        assert.match(privacy, /Information Technology Act/)
+        assert.match(privacy, /Grievance/)
+    })
+
+    it('should cover Indian hospital obligations and jurisdiction on /terms', () => {
+        const terms = readRepoFile('src/app/terms/page.tsx')
+        assert.match(terms, /Clinical Establishments/)
+        assert.match(terms, /India/)
+    })
+
+    it('should state non-medical-advice, emergency, and allergy limits on /disclaimer', () => {
+        const disclaimer = readRepoFile('src/app/disclaimer/page.tsx')
+        assert.match(disclaimer, /not medical advice/i)
+        assert.match(disclaimer, /emergency/i)
+        assert.match(disclaimer, /allergy/i)
+    })
+
+    it('should disclose Supabase auth cookies and no advertising cookies on /cookies', () => {
+        const cookies = readRepoFile('src/app/cookies/page.tsx')
+        assert.match(cookies, /Supabase/)
+        assert.match(cookies, /advertising/i)
+    })
+})
