@@ -170,6 +170,18 @@ describe('hardening regression checks for UI, actions, and migration', () => {
         assert.match(sql, /trg_encounter_addenda_immutable/)
         assert.match(sql, /trg_inventory_movements_immutable/)
     })
+
+    it('should allow only FK ON DELETE SET NULL anonymization on audit_logs.actor_user_id', () => {
+        const sql = readRepoFile('supabase/migrations/20261236_allow_audit_log_actor_null_on_user_delete.sql')
+        assert.match(sql, /SECURITY DEFINER/)
+        assert.match(sql, /SET search_path = public/)
+        assert.match(sql, /OLD\.actor_user_id IS NOT NULL/)
+        assert.match(sql, /NEW\.actor_user_id IS NULL/)
+        assert.match(sql, /to_jsonb\(NEW\) - 'actor_user_id'/)
+        assert.match(sql, /NOT EXISTS/)
+        assert.match(sql, /FROM auth\.users/)
+        assert.match(sql, /REVOKE EXECUTE ON FUNCTION public\.prevent_audit_log_mutation\(\)/)
+    })
 })
 
 describe('clinic onboarding: default_dial_code normalization and validation', () => {
