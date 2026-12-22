@@ -79,11 +79,13 @@ describe('shared public shell & auth footer links', () => {
         assert.match(shell, /PUBLIC_INFO_PAGES/)
     })
 
-    it('should provide PublicLinksFooter iterating PUBLIC_INFO_PAGES', () => {
+    it('should provide PublicLinksFooter iterating PUBLIC_INFO_PAGES with deterministic year', () => {
         const footer = readRepoFile('src/components/public/PublicLinksFooter.tsx')
         assert.match(footer, /PUBLIC_INFO_PAGES/)
         assert.match(footer, /APP_LEGAL/)
         assert.match(footer, /APP_BRAND/)
+        assert.doesNotMatch(footer, /new Date\(\)\.getFullYear\(\)/)
+        assert.match(footer, /APP_LEGAL\.effectiveDate/)
     })
 
     it('should wire PublicLinksFooter into login with scrollable min-h-screen layout', () => {

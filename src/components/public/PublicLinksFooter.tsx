@@ -30,8 +30,8 @@ export function PublicLinksFooter({ className }: PublicLinksFooterProps) {
                 </ul>
             </nav>
             <p className="text-[11px] text-gray-500">
-                © {new Date().getFullYear()} {APP_BRAND.name} · {APP_LEGAL.operatorName} ·{' '}
-                {APP_LEGAL.jurisdiction}
+                © {APP_LEGAL.effectiveDate.slice(0, 4)} {APP_BRAND.name} · {APP_LEGAL.operatorName}{' '}
+                · {APP_LEGAL.jurisdiction}
             </p>
         </footer>
     )
