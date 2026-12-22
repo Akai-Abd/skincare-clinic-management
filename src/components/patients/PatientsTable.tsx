@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
@@ -48,6 +48,10 @@ export function PatientsTable({
     const router = useRouter()
     const [patients, setPatients] = useState<Patient[]>(initialPatients)
     const [isDeleting, setIsDeleting] = useState(false)
+
+    useEffect(() => {
+        setPatients(initialPatients)
+    }, [initialPatients])
 
     async function handleDelete(id: string) {
         setIsDeleting(true)
@@ -255,7 +259,7 @@ export function PatientsTable({
                             asChild={page > 1}
                         >
                             {page > 1 ? (
-                                <Link href={`/patients?page=${page - 1}`}>Previous</Link>
+                                <Link href={`/patients?page=${page - 1}${initialQuery ? `&q=${encodeURIComponent(initialQuery)}` : ''}`}>Previous</Link>
                             ) : (
                                 <span>Previous</span>
                             )}
@@ -270,7 +274,7 @@ export function PatientsTable({
                             asChild={page < Math.ceil(totalCount / pageSize)}
                         >
                             {page < Math.ceil(totalCount / pageSize) ? (
-                                <Link href={`/patients?page=${page + 1}`}>Next</Link>
+                                <Link href={`/patients?page=${page + 1}${initialQuery ? `&q=${encodeURIComponent(initialQuery)}` : ''}`}>Next</Link>
                             ) : (
                                 <span>Next</span>
                             )}

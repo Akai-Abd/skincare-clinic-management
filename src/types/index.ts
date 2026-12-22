@@ -76,6 +76,7 @@ export interface Treatment {
     notes?: string
     cost?: number
     session_number?: number
+    current_session?: number
     total_sessions?: number
     patients?: Patient // Joined relation
 }

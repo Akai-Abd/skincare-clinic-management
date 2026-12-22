@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
@@ -19,19 +19,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command"
 import { cn } from "@/lib/utils"
 import { format } from "date-fns"
-import { CalendarIcon, Check, ChevronsUpDown, Loader2, ArrowLeft, Upload } from "lucide-react"
+import { CalendarIcon, Loader2, ArrowLeft, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from '@/lib/supabase/client'
+import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import Link from 'next/link'
-
-interface PatientOption {
-    id: string
-    full_name: string
-    patient_code: string
-}
 
 const treatmentSchema = z.object({
     patient_id: z.string().min(1, "Please select a patient."),
@@ -50,18 +44,8 @@ export default function NewTreatmentPage() {
     const defaultPatientId = searchParams.get('patientId')
 
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<PatientOption[]>([])
-    const [openPatientSelect, setOpenPatientSelect] = useState(false)
     const [files, setFiles] = useState<FileList | null>(null)
     const supabase = createClient()
-
-    useEffect(() => {
-        const fetchPatients = async () => {
-            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100)
-            if (data) setPatients(data)
-        }
-        fetchPatients()
-    }, [supabase])
 
     const form = useForm<z.infer<typeof treatmentSchema>>({
         resolver: zodResolver(treatmentSchema),
@@ -84,16 +68,32 @@ export default function NewTreatmentPage() {
 
             const photoUrls: string[] = []
 
+            const ALLOWED_MIME_TO_EXT: Record<string, string> = {
+                'image/jpeg': 'jpg',
+                'image/png': 'png',
+                'image/webp': 'webp',
+                'image/gif': 'gif',
+            }
+            const MAX_FILE_SIZE = 5 * 1024 * 1024
+
             if (files && files.length > 0) {
                 for (let i = 0; i < files.length; i++) {
                     const file = files[i]
-                    const fileExt = file.name.split('.').pop()
-                    const fileName = `${Math.random()}.${fileExt}`
+                    const fileExt = ALLOWED_MIME_TO_EXT[file.type]
+                    if (!fileExt) {
+                        toast.error(`Unsupported image type for ${file.name}`)
+                        continue
+                    }
+                    if (file.size > MAX_FILE_SIZE) {
+                        toast.error(`${file.name} exceeds 5MB limit`)
+                        continue
+                    }
+                    const fileName = `${crypto.randomUUID()}.${fileExt}`
                     const filePath = `${user.id}/${fileName}`
 
                     const { error: uploadError } = await supabase.storage
                         .from('treatment-photos')
-                        .upload(filePath, file)
+                        .upload(filePath, file, { contentType: file.type })
 
                     if (uploadError) {
                         toast.error(`Failed to upload ${file.name}`)
@@ -108,14 +108,15 @@ export default function NewTreatmentPage() {
                 }
             }
 
+            const parsedCost = values.cost ? Number.parseFloat(values.cost) : null
             const { error } = await supabase.from('treatments').insert({
                 doctor_id: user.id,
                 patient_id: values.patient_id,
                 treatment_date: values.treatment_date.toISOString(),
                 treatment_name: values.treatment_name,
                 skin_concern: values.skin_concern,
-                cost: values.cost ? parseFloat(values.cost) : null,
-                session_number: values.session_number,
+                cost: parsedCost !== null && Number.isFinite(parsedCost) && parsedCost >= 0 ? parsedCost : null,
+                current_session: values.session_number,
                 total_sessions: values.total_sessions,
                 doctor_notes: values.doctor_notes,
                 status: 'Planned',
@@ -158,55 +159,12 @@ export default function NewTreatmentPage() {
                         render={({ field }) => (
                             <FormItem className="flex flex-col">
                                 <FormLabel>Patient</FormLabel>
-                                <Popover open={openPatientSelect} onOpenChange={setOpenPatientSelect}>
-                                    <PopoverTrigger asChild>
-                                        <FormControl>
-                                            <Button
-                                                variant="outline"
-                                                role="combobox"
-                                                className={cn(
-                                                    "w-full justify-between",
-                                                    !field.value && "text-muted-foreground"
-                                                )}
-                                            >
-                                                {field.value
-                                                    ? patients.find(
-                                                        (patient) => patient.id === field.value
-                                                    )?.full_name
-                                                    : "Select patient"}
-                                                <ChevronsUpDown className="ml-2 h-4 w-4 opacity-50" />
-                                            </Button>
-                                        </FormControl>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-[400px] p-0">
-                                        <Command>
-                                            <CommandInput placeholder="Search patient..." />
-                                            <CommandEmpty>No patient found.</CommandEmpty>
-                                            <CommandGroup>
-                                                {patients.map((patient) => (
-                                                    <CommandItem
-                                                        value={patient.full_name}
-                                                        key={patient.id}
-                                                        onSelect={() => {
-                                                            form.setValue("patient_id", patient.id)
-                                                            setOpenPatientSelect(false)
-                                                        }}
-                                                    >
-                                                        <Check
-                                                            className={cn(
-                                                                "mr-2 h-4 w-4",
-                                                                patient.id === field.value
-                                                                    ? "opacity-100"
-                                                                    : "opacity-0"
-                                                            )}
-                                                        />
-                                                        {patient.full_name} ({patient.patient_code})
-                                                    </CommandItem>
-                                                ))}
-                                            </CommandGroup>
-                                        </Command>
-                                    </PopoverContent>
-                                </Popover>
+                                <FormControl>
+                                    <PatientCombobox
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                    />
+                                </FormControl>
                                 <FormMessage />
                             </FormItem>
                         )}

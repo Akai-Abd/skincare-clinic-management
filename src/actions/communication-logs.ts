@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from "@/lib/supabase/server"
+import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 
 export async function getLogsForPatient(patientId: string) {
@@ -47,12 +47,14 @@ export async function createLog(data: CreateLogData) {
 }
 
 export async function deleteLog(id: string, patientId: string) {
-    const supabase = await createClient()
+    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
+    if (!user) return { error: 'Not authenticated' }
 
     const { error } = await supabase
         .from('communication_logs')
         .delete()
         .eq('id', id)
+        .eq('doctor_id', user.id)
 
     if (error) return { error: error.message }
 

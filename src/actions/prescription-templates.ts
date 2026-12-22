@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from "@/lib/supabase/server"
+import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 
 export async function getTemplates() {
@@ -44,7 +44,8 @@ export async function createTemplate(data: TemplateData) {
 }
 
 export async function updateTemplate(id: string, data: TemplateData) {
-    const supabase = await createClient()
+    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
+    if (!user) return { error: 'Not authenticated' }
 
     const { error } = await supabase
         .from('prescription_templates')
@@ -54,6 +55,7 @@ export async function updateTemplate(id: string, data: TemplateData) {
             medicines: data.medicines,
         })
         .eq('id', id)
+        .eq('doctor_id', user.id)
 
     if (error) return { error: error.message }
 
@@ -62,12 +64,14 @@ export async function updateTemplate(id: string, data: TemplateData) {
 }
 
 export async function deleteTemplate(id: string) {
-    const supabase = await createClient()
+    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
+    if (!user) return { error: 'Not authenticated' }
 
     const { error } = await supabase
         .from('prescription_templates')
         .delete()
         .eq('id', id)
+        .eq('doctor_id', user.id)
 
     if (error) return { error: error.message }
 

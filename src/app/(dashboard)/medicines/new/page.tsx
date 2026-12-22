@@ -14,7 +14,14 @@ export default function NewMedicinePage() {
 
     async function onSubmit(values: MedicineFormValues) {
         try {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (!user) {
+                toast.error("Not authenticated")
+                return
+            }
+
             const { error } = await supabase.from('medicine_catalog').insert({
+                doctor_id: user.id,
                 name: values.name,
                 category: values.category,
                 stock: values.stock,

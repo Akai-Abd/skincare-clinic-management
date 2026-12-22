@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server"
 
 export const metadata: Metadata = { title: "Treatments" }
 import { Button } from "@/components/ui/button"
-import { Plus, FileDown } from "lucide-react"
+import { Plus } from "lucide-react"
 import Link from "next/link"
 import { TreatmentsTable } from "@/components/treatments/TreatmentsTable"
 
@@ -34,10 +34,6 @@ export default async function TreatmentsPage() {
                     <p className="text-muted-foreground">Manage all patient treatments and procedures.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm">
-                        <FileDown className="mr-2 h-4 w-4" />
-                        Export
-                    </Button>
                     <Button asChild size="sm">
                         <Link href="/treatments/new">
                             <Plus className="mr-2 h-4 w-4" />

@@ -54,10 +54,34 @@ const navGroups = [
 
 export const sidebarItems = navGroups.flatMap(g => g.items)
 
-export function Sidebar() {
+interface SidebarDoctor {
+    full_name: string
+    specialization: string
+    clinic_name: string
+    clinic_logo_url?: string | null
+    profile_photo_url?: string | null
+}
+
+function getInitials(name: string): string {
+    return name
+        .replace(/^Dr\.?\s+/i, '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(w => w[0]?.toUpperCase())
+        .join('') || 'DR'
+}
+
+export function Sidebar({ doctor }: { doctor?: SidebarDoctor }) {
     const pathname = usePathname()
     const router = useRouter()
     const supabase = createClient()
+    const doctorName = doctor?.full_name || 'Doctor'
+    const specialization = doctor?.specialization || 'Dermatologist'
+    const clinicName = doctor?.clinic_name || 'SkinCare Clinic'
+    const avatarSrc = doctor?.profile_photo_url || '/Dr.png'
+    const logoSrc = doctor?.clinic_logo_url || '/logo.png'
+    const initials = getInitials(doctorName)
 
     const handleLogout = async () => {
         const { error } = await supabase.auth.signOut()
@@ -77,18 +101,23 @@ export function Sidebar() {
             <div className="p-5 flex items-center gap-3 border-b border-white/8 relative z-10">
                 <Link href="/dashboard" className="flex items-center gap-3 group">
                     <div className="relative flex items-center justify-center w-10 h-10 rounded-xl overflow-hidden shadow-lg ring-2 ring-teal-400/30 group-hover:ring-teal-400/60 transition-all duration-300">
-                        <Image
-                            src="/logo.png"
-                            alt="SkinCare Logo"
-                            width={40}
-                            height={40}
-                            className="object-contain bg-white p-0.5"
-                            priority
-                        />
+                        {doctor?.clinic_logo_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={logoSrc} alt={`${clinicName} Logo`} className="w-10 h-10 object-contain bg-white p-0.5" />
+                        ) : (
+                            <Image
+                                src="/logo.png"
+                                alt={`${clinicName} Logo`}
+                                width={40}
+                                height={40}
+                                className="object-contain bg-white p-0.5"
+                                priority
+                            />
+                        )}
                     </div>
-                    <div>
-                        <h1 className="text-lg font-bold bg-gradient-to-r from-teal-400 to-blue-400 bg-clip-text text-transparent leading-none tracking-tight">
-                            SkinCare
+                    <div className="min-w-0">
+                        <h1 className="text-lg font-bold bg-gradient-to-r from-teal-400 to-blue-400 bg-clip-text text-transparent leading-none tracking-tight truncate">
+                            {clinicName}
                         </h1>
                         <p className="text-[10px] text-muted-foreground font-medium tracking-widest uppercase mt-0.5">
                             Clinic Pro
@@ -146,14 +175,19 @@ export function Sidebar() {
             <div className="p-3 border-t border-white/8 relative z-10 space-y-1">
                 <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/4 border border-white/6">
                     <div className="relative">
-                        <div className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-teal-400/40">
-                            <Image src="/Dr.png" alt="Dr. RIYAZ" width={32} height={32} className="object-cover" />
+                        <div className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-teal-400/40 bg-gradient-to-br from-teal-500 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
+                            {doctor?.profile_photo_url ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={avatarSrc} alt={doctorName} className="w-full h-full object-cover" />
+                            ) : (
+                                initials
+                            )}
                         </div>
                         <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-sidebar" />
                     </div>
                     <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold truncate">Dr. RIYAZ</p>
-                        <p className="text-[10px] text-muted-foreground truncate">Dermatologist</p>
+                        <p className="text-xs font-semibold truncate">{doctorName}</p>
+                        <p className="text-[10px] text-muted-foreground truncate">{specialization}</p>
                     </div>
                 </div>
                 <button

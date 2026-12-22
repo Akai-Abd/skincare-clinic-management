@@ -8,30 +8,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import {
-    Command,
-    CommandEmpty,
-    CommandGroup,
-    CommandInput,
-    CommandItem,
-    CommandList,
-} from "@/components/ui/command"
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from "@/components/ui/popover"
+import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import { toast } from "sonner"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft, ShieldCheck, FileText, Camera, Syringe, Heart, ChevronsUpDown, Check } from "lucide-react"
+import { ArrowLeft, ShieldCheck, FileText, Camera, Syringe, Heart } from "lucide-react"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
-
-interface Patient {
-    id: string
-    full_name: string
-    patient_code: string
-}
 
 interface Treatment {
     id: string
@@ -50,26 +32,14 @@ export default function NewConsentFormPage() {
     const searchParams = useSearchParams()
     const preselectedPatientId = searchParams.get('patient_id')
 
-    const [patients, setPatients] = useState<Patient[]>([])
     const [treatments, setTreatments] = useState<Treatment[]>([])
-    const [patientOpen, setPatientOpen] = useState(false)
-    const [selectedPatient, setSelectedPatient] = useState("")
+    const [selectedPatient, setSelectedPatient] = useState(preselectedPatientId || "")
     const [selectedTreatment, setSelectedTreatment] = useState("")
     const [formType, setFormType] = useState("general")
     const [title, setTitle] = useState("")
     const [content, setContent] = useState("")
     const [expiresAt, setExpiresAt] = useState("")
     const [isSubmitting, setIsSubmitting] = useState(false)
-
-    useEffect(() => {
-        const supabase = createClient()
-        supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100).then(({ data }) => {
-            setPatients(data || [])
-            if (preselectedPatientId) {
-                setSelectedPatient(preselectedPatientId)
-            }
-        })
-    }, [preselectedPatientId])
 
     useEffect(() => {
         if (!selectedPatient) return
@@ -104,8 +74,6 @@ export default function NewConsentFormPage() {
         }
     }
 
-    const selectedPatientName = patients.find(p => p.id === selectedPatient)?.full_name || ""
-
     return (
         <div className="space-y-6 max-w-3xl mx-auto">
             <div className="flex items-center gap-4">
@@ -126,40 +94,15 @@ export default function NewConsentFormPage() {
                     <CardTitle className="text-sm">Select Patient *</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <Popover open={patientOpen} onOpenChange={setPatientOpen}>
-                        <PopoverTrigger asChild>
-                            <Button variant="outline" role="combobox" className="w-full justify-between">
-                                {selectedPatientName || "Search for a patient..."}
-                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-full p-0" align="start">
-                            <Command>
-                                <CommandInput placeholder="Search patients..." />
-                                <CommandList>
-                                    <CommandEmpty>No patient found.</CommandEmpty>
-                                    <CommandGroup>
-                                        {patients.map((patient) => (
-                                            <CommandItem
-                                                key={patient.id}
-                                                value={patient.full_name}
-                                                onSelect={() => {
-                                                    setSelectedPatient(patient.id)
-                                                    setSelectedTreatment("")
-                                                    setTreatments([])
-                                                    setPatientOpen(false)
-                                                }}
-                                            >
-                                                <Check className={cn("mr-2 h-4 w-4", selectedPatient === patient.id ? "opacity-100" : "opacity-0")} />
-                                                <span>{patient.full_name}</span>
-                                                <span className="ml-auto text-xs text-muted-foreground">{patient.patient_code}</span>
-                                            </CommandItem>
-                                        ))}
-                                    </CommandGroup>
-                                </CommandList>
-                            </Command>
-                        </PopoverContent>
-                    </Popover>
+                    <PatientCombobox
+                        value={selectedPatient}
+                        onChange={(id) => {
+                            setSelectedPatient(id)
+                            setSelectedTreatment("")
+                            setTreatments([])
+                        }}
+                        placeholder="Search for a patient..."
+                    />
                 </CardContent>
             </Card>
 

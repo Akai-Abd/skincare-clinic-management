@@ -42,20 +42,24 @@ export function CalendarView({ appointments }: CalendarViewProps) {
     const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date())
     const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
 
-    // Transform appointments for Big Calendar
-    const events: CalendarEvent[] = appointments.map(apt => {
-        const start = new Date(`${apt.appointment_date}T${apt.appointment_time}`)
-        const end = new Date(start.getTime() + (apt.duration || 30) * 60000)
-        const patientName = apt.patients?.full_name || 'Unknown Patient'
-        return {
-            id: apt.id,
-            title: `${patientName} - ${apt.type}`,
-            start,
-            end,
-            resource: apt,
-            allDay: false
-        }
-    })
+    // Transform appointments for Big Calendar (skip malformed dates safely)
+    const events: CalendarEvent[] = appointments
+        .map(apt => {
+            const timePart = apt.appointment_time ? apt.appointment_time.slice(0, 8) : '00:00:00'
+            const start = new Date(`${apt.appointment_date}T${timePart}`)
+            if (Number.isNaN(start.getTime())) return null
+            const end = new Date(start.getTime() + (apt.duration || 30) * 60000)
+            const patientName = apt.patients?.full_name || 'Unknown Patient'
+            return {
+                id: apt.id,
+                title: `${patientName} - ${apt.type}`,
+                start,
+                end,
+                resource: apt,
+                allDay: false,
+            }
+        })
+        .filter((e): e is CalendarEvent => e !== null)
 
     const handleSelectSlot = (slotInfo: { start: Date }) => {
         setSelectedDate(slotInfo.start)

@@ -92,10 +92,10 @@ export function RevenueAreaChart({ invoices, treatments }: RevenueAreaChartProps
 
     return (
         <div
-            className="col-span-4 rounded-2xl overflow-hidden animate-float-up"
+            className="relative col-span-1 md:col-span-2 lg:col-span-4 rounded-2xl overflow-hidden animate-float-up"
             style={{ background: 'var(--glass-bg)', border: '1px solid var(--glass-border)', backdropFilter: 'blur(16px)', boxShadow: 'var(--card-shadow)' }}
         >
-            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-teal-500 to-blue-500 opacity-80 relative" />
+            <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-teal-500 to-blue-500 opacity-80" />
             <div className="p-5">
                 <div className="flex items-center justify-between mb-5">
                     <div>
@@ -125,9 +125,9 @@ export function RevenueAreaChart({ invoices, treatments }: RevenueAreaChartProps
                             </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="2 4" vertical={false} stroke="currentColor" className="text-white/5" />
-                        <XAxis dataKey="name" stroke="transparent" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} tickLine={false} />
-                        <YAxis yAxisId="left" stroke="transparent" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} tickLine={false} tickFormatter={formatINR} width={60} />
-                        <YAxis yAxisId="right" orientation="right" stroke="transparent" tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }} tickLine={false} allowDecimals={false} width={30} />
+                        <XAxis dataKey="name" stroke="transparent" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} />
+                        <YAxis yAxisId="left" stroke="transparent" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} tickFormatter={formatINR} width={60} />
+                        <YAxis yAxisId="right" orientation="right" stroke="transparent" tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} tickLine={false} allowDecimals={false} width={30} />
                         {avgRevenue > 0 && (
                             <ReferenceLine yAxisId="left" y={avgRevenue} stroke="#6366f1" strokeDasharray="4 4" strokeOpacity={0.5}
                                 label={{ value: 'avg', fill: '#6366f1', fontSize: 10, position: 'insideTopRight' }}

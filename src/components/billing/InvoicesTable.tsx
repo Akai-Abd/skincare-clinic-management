@@ -143,7 +143,7 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
                                     </TableCell>
                                     <TableCell>
                                         <Link href={`/billing/${invoice.id}/print`} className="hover:underline">
-                                            {invoice.patient.full_name}
+                                            {invoice.patient?.full_name || 'Unknown Patient'}
                                         </Link>
                                     </TableCell>
                                     <TableCell>{format(new Date(invoice.created_at), "dd MMM yyyy")}</TableCell>

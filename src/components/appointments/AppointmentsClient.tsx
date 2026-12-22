@@ -6,7 +6,9 @@ import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import Link from "next/link"
 import { Plus, Calendar as CalendarIcon, List } from "lucide-react"
+import { format, parseISO } from "date-fns"
 import { CalendarView } from "./CalendarView"
+import { AppointmentDialog } from "./AppointmentDialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { buildWhatsAppLink, getAppointmentReminderMessage } from "@/lib/whatsapp"
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon"
@@ -20,6 +22,8 @@ interface AppointmentsClientProps {
 export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
     const [view, setView] = useState<'list' | 'calendar'>('list')
     const [searchTerm, setSearchTerm] = useState('')
+    const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
+    const [dialogOpen, setDialogOpen] = useState(false)
 
     const filteredAppointments = appointments.filter(apt =>
         apt.patients?.full_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -79,7 +83,7 @@ export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
                                     </TableRow>
                                 ) : (filteredAppointments.map((apt) => (
                                     <TableRow key={apt.id}>
-                                        <TableCell>{new Date(apt.appointment_date).toLocaleDateString()} {apt.appointment_time}</TableCell>
+                                        <TableCell>{format(parseISO(apt.appointment_date), "dd MMM yyyy")} {apt.appointment_time}</TableCell>
                                         <TableCell>
                                             <div className="font-medium">{apt.patients?.full_name}</div>
                                             <div className="text-xs text-muted-foreground">{apt.patients?.patient_code}</div>
@@ -101,7 +105,7 @@ export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
                                                                 apt.patients.phone,
                                                                 getAppointmentReminderMessage({
                                                                     patientName: apt.patients.full_name || 'Patient',
-                                                                    date: new Date(apt.appointment_date).toLocaleDateString(),
+                                                                    date: format(parseISO(apt.appointment_date), "dd MMM yyyy"),
                                                                     time: apt.appointment_time,
                                                                     type: apt.type,
                                                                 })
@@ -113,7 +117,16 @@ export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
                                                         </a>
                                                     </Button>
                                                 )}
-                                                <Button variant="ghost" size="sm">View</Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => {
+                                                        setSelectedAppointment(apt)
+                                                        setDialogOpen(true)
+                                                    }}
+                                                >
+                                                    View
+                                                </Button>
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -127,6 +140,12 @@ export function AppointmentsClient({ appointments }: AppointmentsClientProps) {
             {view === 'calendar' && (
                 <CalendarView appointments={appointments} />
             )}
+
+            <AppointmentDialog
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                initialAppointment={selectedAppointment}
+            />
         </div>
     )
 }

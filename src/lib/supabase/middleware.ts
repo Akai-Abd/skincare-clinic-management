@@ -1,6 +1,22 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+function applySecurityHeaders(response: NextResponse) {
+    response.headers.set('X-Content-Type-Options', 'nosniff')
+    response.headers.set('X-Frame-Options', 'DENY')
+    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    return response
+}
+
+function getPublicPaths() {
+    const paths = ['/login', '/auth', '/forgot-password', '/update-password']
+    if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_SETUP === 'true') {
+        paths.push('/setup')
+    }
+    return paths
+}
+
 export async function updateSession(request: NextRequest) {
     let response = NextResponse.next({
         request: {
@@ -8,9 +24,15 @@ export async function updateSession(request: NextRequest) {
         },
     })
 
-    // Create an unmodified response if we don't have the environment variables
+    const publicPaths = getPublicPaths()
+    const isPublic = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
+
+    // Fail closed if Supabase environment variables are missing
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-        return response
+        if (!isPublic) {
+            return applySecurityHeaders(NextResponse.redirect(new URL('/login', request.url)))
+        }
+        return applySecurityHeaders(response)
     }
 
     const supabase = createServerClient(
@@ -40,19 +62,9 @@ export async function updateSession(request: NextRequest) {
 
     const user = await supabase.auth.getUser()
 
-    // Protected routes logic
-    const publicPaths = ['/login', '/auth', '/setup', '/forgot-password', '/update-password']
-    const isPublic = publicPaths.some(path => request.nextUrl.pathname.startsWith(path))
-
     if (!isPublic && !user.data.user) {
-        return NextResponse.redirect(new URL('/login', request.url))
+        return applySecurityHeaders(NextResponse.redirect(new URL('/login', request.url)))
     }
 
-    // Security headers
-    response.headers.set('X-Content-Type-Options', 'nosniff')
-    response.headers.set('X-Frame-Options', 'DENY')
-    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin')
-    response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-
-    return response
+    return applySecurityHeaders(response)
 }

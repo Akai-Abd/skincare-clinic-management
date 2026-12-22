@@ -35,8 +35,8 @@ import {
     SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { createClient } from "@/lib/supabase/client"
 import { createAppointment, updateAppointment, deleteAppointment } from "@/actions/appointments"
+import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import { Appointment } from "@/types"
 
 const appointmentSchema = z.object({
@@ -51,11 +51,6 @@ const appointmentSchema = z.object({
 })
 
 type AppointmentFormValues = z.infer<typeof appointmentSchema>
-
-interface PatientSelectOption {
-    id: string
-    full_name: string
-}
 
 interface AppointmentDialogProps {
     open: boolean
@@ -74,19 +69,6 @@ export function AppointmentDialog({
 }: AppointmentDialogProps) {
     const router = useRouter()
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<PatientSelectOption[]>([])
-
-    // Fetch patients
-    useEffect(() => {
-        if (open) {
-            const supabase = createClient()
-            const fetchPatients = async () => {
-                const { data } = await supabase.from('patients').select('id, full_name').order('full_name')
-                if (data) setPatients(data)
-            }
-            fetchPatients()
-        }
-    }, [open])
 
     const form = useForm<AppointmentFormValues>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -102,27 +84,32 @@ export function AppointmentDialog({
         },
     })
 
-    // Update form when editing
+    // Update form cleanly whenever opening for edit vs. new slot
     useEffect(() => {
+        if (!open) return
         if (initialAppointment) {
             form.reset({
                 patient_id: initialAppointment.patient_id,
                 doctor_id: initialAppointment.doctor_id,
                 appointment_date: initialAppointment.appointment_date,
-                appointment_time: initialAppointment.appointment_time, // Ensure this is HH:mm
+                appointment_time: initialAppointment.appointment_time,
                 duration: initialAppointment.duration || 30,
                 type: initialAppointment.type || "Consultation",
                 status: (initialAppointment.status as AppointmentFormValues['status']) || "scheduled",
                 notes: initialAppointment.notes || "",
             })
-        } else if (initialDate) {
+        } else {
             form.reset({
-                ...form.getValues(),
-                appointment_date: format(initialDate, "yyyy-MM-dd"),
-                appointment_time: format(initialDate, "HH:mm"),
+                patient_id: "",
+                appointment_date: initialDate ? format(initialDate, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
+                appointment_time: initialDate ? format(initialDate, "HH:mm") : "09:00",
+                duration: 30,
+                type: "Consultation",
+                status: "scheduled",
+                notes: "",
             })
         }
-    }, [initialAppointment, initialDate, form])
+    }, [open, initialAppointment, initialDate, form])
 
     async function onSubmit(data: AppointmentFormValues) {
         setLoading(true)
@@ -184,18 +171,12 @@ export function AppointmentDialog({
                             render={({ field }) => (
                                 <FormItem>
                                     <FormLabel>Patient</FormLabel>
-                                    <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value}>
-                                        <FormControl>
-                                            <SelectTrigger>
-                                                <SelectValue placeholder="Select patient" />
-                                            </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                            {patients.map(p => (
-                                                <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                    <FormControl>
+                                        <PatientCombobox
+                                            value={field.value}
+                                            onChange={field.onChange}
+                                        />
+                                    </FormControl>
                                     <FormMessage />
                                 </FormItem>
                             )}

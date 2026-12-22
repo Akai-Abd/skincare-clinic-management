@@ -42,7 +42,7 @@ export function TreatmentsTable({ treatments: initialTreatments }: TreatmentsTab
             patient_name: t.patients?.full_name || "",
             patient_code: t.patients?.patient_code || "",
             treatment_name: t.treatment_name,
-            session: t.total_sessions && t.total_sessions > 1 ? `Session ${t.session_number || 1}/${t.total_sessions}` : "Single",
+            session: t.total_sessions && t.total_sessions > 1 ? `Session ${t.current_session || t.session_number || 1}/${t.total_sessions}` : "Single",
             skin_concern: t.skin_concern || "",
             cost: t.cost || 0,
             status: t.status,
@@ -124,7 +124,7 @@ export function TreatmentsTable({ treatments: initialTreatments }: TreatmentsTab
                                             <span className="font-medium">{treatment.treatment_name}</span>
                                             {treatment.total_sessions && treatment.total_sessions > 1 && (
                                                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
-                                                    Session {treatment.session_number || 1}/{treatment.total_sessions}
+                                                    Session {treatment.current_session || treatment.session_number || 1}/{treatment.total_sessions}
                                                 </Badge>
                                             )}
                                         </div>

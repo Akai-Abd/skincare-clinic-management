@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 export default function SetupPage() {
-    const [email, setEmail] = useState('riyaz@skincare.in')
+    const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const [msg, setMsg] = useState('')
@@ -37,7 +37,7 @@ export default function SetupPage() {
                 setMsg('Signup result: ' + signUpError.message)
 
                 // If user already exists, try to Sign In
-                if (signUpError.message.includes('already registered') || signUpError.message.includes('rate limit')) {
+                if (signUpError.message.includes('already registered')) {
                     setMsg((prev) => prev + '\nAttempting login...')
                     const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
                         email,
@@ -91,10 +91,10 @@ export default function SetupPage() {
             const { error: dbError } = await supabase.from('doctors').upsert({
                 id: userId,
                 email,
-                full_name: 'Dr. Riyaz',
+                full_name: email.split('@')[0] || 'Doctor',
                 specialization: 'Dermatologist',
                 clinic_name: 'SkinCare Clinic',
-                clinic_address: '123 Skin St',
+                clinic_address: '',
             })
 
             if (dbError) {

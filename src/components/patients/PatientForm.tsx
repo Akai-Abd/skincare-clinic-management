@@ -57,9 +57,17 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
     const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0]
         if (file) {
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+            if (!allowedTypes.includes(file.type)) {
+                toast.error('Only JPEG, PNG, WebP, and GIF images are allowed')
+                return
+            }
             if (file.size > 5 * 1024 * 1024) {
                 toast.error('Image must be less than 5MB')
                 return
+            }
+            if (photoPreview?.startsWith('blob:')) {
+                URL.revokeObjectURL(photoPreview)
             }
             setPhotoFile(file)
             setPhotoPreview(URL.createObjectURL(file))
@@ -68,6 +76,9 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
     }
 
     const handleRemovePhoto = () => {
+        if (photoPreview?.startsWith('blob:')) {
+            URL.revokeObjectURL(photoPreview)
+        }
         setPhotoFile(null)
         setPhotoPreview(null)
         setRemovePhoto(true)
@@ -115,20 +126,29 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
             let profilePhotoUrl = initialData?.profile_photo_url || null
 
             if (photoFile) {
-                const fileExt = photoFile.name.split('.').pop()
+                const mimeToExt: Record<string, string> = {
+                    'image/jpeg': 'jpg',
+                    'image/png': 'png',
+                    'image/webp': 'webp',
+                    'image/gif': 'gif',
+                }
+                const fileExt = mimeToExt[photoFile.type] || 'jpg'
                 const filePath = `${user.id}/${initialData?.id || crypto.randomUUID()}.${fileExt}`
 
-                // Delete old photo if replacing
+                // Delete old photo if replacing and inside current doctor's folder
                 if (initialData?.profile_photo_url) {
-                    const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]
+                    const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]?.split('?')[0]
                     if (oldPath) {
-                        await supabase.storage.from('patient-photos').remove([decodeURIComponent(oldPath)])
+                        const decodedOld = decodeURIComponent(oldPath)
+                        if (decodedOld.startsWith(`${user.id}/`) && !decodedOld.includes('..')) {
+                            await supabase.storage.from('patient-photos').remove([decodedOld])
+                        }
                     }
                 }
 
                 const { error: uploadError } = await supabase.storage
                     .from('patient-photos')
-                    .upload(filePath, photoFile, { upsert: true })
+                    .upload(filePath, photoFile, { contentType: photoFile.type, upsert: true })
 
                 if (uploadError) {
                     toast.error('Failed to upload photo: ' + uploadError.message)
@@ -141,10 +161,12 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
 
                 profilePhotoUrl = publicUrlData.publicUrl
             } else if (removePhoto && initialData?.profile_photo_url) {
-                // Remove existing photo from storage
-                const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]
+                const oldPath = initialData.profile_photo_url.split('/patient-photos/')[1]?.split('?')[0]
                 if (oldPath) {
-                    await supabase.storage.from('patient-photos').remove([decodeURIComponent(oldPath)])
+                    const decodedOld = decodeURIComponent(oldPath)
+                    if (decodedOld.startsWith(`${user.id}/`) && !decodedOld.includes('..')) {
+                        await supabase.storage.from('patient-photos').remove([decodedOld])
+                    }
                 }
                 profilePhotoUrl = null
             }
@@ -161,7 +183,7 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 address_city: values.address_city,
                 skin_type: values.skin_type,
                 medical_history: values.medical_history,
-                allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
+                allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
                 profile_photo_url: profilePhotoUrl,
             })
 

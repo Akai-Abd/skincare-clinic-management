@@ -22,6 +22,11 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
     const [loading, setLoading] = useState(false)
     const supabase = createClient()
     const router = useRouter()
+    const printSettings = (doctor?.print_settings && typeof doctor.print_settings === 'object' && !Array.isArray(doctor.print_settings))
+        ? (doctor.print_settings as { headerText?: string; footerText?: string; showLogo?: boolean; primaryColor?: string })
+        : {}
+    const brandColor = printSettings.primaryColor || '#0f766e'
+    const showLogo = printSettings.showLogo !== false && Boolean(doctor?.clinic_logo_url)
 
     async function markAsPaid() {
         setLoading(true)
@@ -72,11 +77,17 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
             <div className="max-w-[21cm] mx-auto bg-white print:p-0 min-h-[29.7cm] relative flex flex-col">
 
                 {/* Header */}
-                <header className="border-b-2 border-black pb-4 mb-8 flex justify-between items-start">
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight uppercase text-teal-700">{doctor?.clinic_name || "SkinCare Clinic"}</h1>
-                        <p className="text-sm text-gray-600 mt-1">{doctor?.clinic_address || "123 Skin St, Tech City"}</p>
-                        <p className="text-sm text-gray-600">Ph: +91 98765 43210</p>
+                <header className="border-b-2 pb-4 mb-6 flex justify-between items-start" style={{ borderColor: brandColor }}>
+                    <div className="flex items-start gap-4">
+                        {showLogo && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={doctor.clinic_logo_url} alt="Clinic Logo" className="w-14 h-14 object-contain" />
+                        )}
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight uppercase" style={{ color: brandColor }}>{doctor?.clinic_name || "SkinCare Clinic"}</h1>
+                            {doctor?.clinic_address && <p className="text-sm text-gray-600 mt-1 whitespace-pre-line">{doctor.clinic_address}</p>}
+                            {doctor?.phone && <p className="text-sm text-gray-600">Ph: {doctor.phone}</p>}
+                        </div>
                     </div>
                     <div className="text-right">
                         <h2 className="text-4xl font-bold text-gray-800 uppercase tracking-widest">Invoice</h2>
@@ -84,14 +95,21 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                         <p className="text-sm text-gray-500">{format(new Date(invoice.created_at), "dd MMM yyyy")}</p>
                     </div>
                 </header>
+                {printSettings.headerText && (
+                    <div className="mb-6 text-center text-sm italic text-gray-600 border-b pb-2">
+                        {printSettings.headerText}
+                    </div>
+                )}
 
                 {/* Bill To */}
                 <div className="mb-8">
                     <h3 className="text-xs font-bold uppercase text-gray-400 mb-2">Bill To</h3>
                     <div className="text-sm">
-                        <p className="font-bold text-lg">{patient.full_name}</p>
-                        <p>{patient.address_street}, {patient.address_city}</p>
-                        <p>{patient.phone}</p>
+                        <p className="font-bold text-lg">{patient?.full_name || 'Unknown Patient'}</p>
+                        {(patient?.address_street || patient?.address_city) && (
+                            <p>{[patient?.address_street, patient?.address_city].filter(Boolean).join(', ')}</p>
+                        )}
+                        <p>{patient?.phone}</p>
                     </div>
                 </div>
 
@@ -111,8 +129,8 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                                 <tr key={item.id} className="border-b border-gray-100">
                                     <td className="py-3 pr-2 font-medium">{item.description}</td>
                                     <td className="py-3 text-center">{item.quantity}</td>
-                                    <td className="py-3 text-right">₹{item.unit_price.toFixed(2)}</td>
-                                    <td className="py-3 text-right font-bold">₹{(item.quantity * item.unit_price).toFixed(2)}</td>
+                                    <td className="py-3 text-right">₹{(item.unit_price ?? 0).toFixed(2)}</td>
+                                    <td className="py-3 text-right font-bold">₹{((item.quantity ?? 0) * (item.unit_price ?? 0)).toFixed(2)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -155,8 +173,8 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                             </div>
                         </div>
                     </div>
-                    <div className="mt-8 text-center text-xs text-gray-400">
-                        Thank you for your business.
+                    <div className="mt-8 text-center text-xs text-gray-500 whitespace-pre-line">
+                        {printSettings.footerText || "Thank you for your business."}
                     </div>
                 </div>
 

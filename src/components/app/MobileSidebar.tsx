@@ -18,9 +18,14 @@ import { Menu, LogOut } from 'lucide-react'
 import { sidebarItems } from './Sidebar'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { VisuallyHidden } from '@radix-ui/react-visually-hidden'
+import { VisuallyHidden } from 'radix-ui'
 
-export function MobileSidebar() {
+interface MobileSidebarProps {
+    clinicName?: string
+    clinicLogoUrl?: string | null
+}
+
+export function MobileSidebar({ clinicName = 'SkinCare', clinicLogoUrl }: MobileSidebarProps) {
     const pathname = usePathname()
     const [open, setOpen] = useState(false)
     const router = useRouter()
@@ -47,21 +52,26 @@ export function MobileSidebar() {
             <SheetContent side="left" className="w-[300px] sm:w-[400px] p-0 flex flex-col">
                 <SheetHeader className="p-6 border-b text-left">
                     <SheetTitle>
-                        <VisuallyHidden>SkinCare</VisuallyHidden>
+                        <VisuallyHidden.Root>{clinicName}</VisuallyHidden.Root>
                         <div className="flex items-center gap-3">
                             <div className="flex items-center justify-center w-10 h-10 rounded-lg overflow-hidden shadow-sm bg-white">
-                                <Image
-                                    src="/logo.png"
-                                    alt="SkinCare Logo"
-                                    width={40}
-                                    height={40}
-                                    className="object-contain"
-                                    priority
-                                />
+                                {clinicLogoUrl ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={clinicLogoUrl} alt={`${clinicName} Logo`} className="w-10 h-10 object-contain" />
+                                ) : (
+                                    <Image
+                                        src="/logo.png"
+                                        alt={`${clinicName} Logo`}
+                                        width={40}
+                                        height={40}
+                                        className="object-contain"
+                                        priority
+                                    />
+                                )}
                             </div>
-                            <div>
-                                <div className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none">
-                                    SkinCare
+                            <div className="min-w-0">
+                                <div className="text-xl font-bold bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent leading-none truncate">
+                                    {clinicName}
                                 </div>
                                 <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
                                     Clinic Management
@@ -70,7 +80,7 @@ export function MobileSidebar() {
                         </div>
                     </SheetTitle>
                     <SheetDescription>
-                        <VisuallyHidden>Clinic Management System Navigation</VisuallyHidden>
+                        <VisuallyHidden.Root>Clinic Management System Navigation</VisuallyHidden.Root>
                     </SheetDescription>
                 </SheetHeader>
                 <nav className="flex-1 overflow-y-auto py-4">

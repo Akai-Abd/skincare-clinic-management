@@ -7,6 +7,7 @@ import { ArrowLeft, Calendar, User, FileText } from "lucide-react"
 import Link from "next/link"
 import { format } from "date-fns"
 import { TreatmentMedicines } from "@/components/treatments/TreatmentMedicines"
+import { TreatmentPhotos } from "@/components/treatments/TreatmentPhotos"
 import { TreatmentMedicine } from "@/types"
 
 interface PageProps {
@@ -142,6 +143,12 @@ export default async function TreatmentPage({ params }: PageProps) {
                         )}
                     </CardContent>
                 </Card>
+
+                <TreatmentPhotos
+                    treatmentId={id}
+                    initialBeforePhotos={Array.isArray(treatment.before_photos) ? treatment.before_photos : []}
+                    initialAfterPhotos={Array.isArray(treatment.after_photos) ? treatment.after_photos : []}
+                />
 
                 <TreatmentMedicines
                     treatmentId={id}

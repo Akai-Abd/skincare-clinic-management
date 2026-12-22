@@ -1,17 +1,31 @@
 'use server'
 
-import { createClient } from "@/lib/supabase/server"
+import { createClient, getAuthUser } from "@/lib/supabase/server"
+
+const MIME_TO_EXT: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+}
 
 export async function uploadClinicLogo(formData: FormData) {
-    const supabase = await createClient()
-    const file = formData.get('file') as File
+    const [supabase, user] = await Promise.all([
+        createClient(),
+        getAuthUser(),
+    ])
 
-    if (!file) {
+    if (!user) {
+        return { error: 'Not authenticated' }
+    }
+
+    const file = formData.get('file')
+    if (!(file instanceof File) || file.size === 0) {
         return { error: 'No file uploaded' }
     }
 
-    const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    const fileExt = MIME_TO_EXT[file.type]
+    if (!fileExt) {
         return { error: 'Invalid file type. Only JPEG, PNG, WebP, and GIF are allowed.' }
     }
 
@@ -20,12 +34,12 @@ export async function uploadClinicLogo(formData: FormData) {
         return { error: 'File too large. Maximum size is 5MB.' }
     }
 
-    const fileExt = file.name.split('.').pop()
-    const fileName = `clinic-logo-${Date.now()}.${fileExt}`
+    const filePath = `${user.id}/clinic-logo-${crypto.randomUUID()}.${fileExt}`
     const { error: uploadError } = await supabase.storage
         .from('clinic-assets')
-        .upload(fileName, file, {
-            upsert: true
+        .upload(filePath, file, {
+            contentType: file.type,
+            upsert: false,
         })
 
     if (uploadError) {
@@ -34,7 +48,7 @@ export async function uploadClinicLogo(formData: FormData) {
 
     const { data: { publicUrl } } = supabase.storage
         .from('clinic-assets')
-        .getPublicUrl(fileName)
+        .getPublicUrl(filePath)
 
     return { publicUrl }
 }

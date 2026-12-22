@@ -37,8 +37,16 @@ export function RevenueChart({ data }: Props) {
                                 tickFormatter={(value) => `₹${value}`}
                             />
                             <Tooltip
-                                cursor={{ fill: 'transparent' }}
-                                contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                                cursor={{ fill: 'rgba(255,255,255,0.05)' }}
+                                contentStyle={{
+                                    backgroundColor: 'var(--popover)',
+                                    color: 'var(--popover-foreground)',
+                                    border: '1px solid var(--border)',
+                                    borderRadius: '8px',
+                                    boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+                                }}
+                                labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 600 }}
+                                itemStyle={{ color: '#2dd4bf' }}
                             />
                             <Bar
                                 dataKey="total"

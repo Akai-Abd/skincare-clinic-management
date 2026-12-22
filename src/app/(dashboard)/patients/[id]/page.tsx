@@ -107,7 +107,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
 
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-sm">Medical Highligts</CardTitle>
+                            <CardTitle className="text-sm">Medical Highlights</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4 text-sm">
                             <div>
@@ -116,13 +116,20 @@ export default async function PatientProfilePage({ params }: PageProps) {
                             </div>
                             <div>
                                 <span className="font-medium block text-muted-foreground">Allergies</span>
-                                {patient.allergies && patient.allergies.length > 0 ? (
-                                    <div className="flex flex-wrap gap-1 mt-1">
-                                        {patient.allergies.map((allergy: string, i: number) => (
-                                            <Badge key={i} variant="destructive" className="text-xs font-normal">{allergy}</Badge>
-                                        ))}
-                                    </div>
-                                ) : "--"}
+                                {(() => {
+                                    const list = Array.isArray(patient.allergies)
+                                        ? patient.allergies
+                                        : typeof patient.allergies === 'string' && patient.allergies.trim()
+                                            ? patient.allergies.split(',').map((s: string) => s.trim()).filter(Boolean)
+                                            : []
+                                    return list.length > 0 ? (
+                                        <div className="flex flex-wrap gap-1 mt-1">
+                                            {list.map((allergy: string, i: number) => (
+                                                <Badge key={i} variant="destructive" className="text-xs font-normal">{allergy}</Badge>
+                                            ))}
+                                        </div>
+                                    ) : "--"
+                                })()}
                             </div>
                             <div>
                                 <span className="font-medium block text-muted-foreground">Medical History</span>
@@ -141,7 +148,6 @@ export default async function PatientProfilePage({ params }: PageProps) {
                             <TabsTrigger value="appointments">Appointments</TabsTrigger>
                             <TabsTrigger value="communications">Communications</TabsTrigger>
                             <TabsTrigger value="consent">Consent</TabsTrigger>
-                            <TabsTrigger value="documents">Documents</TabsTrigger>
                         </TabsList>
                         <TabsContent value="overview" className="space-y-4">
                             <Card>

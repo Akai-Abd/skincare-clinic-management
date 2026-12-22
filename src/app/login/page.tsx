@@ -9,9 +9,10 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
+import Link from 'next/link'
 
 export default function LoginPage() {
-    const [email, setEmail] = useState('riyaz@skincare.in')
+    const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const router = useRouter()
@@ -90,7 +91,7 @@ export default function LoginPage() {
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
                                 <Label htmlFor="password" className="text-gray-300">Password</Label>
-                                <a href="/forgot-password" className="text-xs text-teal-400 hover:text-teal-300">Forgot password?</a>
+                                <Link href="/forgot-password" className="text-xs text-teal-400 hover:text-teal-300">Forgot password?</Link>
                             </div>
                             <Input
                                 id="password"

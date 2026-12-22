@@ -8,12 +8,16 @@ export default async function ResultsPage() {
     const supabase = await createClient()
 
     // Fetch treatments that have photos (either before or after) directly via Postgres array filtering
-    const { data: treatments } = await supabase
+    const { data: treatments, error } = await supabase
         .from('treatments')
         .select('*, patients(full_name)')
         .or('before_photos.neq.{},after_photos.neq.{}')
         .order('treatment_date', { ascending: false })
         .limit(100)
+
+    if (error) {
+        console.error('Error fetching treatment results:', error)
+    }
 
     const galleryItems = treatments || []
 
@@ -24,7 +28,11 @@ export default async function ResultsPage() {
                 <p className="text-muted-foreground">Before and after transformations.</p>
             </div>
 
-            {galleryItems.length === 0 ? (
+            {error ? (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+                    Failed to load treatment gallery. Please refresh or check database logs.
+                </div>
+            ) : galleryItems.length === 0 ? (
                 <div className="text-center py-20 text-muted-foreground">
                     No photos uploaded yet. Start adding photos in Treatments.
                 </div>

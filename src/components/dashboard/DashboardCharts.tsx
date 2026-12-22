@@ -47,6 +47,7 @@ interface DashboardChartsProps {
 
 function getStatusColor(status?: string) {
     switch (status?.toLowerCase()) {
+        case 'scheduled':
         case 'confirmed': return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
         case 'pending': return 'bg-amber-500/10 text-amber-400 border-amber-500/20'
         case 'cancelled': return 'bg-rose-500/10 text-rose-400 border-rose-500/20'
@@ -75,9 +76,9 @@ export function DashboardCharts({
     return (
         <div className="space-y-5">
             {/* Row 1: Primary Insights (Revenue Trend + Top Procedures) */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
+            <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-7">
                 <RevenueAreaChart invoices={invoices} treatments={allTreatments} />
-                <div className="col-span-3">
+                <div className="col-span-1 md:col-span-2 lg:col-span-3">
                     <TopTreatmentsChart treatments={allTreatments} />
                 </div>
             </div>
@@ -110,9 +111,10 @@ export function DashboardCharts({
                                 </div>
                             ) : (
                                 recentTreatments.map((treatment, i) => (
-                                    <div
-                                        key={i}
-                                        className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/5 transition-colors group cursor-pointer"
+                                    <Link
+                                        key={treatment.id || i}
+                                        href={treatment.id ? `/treatments/${treatment.id}` : '/treatments'}
+                                        className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/5 transition-colors group"
                                     >
                                         <Avatar className="h-9 w-9 ring-1 ring-white/10 shrink-0">
                                             <AvatarImage src={treatment.patient?.profile_photo_url} />
@@ -132,7 +134,7 @@ export function DashboardCharts({
                                                 <span className="text-[10px] text-muted-foreground">{format(parseISO(treatment.treatment_date), 'dd MMM')}</span>
                                             )}
                                         </div>
-                                    </div>
+                                    </Link>
                                 ))
                             )}
                         </div>
@@ -186,7 +188,7 @@ export function DashboardCharts({
                                             </p>
                                             <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                                                 <Calendar className="h-3 w-3 shrink-0" />
-                                                <span>{apt.appointment_date ? format(new Date(apt.appointment_date), "dd MMM") : ""}</span>
+                                                <span>{apt.appointment_date ? format(parseISO(apt.appointment_date), "dd MMM") : ""}</span>
                                                 {apt.appointment_time && (
                                                     <>
                                                         <Clock className="h-3 w-3 shrink-0" />

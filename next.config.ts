@@ -11,8 +11,7 @@ const nextConfig: NextConfig = {
       'recharts',
       'date-fns',
       'react-big-calendar',
-      '@radix-ui/react-alert-dialog',
-      '@radix-ui/react-visually-hidden',
+      'radix-ui',
     ],
   },
 };

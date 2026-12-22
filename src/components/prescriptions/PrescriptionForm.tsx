@@ -130,7 +130,7 @@ export function PrescriptionForm({ patientId, appointmentId }: { patientId: stri
                                 <FormItem>
                                     <FormLabel>Clinical Notes / Diagnosis</FormLabel>
                                     <FormControl>
-                                        <Textarea placeholder="e.g. Acme Vulgaris - Mild" {...field} />
+                                        <Textarea placeholder="e.g. Acne Vulgaris - Mild" {...field} />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>

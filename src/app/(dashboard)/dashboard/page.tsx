@@ -9,6 +9,7 @@ import {
     subMonths, subWeeks, startOfWeek, endOfWeek,
     getMonth, getYear, parseISO
 } from "date-fns"
+import { formatISTDate } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Dashboard" }
 
@@ -19,15 +20,13 @@ export default async function DashboardPage() {
     ])
 
     const today = new Date()
-    const formatter = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata',
-        year: 'numeric', month: '2-digit', day: '2-digit',
-    })
-    const formattedToday = formatter.format(today)
+    const formattedToday = formatISTDate(today)
 
-    // Bound sparklines/trends query to 2 months (covers 7-week sparklines + MoM trend)
+    // 6-month window matches KPI card subtitle and RevenueAreaChart
+    const sixMonthWindow = subMonths(today, 6)
+    const sixMonthWindowStr = formatISTDate(sixMonthWindow)
     const trendWindow = subMonths(today, 2)
-    const trendWindowStr = formatter.format(trendWindow)
+    const trendWindowStr = formatISTDate(trendWindow)
 
     const docPromise = (!user?.user_metadata?.full_name && user?.id)
         ? supabase.from('doctors').select('full_name').eq('id', user.id).maybeSingle()
@@ -48,8 +47,8 @@ export default async function DashboardPage() {
         supabase.from('patients').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('invoices').select('total, invoice_date').gte('invoice_date', trendWindowStr).order('invoice_date', { ascending: false }),
-        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern').gte('treatment_date', trendWindowStr).order('treatment_date', { ascending: false }),
+        supabase.from('invoices').select('total, invoice_date, status, payment_status').gte('invoice_date', sixMonthWindowStr).order('invoice_date', { ascending: false }),
+        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern').gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }),
         supabase.from('treatments').select('id, treatment_date, treatment_name, cost, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
         supabase.from('appointments').select('appointment_date').gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
@@ -59,10 +58,11 @@ export default async function DashboardPage() {
 
     const doctorName = user?.user_metadata?.full_name || docResult?.data?.full_name || 'Doctor'
 
-    const totalRevenue = invoices?.reduce((sum, inv) => sum + (inv.total || 0), 0) || 0
+    const paidInvoices = (invoices || []).filter(inv => inv.status === 'paid' || inv.payment_status === 'paid')
+    const totalRevenue = paidInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0)
 
-    // Sparklines + trend calculations
-    const now = new Date()
+    // Sparklines + trend calculations anchored in Asia/Kolkata calendar date
+    const now = parseISO(formattedToday)
     const currentMonth = getMonth(now)
     const currentYear = getYear(now)
     const lastMonth = subMonths(now, 1)
@@ -85,7 +85,7 @@ export default async function DashboardPage() {
     const patientSparkline = mkWeekly((patients || []) as Record<string, unknown>[], 'created_at')
     const appointmentSparkline = mkWeekly((allAppointments || []) as Record<string, unknown>[], 'appointment_date')
     const treatmentSparkline = mkWeekly((treatments || []) as Record<string, unknown>[], 'treatment_date')
-    const revenueSparkline = mkWeekly((invoices || []) as Record<string, unknown>[], 'invoice_date', true)
+    const revenueSparkline = mkWeekly(paidInvoices as Record<string, unknown>[], 'invoice_date', true)
 
     const trendPct = (thisM: number, lastM: number) =>
         lastM > 0 ? Math.round(((thisM - lastM) / lastM) * 100) : (thisM > 0 ? 100 : 0)
@@ -99,8 +99,8 @@ export default async function DashboardPage() {
     const txThisMonth = (treatments || []).filter(t => { const d = parseISO(t.treatment_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).length
     const txLastMonth = (treatments || []).filter(t => { const d = parseISO(t.treatment_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).length
 
-    const revThisMonth = (invoices || []).filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).reduce((s, inv) => s + (inv.total || 0), 0)
-    const revLastMonth = (invoices || []).filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).reduce((s, inv) => s + (inv.total || 0), 0)
+    const revThisMonth = paidInvoices.filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).reduce((s, inv) => s + (inv.total || 0), 0)
+    const revLastMonth = paidInvoices.filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).reduce((s, inv) => s + (inv.total || 0), 0)
 
     const kpiCards = [
         {
@@ -191,7 +191,7 @@ export default async function DashboardPage() {
             <DashboardCharts
                 recentTreatments={(recentTreatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['recentTreatments']}
                 allTreatments={(treatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['allTreatments']}
-                invoices={invoices || []}
+                invoices={paidInvoices}
                 upcomingAppointments={(upcomingAppointments || []) as unknown as Parameters<typeof DashboardCharts>[0]['upcomingAppointments']}
             />
         </div>

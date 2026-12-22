@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, useFieldArray } from "react-hook-form"
@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { createClient } from "@/lib/supabase/client"
+import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import { Loader2, Plus, Trash2, Save } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -39,26 +40,10 @@ const invoiceSchema = z.object({
 
 type InvoiceFormValues = z.infer<typeof invoiceSchema>
 
-interface PatientSelectItem {
-    id: string
-    full_name: string
-    patient_code: string
-}
-
 export function InvoiceForm() {
     const router = useRouter()
     const supabase = createClient()
     const [loading, setLoading] = useState(false)
-    const [patients, setPatients] = useState<PatientSelectItem[]>([])
-
-    // Fetch patients for dropdown
-    useEffect(() => {
-        async function fetchPatients() {
-            const { data } = await supabase.from('patients').select('id, full_name, patient_code').order('full_name').limit(100)
-            if (data) setPatients(data)
-        }
-        fetchPatients()
-    }, [supabase])
 
     const form = useForm<InvoiceFormValues>({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,9 +80,10 @@ export function InvoiceForm() {
                     patient_id: data.patient_id,
                     doctor_id: user.id,
                     invoice_number: `INV-${crypto.randomUUID().split('-')[0].toUpperCase()}`,
-                    total: subtotal, // Changed from total_amount to total to match schema
+                    total: subtotal,
                     amount_paid: data.status === 'paid' ? subtotal : 0,
                     status: data.status,
+                    payment_status: data.status === 'paid' ? 'paid' : 'pending',
                     payment_method: data.payment_method,
                     notes: data.notes,
                 })
@@ -148,20 +134,12 @@ export function InvoiceForm() {
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Patient</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder="Select patient" />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                {patients.map(p => (
-                                                    <SelectItem key={p.id} value={p.id}>
-                                                        {p.full_name} ({p.patient_code})
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
+                                        <FormControl>
+                                            <PatientCombobox
+                                                value={field.value}
+                                                onChange={field.onChange}
+                                            />
+                                        </FormControl>
                                         <FormMessage />
                                     </FormItem>
                                 )}

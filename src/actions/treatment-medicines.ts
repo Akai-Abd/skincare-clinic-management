@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from "@/lib/supabase/server"
+import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 
 export async function getMedicinesForTreatment(treatmentId: string) {
@@ -32,7 +32,8 @@ interface AddMedicineData {
 }
 
 export async function addMedicineToTreatment(data: AddMedicineData) {
-    const supabase = await createClient()
+    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
+    if (!user) return { error: 'Not authenticated' }
 
     const { error } = await supabase
         .from('treatment_medicines')
@@ -56,7 +57,8 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
 }
 
 export async function removeMedicineFromTreatment(id: string, treatmentId: string) {
-    const supabase = await createClient()
+    const [supabase, user] = await Promise.all([createClient(), getAuthUser()])
+    if (!user) return { error: 'Not authenticated' }
 
     const { error } = await supabase
         .from('treatment_medicines')

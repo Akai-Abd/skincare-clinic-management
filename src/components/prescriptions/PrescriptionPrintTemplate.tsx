@@ -25,6 +25,11 @@ interface Props {
 }
 
 export function PrescriptionPrintTemplate({ prescription, patient, doctor, items }: Props) {
+    const printSettings = (doctor?.print_settings && typeof doctor.print_settings === 'object' && !Array.isArray(doctor.print_settings))
+        ? (doctor.print_settings as { headerText?: string; footerText?: string; showLogo?: boolean; primaryColor?: string })
+        : {}
+    const brandColor = printSettings.primaryColor || '#0f766e'
+    const showLogo = printSettings.showLogo !== false && Boolean(doctor?.clinic_logo_url)
     return (
         <div className="min-h-screen bg-white text-black p-8">
             {/* No-Print Controls */}
@@ -43,18 +48,29 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
             <div className="max-w-[21cm] mx-auto bg-white print:p-0 min-h-[29.7cm] relative flex flex-col">
 
                 {/* Header */}
-                <header className="border-b-2 border-black pb-4 mb-8 flex justify-between items-start">
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight uppercase text-teal-700">{doctor?.clinic_name || "SkinCare Clinic"}</h1>
-                        <p className="text-sm text-gray-600 mt-1">{doctor?.clinic_address || "123 Skin St, Tech City"}</p>
-                        <p className="text-sm text-gray-600">Ph: +91 98765 43210</p>
+                <header className="border-b-2 pb-4 mb-6 flex justify-between items-start" style={{ borderColor: brandColor }}>
+                    <div className="flex items-start gap-4">
+                        {showLogo && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={doctor.clinic_logo_url} alt="Clinic Logo" className="w-14 h-14 object-contain" />
+                        )}
+                        <div>
+                            <h1 className="text-3xl font-bold tracking-tight uppercase" style={{ color: brandColor }}>{doctor?.clinic_name || "SkinCare Clinic"}</h1>
+                            {doctor?.clinic_address && <p className="text-sm text-gray-600 mt-1 whitespace-pre-line">{doctor.clinic_address}</p>}
+                            {doctor?.phone && <p className="text-sm text-gray-600">Ph: {doctor.phone}</p>}
+                        </div>
                     </div>
                     <div className="text-right">
                         <h2 className="text-xl font-bold">{doctor?.full_name}</h2>
                         <p className="text-sm text-gray-600">{doctor?.specialization}</p>
-                        <p className="text-sm text-gray-600">{doctor?.email}</p>
+                        {doctor?.email && <p className="text-sm text-gray-600">{doctor.email}</p>}
                     </div>
                 </header>
+                {printSettings.headerText && (
+                    <div className="mb-6 text-center text-sm italic text-gray-600 border-b pb-2">
+                        {printSettings.headerText}
+                    </div>
+                )}
 
                 {/* Patient Details */}
                 <div className="flex justify-between items-end mb-8 border-b border-gray-200 pb-4">
@@ -115,8 +131,11 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
 
                 {/* Footer / Signature */}
                 <div className="mt-12 pt-8 flex justify-between items-end">
-                    <div className="text-xs text-gray-400">
-                        Generated on {format(new Date(), "PPpp")}
+                    <div className="text-xs text-gray-500">
+                        {printSettings.footerText && (
+                            <p className="mb-1 whitespace-pre-line">{printSettings.footerText}</p>
+                        )}
+                        <p className="text-gray-400">Generated on {format(new Date(), "PPpp")}</p>
                     </div>
                     <div className="text-center">
                         <div className="h-16 mb-2">

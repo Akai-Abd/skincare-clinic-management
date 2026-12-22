@@ -86,7 +86,10 @@ export function NotificationDropdown() {
                 .from('medicine_catalog')
                 .select('id, name, stock, min_stock_alert')
                 .limit(50),
-        ]).then(([{ data: apts }, { data: txs }, { data: meds }]) => {
+        ]).then(([{ data: apts, error: aptErr }, { data: txs, error: txErr }, { data: meds, error: medErr }]) => {
+            if (aptErr) console.error('Notification appointments fetch error:', aptErr)
+            if (txErr) console.error('Notification treatments fetch error:', txErr)
+            if (medErr) console.error('Notification medicines fetch error:', medErr)
             const items: Notification[] = []
 
             // Low-stock alerts first
@@ -152,7 +155,7 @@ export function NotificationDropdown() {
     }, [open])
 
     const unreadCount = notifications.filter(n => !readIds.has(n.id)).length
-    const displayCount = loading ? 3 : unreadCount // show 3 while loading
+    const displayCount = loading ? 0 : unreadCount
 
     const markAllRead = () => {
         setReadIds(new Set(notifications.map(n => n.id)))
