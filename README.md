@@ -28,16 +28,16 @@ A production-grade, **multi-tenant, multi-specialty clinic and practice manageme
 ### Multi-Tenant Clinics, Multi-Doctor & RBAC
 - **Organizations & Branches:** `clinics` + `clinic_locations` + `clinic_memberships` with 1-click clinic switching in the header for visiting doctors.
 - **9 Granular Roles:** `clinic_owner`, `clinic_admin`, `doctor`, `nurse`, `medical_assistant`, `receptionist`, `pharmacist`, `lab_tech`, and `accountant` — enforced in both Server Actions (`requireClinicContext`) and PostgreSQL RLS.
-- **Self-Serve Signup & 4-Step Onboarding:** `/signup` and `/onboarding` let any doctor select 1+ specialties, configure region/currency/GST, and auto-seed starter service catalogs, Rx templates, and consent libraries.
-- **Staff Invitations:** Expiring hashed single-use invite links (`/team` → `/invite/[token]`) with `accept_clinic_invitation` RPC.
+- **Self-Serve Signup & 4-Step Onboarding:** `/signup` and `/onboarding` let any doctor select 1+ specialties, configure region/currency/timezone/locale/`SUPPORTED_DIAL_CODES` country dial code (with custom code fallback & strict normalization), `GST`/tax settings, and auto-seed starter service catalogs, Rx templates, and consent libraries.
+- **Staff Invitations:** Expiring hashed single-use invite links (`/team` → `/invite/[token]`) with `accept_clinic_invitation` RPC hardened against self-promotion and concurrent suspension races.
 
 ### Universal Core EHR
 - **Live OP Waiting Queue (`/queue`):** Token board across Scheduled → Checked In / Waiting → In Consultation → Completed.
 - **Clinical Encounters (`/encounters`):** Structured **SOAP** notes, specialty fields/widgets, confidential provider notes (hidden from non-clinical staff), and **immutable signed encounters** with timestamped addenda.
-- **Clinical Safety Engine:** Drug-allergy cross-reactivity checks (Penicillin, Sulfa, NSAID, Cephalosporin, Fluoroquinolone, Macrolide, Aspirin, Paracetamol) with documented override capture; overlapping appointment double-booking prevention.
+- **Clinical Safety Engine:** Drug-allergy cross-reactivity checks (Penicillin, Sulfa, NSAID, Cephalosporin, Fluoroquinolone, Macrolide, Aspirin, Paracetamol) backed by fail-closed allergy loading (`fetchActivePatientAllergies`) across prescriptions and treatment medicines, documented override capture, and overlapping appointment double-booking prevention.
 - **Vitals, Allergies, Diagnoses & Orders:** Generated BMI, structured ICD-10 `code_catalog`, lab/imaging orders (`/orders`), referrals, medical certificates, and follow-up recalls (`/recalls`).
 - **Atomic Prescriptions:** `create_prescription_atomic` RPC saves header + items transactionally with public verification codes (`/rx/verify/[code]`, zero PHI leaked).
-- **Private PHI Storage & Audit Logs:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets served via short-lived signed URLs, backed by an append-only `audit_logs` table.
+- **Private PHI Storage, Audit Logs & Hardening:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets served via short-lived signed URLs (`upsert: false`, patient clinic ownership verified, uploads audited), backed by an append-only `audit_logs` table (only FK `ON DELETE SET NULL` anonymization of `actor_user_id` is permitted after `auth.users` deletion), CSP/HSTS security headers in middleware, and sanitized server-action error handling.
 
 ### 20 Specialty Packs + Interactive Widgets
 Every clinic can enable one or multiple specialties simultaneously — the sidebar, intake forms, encounter charts, vitals, templates, and consents adapt dynamically:
@@ -95,6 +95,12 @@ UPSTASH_REDIS_REST_TOKEN=
 # Optional — Error tracking (use sentryBeforeSendPhiScrubber from src/lib/observability/phi-scrub.ts)
 SENTRY_DSN=
 NEXT_PUBLIC_SENTRY_DSN=
+
+# Optional — Cron authentication for automated reminders
+CRON_SECRET=
+
+# Optional — Only set to "true" if exposing /setup in production (404s by default in production)
+# ALLOW_PUBLIC_SETUP=false
 ```
 
 ### 3. Database Migrations (Applied in Order)
@@ -116,45 +122,55 @@ NEXT_PUBLIC_SENTRY_DSN=
 15. `20261232_revoke_trigger_fn_execute.sql` — Revoke direct execute on `enforce_cross_tenant_fk_match()` trigger function
 16. `20261233_review_fixes.sql` — Close `clinic_memberships` self-owner RLS hole & privilege override protection, enforce `clinic_id IS NULL` + child-table FK matching, block signed encounter `DELETE`/timestamp tampering, verb-split `treatments`/`invoices` RLS, timestamp overlap checks & working-hours enforcement, `reschedule_appointment_atomic` & `create_invoice_atomic` RPCs, consent signature guard, and legacy paid invoice backfill
 17. `20261234_fix_critical_audit_findings.sql` — Fix `accept_clinic_invitation` trigger collision, protect `patients.clinic_id`/`portal_user_id`, revoke direct `encounters.confidential_notes` `SELECT` + add guarded RPC + enforce signing on `INSERT`/`UPDATE`, lock `create_prescription_atomic` against doctor impersonation, reconcile `treatments.current_session`/`doctor_notes`, and add `mark_invoice_paid_atomic` RPC
+18. `20261235_fix_critical_and_important_audit_findings.sql` — Block spoofed `patients.portal_user_id` on `INSERT` (`BEFORE INSERT OR UPDATE` trigger), prevent non-owner self-promotion via `clinic_invitations` trigger + invite guard, fix `accept_clinic_invitation` suspension TOCTOU (`FOR UPDATE` + `ROW_COUNT`), and check `payment_status` for `cancelled`/`void`/`refunded` in `mark_invoice_paid_atomic`
+19. `20261236_allow_audit_log_actor_null_on_user_delete.sql` — Keep `audit_logs` append-only while allowing `auth.users` `ON DELETE SET NULL` cascade to anonymize `actor_user_id` only after the referenced user row is deleted
+20. `20261237_add_delete_test_clinic_and_owner_rpc.sql` — Add `service_role`-only `admin_delete_clinic_and_owner` RPC (fails closed if patient records exist unless `p_allow_with_patients => true`)
 
 ### 4. Scripts
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (55 tests)
+npm test         # Run Node test suite (58 tests, 20 suites)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
-npm run build    # Production Next.js build (41 routes)
+npm run build    # Production Next.js build
 ```
+
+CI workflows in `.github/workflows/`:
+- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 20 migrations in order, and runs `tests/db-security-integration.sql`.
+- `deploy.yml` — Deploys to Vercel.
 
 ---
 
 ## 📂 Project Structure
 
 ```bash
+├── .github/workflows/       # CI DB security integration (Postgres 17) & Vercel deploy
 ├── src/
-│   ├── actions/             # Server Actions (clinic, team, encounters, clinical, prescriptions, public-flows, storage-signed, patients, appointments, ...)
+│   ├── actions/             # 19 Server Action modules (clinic, team, encounters, clinical, prescriptions, medicines, treatments, treatment-catalog, treatment-medicines, prescription-templates, consent-forms, invoices, public-flows, storage-signed, patients, appointments, ...)
 │   ├── app/
-│   │   ├── (dashboard)/     # Role- & specialty-adaptive dashboard routes (queue, encounters, orders, recalls, analytics, team, patients, appointments, treatments, billing, consents, medicines, settings)
+│   │   ├── (dashboard)/     # Role- & specialty-adaptive routes (dashboard, queue, encounters, orders, recalls, results, analytics, team, patients, appointments, treatments, treatment-catalog, prescriptions, prescription-templates, billing, consent-forms, medicines, settings)
 │   │   ├── api/health/      # Readiness endpoint
-│   │   ├── book/[slug]/     # Public online booking
+│   │   ├── book/[clinicSlug]/ # Public online booking
 │   │   ├── consent/[token]/ # Public remote consent signing
 │   │   ├── invite/[token]/  # Staff invitation acceptance
-│   │   ├── onboarding/      # 4-step clinic & specialty wizard
+│   │   ├── onboarding/      # 4-step clinic & specialty wizard (with dial code selector)
 │   │   ├── portal/          # Magic-link Patient Portal
 │   │   ├── rx/verify/[code]/# Zero-PHI Rx verification
-│   │   ├── signup/ & login/ # Authentication
+│   │   ├── setup/           # Dev/guarded initial setup (404 in prod unless ALLOW_PUBLIC_SETUP=true)
+│   │   └── signup/, login/, forgot-password/, update-password/ # Authentication
 │   ├── components/          # UI, encounters, specialties (DynamicFieldRenderer & widgets), portal, public, team, etc.
 │   ├── lib/
-│   │   ├── auth/            # RBAC permissions matrix & active clinic context
-│   │   ├── clinical/        # Drug-allergy & appointment overlap safety engine, BMI, Naegele's Rule, PHQ-9/GAD-7
-│   │   ├── observability/   # PHI-scrubbing hook for Sentry/logs
+│   │   ├── auth/            # 9-role / 32-permission RBAC matrix & active clinic context
+│   │   ├── clinical/        # Fail-closed allergy loader (allergies.ts), drug-allergy & overlap safety engine (safety.ts), BMI, Naegele's Rule, PHQ-9/GAD-7
+│   │   ├── observability/   # PHI-scrubbing hook for Sentry/logs (extended keys + Error serialization)
 │   │   ├── specialties/     # 20-category Specialty Pack Registry
-│   │   ├── brand.ts         # Centralized branding & regional defaults (India / INR)
+│   │   ├── brand.ts         # Centralized branding, locales, timezones, currencies & SUPPORTED_DIAL_CODES
 │   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory fixed-window limiter
-│   │   └── storage-urls.ts  # Private signed URL helpers
-├── supabase/migrations/     # 17 ordered PostgreSQL migrations
-├── tests/                   # Core, dashboard, RBAC, specialty, safety, and compliance tests
+│   │   ├── storage-urls.ts  # Private signed URL helpers
+│   │   └── whatsapp.ts      # Dial code validation/normalization & WhatsApp click-to-chat links
+├── supabase/migrations/     # 20 ordered PostgreSQL migrations (45 RLS tables, 16 RPCs)
+├── tests/                   # 5 TypeScript suites (58 tests) + db-security-integration.sql
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
 
@@ -162,7 +178,7 @@ npm run build    # Production Next.js build (41 routes)
 
 ## ℹ️ Library-Ready vs UI-Wired Status
 
-- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), encounters with draft save/sign/addenda (`/encounters`), PHQ-9/GAD-7 scales with Q9 safety alert, drug-allergy cross-reactivity checks, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), private signed photo uploads, rate limiting (`src/lib/rate-limit.ts`), and server-side audit logging (`logAuditEvent`).
+- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), onboarding with `SUPPORTED_DIAL_CODES` & custom dial code validation (`/onboarding`), encounters with draft save/sign/addenda (`/encounters`), PHQ-9/GAD-7 scales with Q9 safety alert, fail-closed drug-allergy cross-reactivity checks across prescriptions & treatment medicines, medicine & treatment CRUD with strict validation, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), treatment results gallery (`/results`), private signed photo uploads, fixed-window rate limiting (`src/lib/rate-limit.ts`), CSP/HSTS middleware headers, and server-side audit logging (`logAuditEvent`).
 - **Library-Ready / Schema-Ready (Not Yet Wired to UI or External SDK):** Sentry `beforeSend` scrubber (`sentryBeforeSendPhiScrubber` in `src/lib/observability/phi-scrub.ts` — ready to pass into `@sentry/nextjs` once configured), `packages` / `patient_packages`, `insurance_claims`, `inventory_movements` ledger UI, `code_catalog` ICD-10 search UI, `custom_form_definitions` builder UI, and `medical_certificates` / `referrals` issuance UI.
 
 ## 🪪 License

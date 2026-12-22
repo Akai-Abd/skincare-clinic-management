@@ -9,7 +9,7 @@
 | **Version**         | 1.0.0                                                |
 | **Repository**      | https://github.com/Akai-Abd/doctors-pro              |
 | **Author**          | Akai-Abd                                             |
-| **Last Updated**    | 2026-12-22                                           |
+| **Last Updated**    | 2026-12-23                                           |
 | **Default Region**  | India / INR (`en-IN`, `Asia/Kolkata`, `+91`, `GST`)  |
 | **Status**          | Active — Production Ready                            |
 | **License**         | MIT                                                  |
@@ -36,13 +36,13 @@ flowchart TB
     end
 
     subgraph Domain["Domain & Safety Layer (src/lib/)"]
-        RBAC["RBAC & Clinic Context\n(9 Roles, Multi-Clinic Switcher)"]
-        Safety["Clinical Safety Engine\n(Drug-Allergy, Overlap, BMI, PHQ-9/GAD-7)"]
+        RBAC["RBAC & Clinic Context\n(9 Roles, 32 Permissions, Switcher)"]
+        Safety["Clinical Safety Engine\n(Fail-Closed Allergy, Overlap, BMI, PHQ-9/GAD-7)"]
         Specs["Specialty Pack Registry\n(Dynamic Fields, Templates, Terminologies)"]
         Comp["Compliance Utilities\n(Audit Logger, PHI Scrubber, Rate Limiter)"]
     end
 
-    subgraph Data["Supabase PostgreSQL 17 (45 RLS Tables + 11 RPCs)"]
+    subgraph Data["Supabase PostgreSQL 17 (45 RLS Tables + 16 RPCs)"]
         Tenant["Multi-Tenant Core\n(clinics, locations, memberships, invites)"]
         EHR["Universal Core EHR\n(encounters, vitals, allergies, ICD-10, orders)"]
         Ext["Specialty & Ops Tables\n(odontogram, vaccines, ANC, payments, tokens)"]
@@ -61,8 +61,9 @@ flowchart TB
 ### Multi-Tenant Model & 9 Roles
 - Every clinical/financial table is scoped by `clinic_id`, enforced in Server Actions (`requireClinicContext(permission)`) **and** PostgreSQL RLS (`is_clinic_member`, `has_clinic_role`).
 - Visiting doctors belong to multiple clinics via `clinic_memberships` and switch workspaces directly from the header.
-- **Roles:** `clinic_owner`, `clinic_admin`, `doctor`, `nurse`, `medical_assistant`, `receptionist`, `pharmacist`, `lab_tech`, `accountant`.
-- **Patient Role:** Magic-link authentication mapped via `patients.portal_user_id` with read-only RLS strictly scoped to the patient's own records.
+- **Roles (9 Roles, 32 Granular Permissions):** `clinic_owner`, `clinic_admin`, `doctor`, `nurse`, `medical_assistant`, `receptionist`, `pharmacist`, `lab_tech`, `accountant`.
+- **Patient Role:** Magic-link authentication mapped via `patients.portal_user_id` (protected against spoofing on both `INSERT` and `UPDATE` by `trg_protect_patient_tenant_and_portal`) with read-only RLS strictly scoped to the patient's own records.
+- **Regional Onboarding Defaults:** Defaults to India (`IN`, `en-IN`, `Asia/Kolkata`, `INR`, `+91`, `GST`) with clinic-level selection for currencies, timezones, locales, and `SUPPORTED_DIAL_CODES` (plus custom dial code entry validated and normalized via `normalizeDialCode` / `isValidDialCode`).
 
 ---
 
@@ -95,14 +96,26 @@ flowchart TB
 
 ## 4. Security, Privacy & Compliance Readiness
 
-- **Row Level Security:** Enabled on **45/45** public tables in Supabase (`ap-south-1`, Mumbai).
-- **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`).
-- **Immutable Records:** Append-only `audit_logs` (mutation trigger blocked) and signed `encounters` (corrections allowed only via `encounter_addenda`).
-- **Zero-PHI Public Endpoints:** Scoped `SECURITY DEFINER` RPCs for `/book/[clinicSlug]`, `/consent/[token]`, `/rx/verify/[code]` with `anon` revoked from authenticated-only RPCs (`accept_clinic_invitation`, `create_prescription_atomic`, `link_patient_portal_user`).
-- **Rate Limiting & Error Scrubbing:** Upstash / Vercel `KV_REST_API_*` fixed-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` for redacting emails, phones, names, notes, allergies, and base64 signatures.
+- **Row Level Security:** Enabled on **45/45** unique tables across the 20 migrations in Supabase (`ap-south-1`, Mumbai).
+- **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`) with patient clinic ownership checks, `upsert: false`, and upload audit logging.
+- **Immutable & Append-Only Records:** Append-only `audit_logs` (mutation trigger blocked; `20261236` permits only the `auth.users` `ON DELETE SET NULL` FK cascade to anonymize `actor_user_id` after user deletion), signed `encounters` (corrections only via append-only `encounter_addenda`), append-only `inventory_movements`, and immutable signed `consent_forms`.
+- **Hardened Access Control & Anti-Escalation:**
+  - `trg_protect_patient_tenant_and_portal` (`BEFORE INSERT OR UPDATE`) blocks cross-tenant patient moves and spoofed `portal_user_id` on both insert and update.
+  - `trg_prevent_self_clinic_invitation` and TOCTOU-hardened `accept_clinic_invitation` (`FOR UPDATE` + `ROW_COUNT` check) block non-owner self-promotion and concurrent suspension races.
+  - `encounters.confidential_notes` is protected by revoked direct `SELECT` + guarded `get_encounter_confidential_notes` RPC.
+  - `mark_invoice_paid_atomic` rejects `cancelled`/`void`/`refunded` invoices on both `status` and `payment_status`, and avoids duplicate audit logs for already-paid invoices.
+- **16 Database RPCs (Least-Privilege):**
+  - *Public tokenized (rate-limited):* `get_public_clinic_for_booking`, `get_public_booked_slots`, `create_public_booking`, `get_public_consent_by_token`, `submit_public_consent_by_token`, `verify_prescription_code`.
+  - *Authenticated-only (`anon` revoked):* `accept_clinic_invitation`, `create_clinic_and_onboard`, `create_appointment_atomic`, `reschedule_appointment_atomic`, `create_prescription_atomic`, `create_invoice_atomic`, `mark_invoice_paid_atomic`, `get_encounter_confidential_notes`, `link_patient_portal_user`.
+  - *Service-role-only (`PUBLIC`/`anon`/`authenticated` revoked):* `admin_delete_clinic_and_owner` (fails closed when patient records exist unless `p_allow_with_patients => true`).
+- **Clinical Safety & Error Hygiene:** Fail-closed allergy verification (`fetchActivePatientAllergies` in `src/lib/clinical/allergies.ts`) blocks prescription and treatment-medicine saves on database lookup errors; all Server Actions sanitize errors (regression-tested so raw `error.message` never leaks); invalid times are rejected by `findOverlappingAppointment`.
+- **Edge Headers, Setup Guard, Rate Limiting & Error Scrubbing:**
+  - `src/lib/supabase/middleware.ts` enforces exact/boundary public-path matching, `Content-Security-Policy`, `Strict-Transport-Security` (production), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
+  - `/setup` returns `404` in production unless `ALLOW_PUBLIC_SETUP === 'true'`.
+  - Upstash / Vercel `KV_REST_API_*` fixed-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` (redacts emails, phones, names, clinical notes/content/reasons, allergies, license/tax IDs, medicine names, base64 signatures, and scrubs `Error` fields).
 
 ### Implementation Status: UI-Wired vs Library-Ready
-- **UI-Wired:** Clinic onboarding, RBAC team invites & role editing, encounter draft/sign/addenda, PHQ-9/GAD-7 with Q9 safety alert, drug-allergy checks, atomic Rx + `/rx/verify/[code]`, public booking & remote consent, magic-link patient portal, signed photo uploads, fixed-window rate limiting, and audit logging.
+- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, and audit logging.
 - **Library-Ready / Schema-Ready:** `sentryBeforeSendPhiScrubber` (pass to Sentry SDK when `SENTRY_DSN` is enabled), plus DB schema & actions for `packages`/`patient_packages`, `insurance_claims`, `inventory_movements`, `code_catalog`, `custom_form_definitions`, `medical_certificates`, and `referrals`.
 
 > **Compliance Notice:** Legal compliance for **India DPDP Act 2023**, **GDPR**, or **US HIPAA** requires executing vendor DPAs/BAAs and enabling appropriate paid backup/password-security tiers (e.g., Supabase Pro PITR + Leaked Password Protection, Vercel Pro/Enterprise for commercial use).
@@ -113,14 +126,16 @@ flowchart TB
 
 | Route | Purpose | Access |
 |---|---|---|
-| `/signup`, `/login`, `/onboarding` | Auth & 4-step clinic/specialty setup | Public / Authenticated |
+| `/`, `/signup`, `/login`, `/forgot-password`, `/update-password`, `/onboarding` | Auth (`/` redirects to `/login`) & 4-step clinic/specialty setup | Public / Authenticated |
+| `/setup` | Initial setup (404 in production unless `ALLOW_PUBLIC_SETUP=true`) | Dev / Flag-gated |
 | `/dashboard` | Clean operational overview (no revenue cards) | Clinic members |
 | `/queue` | Live OP waiting room & token board | Clinical & Reception |
 | `/encounters`, `/encounters/new`, `/encounters/[id]` | SOAP notes, specialty widgets, lock & addenda | Clinical roles |
 | `/orders`, `/recalls` | Labs/imaging inbox & follow-up reminders | Clinic roles |
-| `/patients`, `/appointments`, `/treatments`, `/medicines` | Core clinic workflows | Scoped by RBAC |
+| `/patients`, `/appointments`, `/treatments`, `/treatment-catalog`, `/results` | Core patient, scheduling, procedure, catalog & signed-photo gallery workflows | Scoped by RBAC |
+| `/prescriptions/*`, `/prescription-templates`, `/medicines`, `/consent-forms` | Rx issuance/print, reusable templates, inventory & signed consents | Scoped by RBAC |
 | `/billing`, `/analytics` | GST/tax invoicing & role-gated clinic analytics | Finance / Owner / Admin |
-| `/team`, `/invite/[token]` | Staff RBAC invites & acceptance | Owner / Admin / Invited |
+| `/team`, `/invite/[token]`, `/settings` | Staff RBAC invites/acceptance & clinic configuration | Owner / Admin / Invited |
 | `/book/[clinicSlug]`, `/consent/[token]`, `/rx/verify/[code]` | Public tokenized flows (rate-limited) | Public |
 | `/portal` | Passwordless magic-link Patient Portal | Linked patients |
 | `/api/health` | Service readiness endpoint | Public |
@@ -130,10 +145,11 @@ flowchart TB
 ## 6. Verification Baseline (v1.0.0)
 
 - **TypeScript:** `npx tsc --noEmit` — 0 errors
-- **Tests:** `npm test` — 55/55 passed (19 suites)
+- **Tests:** `npm test` — 58/58 passed (20 suites, including `tests/hardening-fixes.test.ts`)
 - **Lint:** `npm run lint` — 0 errors
-- **Build:** `npm run build` — 41/41 routes built
-- **Live DB:** 17 ordered migrations (`phase0` → `20261234_fix_critical_audit_findings`), plus CI SQL security integration tests (`tests/db-security-integration.sql`).
+- **Build:** `npm run build` — passed (exit 0; 53 `page.tsx`/`route.ts` files under `src/app/`)
+- **Database:** 20 ordered migrations (`20260101` → `20261237_add_delete_test_clinic_and_owner_rpc`), 45 RLS tables, and 16 granted RPCs
+- **CI:** `.github/workflows/db-integration.yml` runs all 20 migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
 
 ---
 
