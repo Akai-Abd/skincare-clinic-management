@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { findOverlappingAppointment } from '../src/lib/clinical/safety.ts'
 import { scrubPhi } from '../src/lib/observability/phi-scrub.ts'
+import { isValidDialCode, normalizeDialCode } from '../src/lib/whatsapp.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -168,5 +169,22 @@ describe('hardening regression checks for UI, actions, and migration', () => {
         assert.match(sql, /email_confirmed_at/)
         assert.match(sql, /trg_encounter_addenda_immutable/)
         assert.match(sql, /trg_inventory_movements_immutable/)
+    })
+})
+
+describe('clinic onboarding: default_dial_code normalization and validation', () => {
+    it('should normalize formatted dial codes and reject non-dial values', () => {
+        assert.equal(normalizeDialCode(' +91 '), '91')
+        assert.equal(normalizeDialCode('+1-242'), '1242')
+        assert.equal(normalizeDialCode('+1 876'), '1876')
+
+        assert.equal(isValidDialCode('91'), true)
+        assert.equal(isValidDialCode('+1-242'), true)
+        assert.equal(isValidDialCode('+1 876'), true)
+
+        assert.equal(isValidDialCode(''), false)
+        assert.equal(isValidDialCode('India'), false)
+        assert.equal(isValidDialCode('+91 9876543210'), false)
+        assert.equal(isValidDialCode('919876543210'), false)
     })
 })

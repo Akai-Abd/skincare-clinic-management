@@ -3,6 +3,14 @@
  * Works globally with clinic-configurable dial codes and specialty-neutral templates.
  */
 
+export function normalizeDialCode(raw: string): string {
+    return raw.trim().replace(/[\s+-]/g, '')
+}
+
+export function isValidDialCode(raw: string): boolean {
+    return /^\d{1,5}$/.test(normalizeDialCode(raw))
+}
+
 export function sanitizePhoneNumber(phone: string, defaultDialCode = '91'): string {
     const digits = phone.replace(/\D/g, '')
     if (!digits) return ''

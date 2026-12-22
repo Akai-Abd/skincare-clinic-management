@@ -11,6 +11,7 @@ import {
 import { getSpecialtyPack, isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
 import { APP_BRAND, SUPPORTED_CURRENCIES } from '@/lib/brand'
+import { normalizeDialCode } from '@/lib/whatsapp'
 
 const SUPPORTED_CURRENCY_CODES = new Set<string>(SUPPORTED_CURRENCIES.map(c => c.code))
 
@@ -35,6 +36,21 @@ function isValidCurrency(code: string): boolean {
     return SUPPORTED_CURRENCY_CODES.has(code.toUpperCase())
 }
 
+const dialCodeSchema = z
+    .string()
+    .trim()
+    .transform(normalizeDialCode)
+    .pipe(
+        z.string().regex(/^\d{1,5}$/, 'Default country dial code must be 1 to 5 digits (e.g. 91)')
+    )
+
+function formatValidationError(zodError: z.ZodError, fallback: string): string {
+    const issue = zodError.issues[0]
+    if (!issue) return fallback
+    const field = issue.path.join('.').replaceAll('_', ' ')
+    return field ? `${field}: ${issue.message}` : issue.message
+}
+
 const onboardingSchema = z.object({
     full_name: z.string().trim().min(2).max(120),
     qualifications: z.string().trim().max(200).optional(),
@@ -47,7 +63,7 @@ const onboardingSchema = z.object({
     timezone: z.string().trim().min(2).max(60).refine(isValidTimeZone, 'Invalid IANA timezone').default(APP_BRAND.defaultTimeZone),
     locale: z.string().trim().min(2).max(15).refine(isValidLocale, 'Invalid locale tag').default(APP_BRAND.defaultLocale),
     currency: z.string().trim().length(3).refine(isValidCurrency, 'Unsupported currency').default(APP_BRAND.defaultCurrency),
-    default_dial_code: z.string().trim().min(1).max(5).default(APP_BRAND.defaultDialCode),
+    default_dial_code: dialCodeSchema.default(APP_BRAND.defaultDialCode),
     tax_label: z.string().trim().min(1).max(20).default(APP_BRAND.defaultTaxLabel),
     tax_number: z.string().trim().max(50).optional(),
     enabled_specialties: z.array(z.string()).min(1, 'Pick at least one specialty'),
@@ -70,7 +86,7 @@ export async function createClinicAndOnboard(rawInput: z.infer<typeof onboarding
 
     const parsed = onboardingSchema.safeParse(rawInput)
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid onboarding details' }
+        return { success: false, error: formatValidationError(parsed.error, 'Invalid onboarding details') }
     }
 
     const input = parsed.data
@@ -88,7 +104,7 @@ export async function createClinicAndOnboard(rawInput: z.infer<typeof onboarding
         p_timezone: input.timezone,
         p_locale: input.locale,
         p_currency: input.currency.toUpperCase(),
-        p_default_dial_code: input.default_dial_code.replace(/\D/g, '') || '91',
+        p_default_dial_code: input.default_dial_code,
         p_tax_label: input.tax_label,
         p_tax_number: input.tax_number || null,
         p_enabled_specialties: specialties,
@@ -230,7 +246,7 @@ const updateClinicSchema = z.object({
     timezone: z.string().trim().max(60).refine(isValidTimeZone, 'Invalid IANA timezone').optional(),
     locale: z.string().trim().max(15).refine(isValidLocale, 'Invalid locale tag').optional(),
     currency: z.string().trim().length(3).refine(isValidCurrency, 'Unsupported currency').optional(),
-    default_dial_code: z.string().trim().max(5).optional(),
+    default_dial_code: dialCodeSchema.optional(),
     tax_label: z.string().trim().max(20).optional(),
     tax_number: z.string().trim().max(50).optional(),
     default_tax_percent: z.coerce.number().min(0).max(50).optional(),
@@ -250,7 +266,7 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
 
     const parsed = updateClinicSchema.safeParse(raw)
     if (!parsed.success) {
-        return { success: false, error: parsed.error.issues[0]?.message || 'Invalid clinic settings' }
+        return { success: false, error: formatValidationError(parsed.error, 'Invalid clinic settings') }
     }
 
     const updates: Record<string, unknown> = {

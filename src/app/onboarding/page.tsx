@@ -24,6 +24,7 @@ import {
     SUPPORTED_TIMEZONES,
 } from '@/lib/brand'
 import { createClinicAndOnboard } from '@/actions/clinic'
+import { isValidDialCode, normalizeDialCode } from '@/lib/whatsapp'
 import { toast } from 'sonner'
 import { ArrowLeft, ArrowRight, Check, Loader2, Stethoscope } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -280,10 +281,15 @@ export default function OnboardingPage() {
                                     <Label htmlFor="onb-dial">Default Country Dial Code</Label>
                                     <Input
                                         id="onb-dial"
+                                        inputMode="numeric"
+                                        autoComplete="tel-country-code"
                                         placeholder="91"
                                         value={dialCode}
                                         onChange={e => setDialCode(e.target.value)}
                                     />
+                                    <p className="text-xs text-muted-foreground">
+                                        Digits only, e.g. 91, 1, 44 (not full phone number).
+                                    </p>
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Currency</Label>
@@ -345,7 +351,7 @@ export default function OnboardingPage() {
                                 <div className="rounded-xl border p-4 space-y-2 text-sm">
                                     <p><span className="text-muted-foreground">Doctor:</span> <strong>{fullName || 'Doctor'}</strong> {qualifications && `(${qualifications})`}</p>
                                     <p><span className="text-muted-foreground">Clinic:</span> <strong>{clinicName || 'My Clinic'}</strong></p>
-                                    <p><span className="text-muted-foreground">Region:</span> {currency} • {timezone} • +{dialCode} • {taxLabel}</p>
+                                    <p><span className="text-muted-foreground">Region:</span> {currency} • {timezone} • +{normalizeDialCode(dialCode) || APP_BRAND.defaultDialCode} • {taxLabel}</p>
                                     <div className="flex flex-wrap gap-1.5 pt-1">
                                         {selectedSpecialties.map(k => (
                                             <Badge key={k} variant="outline">
@@ -383,9 +389,15 @@ export default function OnboardingPage() {
                                             toast.error('Please enter your full name')
                                             return
                                         }
-                                        if (step === 2 && clinicName.trim().length < 2) {
-                                            toast.error('Please enter your clinic name')
-                                            return
+                                        if (step === 2) {
+                                            if (clinicName.trim().length < 2) {
+                                                toast.error('Please enter your clinic name')
+                                                return
+                                            }
+                                            if (!isValidDialCode(dialCode)) {
+                                                toast.error('Please enter a valid country dial code (1–5 digits, e.g. 91)')
+                                                return
+                                            }
                                         }
                                         setStep(s => s + 1)
                                     }}
