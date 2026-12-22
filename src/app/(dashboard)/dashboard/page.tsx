@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { createClient, getAuthUser } from "@/lib/supabase/server"
 import { getActiveClinicContext } from "@/lib/auth/clinic-context"
+import { getDefaultRouteForRole } from "@/lib/auth/permissions"
 import { redirect } from "next/navigation"
 import { extractStoragePath, getSignedAssetUrls } from "@/lib/storage-urls"
 import { DashboardCharts } from "@/components/dashboard/DashboardCharts"
@@ -23,6 +24,9 @@ export default async function DashboardPage() {
         getActiveClinicContext(),
     ])
     if (!ctx) redirect('/onboarding')
+
+    const roleHome = getDefaultRouteForRole(ctx.role)
+    if (roleHome !== '/dashboard') redirect(roleHome)
 
     const today = new Date()
     const tz = ctx.clinic.timezone

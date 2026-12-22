@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import Link from 'next/link'
+import { getPostLoginRoute } from '@/actions/clinic'
 
 export default function LoginPage() {
     const [email, setEmail] = useState('')
@@ -40,7 +41,8 @@ export default function LoginPage() {
             }
 
             toast.success('Logged in successfully')
-            router.push('/dashboard')
+            const targetRoute = await getPostLoginRoute()
+            router.push(targetRoute)
             router.refresh()
         } catch (_error) {
             toast.error('An unexpected error occurred')
@@ -69,7 +71,7 @@ export default function LoginPage() {
                         Welcome Back
                     </CardTitle>
                     <CardDescription className="text-gray-400 text-base">
-                        Sign in to access your clinic dashboard
+                        Sign in to access your hospital dashboard
                     </CardDescription>
                 </CardHeader>
                 <form onSubmit={handleLogin}>
@@ -110,7 +112,7 @@ export default function LoginPage() {
                             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Sign In to Dashboard'}
                         </Button>
                         <p className="text-xs text-gray-400 text-center">
-                            New doctor or clinic?{' '}
+                            New doctor or hospital?{' '}
                             <Link href="/signup" className="text-teal-400 hover:text-teal-300 font-medium">
                                 Create a Doctor&apos;s Pro account
                             </Link>

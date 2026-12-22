@@ -11,7 +11,7 @@ import { logAuditEvent } from '@/lib/audit'
 const inviteSchema = z.object({
     email: z.string().trim().email(),
     role: z.enum(CLINIC_ROLES).refine(r => r !== 'clinic_owner', {
-        message: 'Cannot invite another clinic owner directly',
+        message: 'Cannot invite another hospital owner directly',
     }),
     is_provider: z.boolean().default(false),
     specialty_keys: z.array(z.string()).default([]),
@@ -103,7 +103,7 @@ export async function updateMemberRole(
 
     const isOwnerActor = guard.ctx.role === 'clinic_owner'
     if (!isOwnerActor && (target.role === 'clinic_owner' || parsedRole.data === 'clinic_owner')) {
-        return { success: false, error: 'Only a clinic owner can manage owner memberships' }
+        return { success: false, error: 'Only a hospital owner can manage owner memberships' }
     }
 
     if (target.role === 'clinic_owner' && target.status === 'active' && (parsedRole.data !== 'clinic_owner' || parsedStatus.data !== 'active')) {
@@ -115,7 +115,7 @@ export async function updateMemberRole(
             .eq('status', 'active')
             .neq('id', parsedId.data)
         if ((count ?? 0) === 0) {
-            return { success: false, error: 'Cannot demote or suspend the last active clinic owner' }
+            return { success: false, error: 'Cannot demote or suspend the last active hospital owner' }
         }
     }
 

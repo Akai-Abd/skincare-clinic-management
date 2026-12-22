@@ -39,7 +39,7 @@ export function getAppointmentReminderMessage(params: {
     time: string
     type?: string
 }): string {
-    const clinic = params.clinicName || "Doctor's Pro Clinic"
+    const clinic = params.clinicName || "Doctor's Pro Hospital"
     const doctorPart = params.doctorName ? ` with ${params.doctorName}` : ''
     const aptType = params.type || 'consultation'
     return `Hi ${params.patientName}, this is a reminder from ${clinic} for your upcoming ${aptType}${doctorPart} on ${params.date} at ${params.time}. Please reply YES to confirm. Thank you!`
@@ -51,14 +51,14 @@ export function getPostCareMessage(params: {
     clinicName?: string
     aftercareTemplate?: string
 }): string {
-    const clinic = params.clinicName || "Doctor's Pro Clinic"
+    const clinic = params.clinicName || "Doctor's Pro Hospital"
     if (params.aftercareTemplate?.trim()) {
         return params.aftercareTemplate
             .replaceAll('{{patient_name}}', params.patientName)
             .replaceAll('{{clinic_name}}', clinic)
             .replaceAll('{{treatment_name}}', params.treatmentName)
     }
-    return `Hi ${params.patientName}, thank you for visiting ${clinic} today for your ${params.treatmentName}. Please follow the prescribed instructions carefully and contact the clinic if you experience any unusual symptoms or have questions.`
+    return `Hi ${params.patientName}, thank you for visiting ${clinic} today for your ${params.treatmentName}. Please follow the prescribed instructions carefully and contact the hospital if you experience any unusual symptoms or have questions.`
 }
 
 export function getRecallReminderMessage(params: {
@@ -67,6 +67,6 @@ export function getRecallReminderMessage(params: {
     reason: string
     dueDate: string
 }): string {
-    const clinic = params.clinicName || "Doctor's Pro Clinic"
+    const clinic = params.clinicName || "Doctor's Pro Hospital"
     return `Hi ${params.patientName}, ${clinic} would like to remind you that your ${params.reason} is due on ${params.dueDate}. Please reply or call us to book your appointment.`
 }

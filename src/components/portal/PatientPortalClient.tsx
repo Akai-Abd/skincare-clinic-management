@@ -148,7 +148,7 @@ export function PatientPortalClient() {
                         <Mail className="w-10 h-10 text-teal-500 mx-auto mb-2" />
                         <CardTitle>{APP_BRAND.name} Patient Portal</CardTitle>
                         <CardDescription>
-                            Enter the email registered with your clinic to receive a passwordless sign-in link.
+                            Enter the email registered with your hospital to receive a passwordless sign-in link.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
@@ -180,7 +180,7 @@ export function PatientPortalClient() {
                         )}
                         <div className="text-center pt-2">
                             <Link href="/login" className="text-xs text-muted-foreground hover:text-foreground underline">
-                                Are you a doctor or clinic staff? Sign in here
+                                Are you a doctor or hospital staff? Sign in here
                             </Link>
                         </div>
                     </CardContent>
@@ -211,7 +211,7 @@ export function PatientPortalClient() {
                 {data.patients.length === 0 ? (
                     <Card>
                         <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                            No patient records are linked to <strong>{userEmail}</strong> yet. Ask your clinic reception to add this email to your patient profile.
+                            No patient records are linked to <strong>{userEmail}</strong> yet. Ask your hospital reception to add this email to your patient profile.
                         </CardContent>
                     </Card>
                 ) : (

@@ -39,8 +39,8 @@ export async function uploadClinicLogo(formData: FormData) {
         })
 
     if (uploadError) {
-        console.error('Error uploading clinic logo:', uploadError)
-        return { error: 'Failed to upload clinic logo' }
+        console.error('Error uploading hospital logo:', uploadError)
+        return { error: 'Failed to upload hospital logo' }
     }
 
     const { data: { publicUrl } } = guard.supabase.storage

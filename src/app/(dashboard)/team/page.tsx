@@ -14,7 +14,7 @@ export default async function TeamPage() {
             <div className="p-6">
                 <h1 className="text-2xl font-bold">Team & Roles</h1>
                 <p className="text-sm text-muted-foreground mt-2">
-                    Only clinic owners and administrators can manage team members.
+                    Only hospital owners and administrators can manage team members.
                 </p>
             </div>
         )

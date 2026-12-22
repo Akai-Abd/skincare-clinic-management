@@ -130,7 +130,7 @@ export function TeamManagerClient({
                         <UserPlus className="w-5 h-5 text-teal-400" /> Invite Staff or Visiting Doctor
                     </CardTitle>
                     <CardDescription>
-                        Generate a single-use, 7-day expiring link scoped strictly to this clinic.
+                        Generate a single-use, 7-day expiring link scoped strictly to this hospital.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -141,7 +141,7 @@ export function TeamManagerClient({
                                 id="invite-email"
                                 type="email"
                                 required
-                                placeholder="colleague@clinic.com"
+                                placeholder="colleague@hospital.com"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
                             />
@@ -199,7 +199,7 @@ export function TeamManagerClient({
                                 <div>
                                     <p className="font-medium text-sm">{m.doctorName || m.doctorEmail || m.user_id.slice(0, 8)}</p>
                                     <p className="text-xs text-muted-foreground">
-                                        {m.doctorEmail || 'Clinic Member'} • {m.is_provider ? 'Consulting Provider' : 'Support Staff'}
+                                        {m.doctorEmail || 'Hospital Member'} • {m.is_provider ? 'Consulting Provider' : 'Support Staff'}
                                     </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">

@@ -59,7 +59,7 @@ export function WelcomeBanner({ doctorName = 'Doctor' }: WelcomeBannerProps) {
                     <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">
                         {greeting}, {doctorName.startsWith('Dr.') ? doctorName : `Dr. ${doctorName}`} 👋
                     </h2>
-                    <p className="text-white/70 text-xs md:text-sm">Here&apos;s your clinic snapshot for today</p>
+                    <p className="text-white/70 text-xs md:text-sm">Here&apos;s your hospital snapshot for today</p>
                 </div>
             </div>
         </div>

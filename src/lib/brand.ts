@@ -2,7 +2,7 @@ export const APP_BRAND = {
     name: process.env.NEXT_PUBLIC_APP_NAME || "Doctor's Pro",
     tagline: 'Global Multi-Specialty Clinical Platform',
     description:
-        'Multi-specialty clinic and practice management system built for every doctor category.',
+        'Multi-specialty hospital and practice management system built for every doctor category.',
     defaultCountryCode: 'IN',
     defaultLocale: 'en-IN',
     defaultTimeZone: 'Asia/Kolkata',

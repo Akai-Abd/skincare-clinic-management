@@ -51,7 +51,7 @@ export async function uploadPrivatePatientPhoto(formData: FormData): Promise<{
             .eq('clinic_id', guard.ctx.clinicId)
             .maybeSingle()
         if (!patient) {
-            return { success: false, error: 'Patient not found in active clinic' }
+            return { success: false, error: 'Patient not found in active hospital' }
         }
         verifiedPatientId = patient.id
     }

@@ -189,7 +189,7 @@ export default function SettingsPage() {
                 })
 
                 if (!clinicRes.success) {
-                    toast.warning(clinicRes.error || "Doctor profile saved, but clinic settings could not be updated")
+                    toast.warning(clinicRes.error || "Doctor profile saved, but hospital settings could not be updated")
                     return
                 }
             }
@@ -212,7 +212,7 @@ export default function SettingsPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-                    <p className="text-muted-foreground">Manage your profile, clinic branding, and print layouts.</p>
+                    <p className="text-muted-foreground">Manage your profile, hospital branding, and print layouts.</p>
                 </div>
                 <Button onClick={form.handleSubmit(onSubmit)} disabled={loading} size="lg">
                     {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -222,7 +222,7 @@ export default function SettingsPage() {
 
             <Tabs defaultValue="general" className="w-full">
                 <TabsList>
-                    <TabsTrigger value="general">General & Clinic</TabsTrigger>
+                    <TabsTrigger value="general">General & Hospital</TabsTrigger>
                     <TabsTrigger value="printing">Printing & Branding</TabsTrigger>
                     <TabsTrigger value="security">Security</TabsTrigger>
                 </TabsList>
@@ -262,9 +262,9 @@ export default function SettingsPage() {
 
                                 <div className="space-y-4 mt-6">
                                     <div className="flex items-center justify-between gap-2">
-                                        <h3 className="text-lg font-medium">Clinic Information</h3>
+                                        <h3 className="text-lg font-medium">Hospital Information</h3>
                                         {!canManageClinic && (
-                                            <span className="text-xs text-muted-foreground">Read-only (managed by clinic owner/admin)</span>
+                                            <span className="text-xs text-muted-foreground">Read-only (managed by hospital owner/admin)</span>
                                         )}
                                     </div>
                                     <div className="grid grid-cols-1 gap-6">
@@ -273,9 +273,9 @@ export default function SettingsPage() {
                                             name="clinic_name"
                                             render={({ field }) => (
                                                 <FormItem>
-                                                    <FormLabel>Clinic Name</FormLabel>
+                                                    <FormLabel>Hospital Name</FormLabel>
                                                     <FormControl>
-                                                        <Input disabled={!canManageClinic} placeholder="Doctor's Pro Clinic" {...field} />
+                                                        <Input disabled={!canManageClinic} placeholder="Doctor's Pro Hospital" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -288,7 +288,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Address</FormLabel>
                                                     <FormControl>
-                                                        <Textarea disabled={!canManageClinic} placeholder="123 Clinic St, City, PIN" {...field} />
+                                                        <Textarea disabled={!canManageClinic} placeholder="123 Hospital St, City, PIN" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -323,7 +323,7 @@ export default function SettingsPage() {
                                         <h3 className="text-lg font-medium">Logo & Branding</h3>
 
                                         <FormItem>
-                                            <FormLabel>Clinic Logo</FormLabel>
+                                            <FormLabel>Hospital Logo</FormLabel>
                                             <div className="flex items-center gap-4">
                                                 {watchedLogo && (
                                                     // eslint-disable-next-line @next/next/no-img-element
@@ -377,7 +377,7 @@ export default function SettingsPage() {
                                                     <div className="space-y-0.5">
                                                         <FormLabel>Show Logo on Print</FormLabel>
                                                         <FormDescription>
-                                                            Include the clinic logo on prescriptions and invoices.
+                                                            Include the hospital logo on prescriptions and invoices.
                                                         </FormDescription>
                                                     </div>
                                                     <FormControl>
@@ -397,7 +397,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Custom Header Text (Optional)</FormLabel>
                                                     <FormControl>
-                                                        <Input disabled={!canManageClinic} placeholder="e.g. contact@clinic.com" {...field} />
+                                                        <Input disabled={!canManageClinic} placeholder="e.g. contact@hospital.com" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>

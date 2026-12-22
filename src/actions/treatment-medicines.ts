@@ -78,7 +78,7 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
         .eq('id', input.treatment_id)
         .eq('clinic_id', guard.ctx.clinicId)
         .maybeSingle()
-    if (!treatment) return { error: 'Treatment not found in active clinic' }
+    if (!treatment) return { error: 'Treatment not found in active hospital' }
 
     const allergyRes = await fetchActivePatientAllergies(
         guard.supabase,
@@ -152,7 +152,7 @@ export async function removeMedicineFromTreatment(id: string, treatmentId: strin
         .eq('id', treatmentId)
         .eq('clinic_id', guard.ctx.clinicId)
         .maybeSingle()
-    if (!treatment) return { error: 'Treatment not found in active clinic' }
+    if (!treatment) return { error: 'Treatment not found in active hospital' }
 
     const { data: deleted, error } = await guard.supabase
         .from('treatment_medicines')

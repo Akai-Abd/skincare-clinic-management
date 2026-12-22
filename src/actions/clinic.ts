@@ -6,8 +6,10 @@ import { z } from 'zod'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import {
     ACTIVE_CLINIC_COOKIE,
+    getActiveClinicContext,
     requireClinicContext,
 } from '@/lib/auth/clinic-context'
+import { getDefaultRouteForRole } from '@/lib/auth/permissions'
 import { getSpecialtyPack, isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
 import { APP_BRAND, SUPPORTED_CURRENCIES } from '@/lib/brand'
@@ -117,10 +119,10 @@ export async function createClinicAndOnboard(rawInput: z.infer<typeof onboarding
 
     const onboardResult = rpcRes as { success?: boolean; error?: string; clinic_id?: string } | null
     if (rpcError || !onboardResult?.success || !onboardResult.clinic_id) {
-        if (rpcError) console.error('Error creating clinic workspace:', rpcError)
+        if (rpcError) console.error('Error creating hospital workspace:', rpcError)
         return {
             success: false,
-            error: onboardResult?.error || 'Failed to create clinic workspace',
+            error: onboardResult?.error || 'Failed to create hospital workspace',
         }
     }
     const clinic = { id: onboardResult.clinic_id, name: input.clinic_name }
@@ -198,7 +200,7 @@ export async function switchActiveClinic(clinicId: string) {
     if (!user) return { success: false, error: 'Not authenticated' }
 
     const parsedId = z.string().uuid().safeParse(clinicId)
-    if (!parsedId.success) return { success: false, error: 'Invalid clinic ID' }
+    if (!parsedId.success) return { success: false, error: 'Invalid hospital ID' }
 
     const { data: membership } = await supabase
         .from('clinic_memberships')
@@ -209,7 +211,7 @@ export async function switchActiveClinic(clinicId: string) {
         .maybeSingle()
 
     if (!membership) {
-        return { success: false, error: 'You do not have access to this clinic' }
+        return { success: false, error: 'You do not have access to this hospital' }
     }
 
     const cookieStore = await cookies()
@@ -266,7 +268,7 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
 
     const parsed = updateClinicSchema.safeParse(raw)
     if (!parsed.success) {
-        return { success: false, error: formatValidationError(parsed.error, 'Invalid clinic settings') }
+        return { success: false, error: formatValidationError(parsed.error, 'Invalid hospital settings') }
     }
 
     const updates: Record<string, unknown> = {
@@ -285,8 +287,8 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
         .eq('id', guard.ctx.clinicId)
 
     if (error) {
-        console.error('Error updating clinic settings:', error)
-        return { success: false, error: 'Failed to update clinic settings' }
+        console.error('Error updating hospital settings:', error)
+        return { success: false, error: 'Failed to update hospital settings' }
     }
 
     await logAuditEvent(guard.supabase, {
@@ -309,4 +311,10 @@ export async function getActiveClinicSettings() {
         ok: true as const,
         clinic: guard.ctx.clinic,
     }
+}
+
+export async function getPostLoginRoute(): Promise<string> {
+    const ctx = await getActiveClinicContext()
+    if (!ctx) return '/onboarding'
+    return getDefaultRouteForRole(ctx.role)
 }

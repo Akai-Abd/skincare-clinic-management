@@ -47,7 +47,7 @@ export default function SignupPage() {
                 return
             }
             if (data.session) {
-                toast.success('Account created! Let’s set up your clinic.')
+                toast.success('Account created! Let’s set up your hospital.')
                 router.push('/onboarding')
                 router.refresh()
             } else {
@@ -75,7 +75,7 @@ export default function SignupPage() {
                         Join {APP_BRAND.name}
                     </CardTitle>
                     <CardDescription className="text-gray-400 text-sm">
-                        Built for every specialty — set up your solo or multi-doctor clinic in minutes.
+                        Built for every specialty — set up your solo or multi-doctor hospital in minutes.
                     </CardDescription>
                 </CardHeader>
                 <form onSubmit={handleSignup}>
@@ -97,7 +97,7 @@ export default function SignupPage() {
                                 id="email"
                                 type="email"
                                 required
-                                placeholder="doctor@clinic.com"
+                                placeholder="doctor@hospital.com"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
                                 autoComplete="email"

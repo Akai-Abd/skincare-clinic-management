@@ -27,6 +27,7 @@ import {
     BarChart3,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { getDefaultRouteForRole, isClinicRole } from '@/lib/auth/permissions'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
@@ -84,6 +85,7 @@ export interface SidebarDoctor {
     clinic_name: string
     clinic_logo_url?: string | null
     profile_photo_url?: string | null
+    role?: string
     enabled_modules?: string[]
     permissions?: string[]
 }
@@ -101,11 +103,16 @@ export function Sidebar({ doctor }: { doctor?: SidebarDoctor }) {
 
     const allowedModules = doctor?.enabled_modules ? new Set(doctor.enabled_modules) : null
     const allowedPerms = doctor?.permissions ? new Set(doctor.permissions) : null
+    const homeHref = doctor?.role && isClinicRole(doctor.role) ? getDefaultRouteForRole(doctor.role) : '/dashboard'
+    const canViewDashboard = homeHref === '/dashboard'
 
     const visibleGroups = navGroups
         .map(group => ({
             ...group,
             items: group.items.filter(item => {
+                if (item.href === '/dashboard' && !canViewDashboard) {
+                    return false
+                }
                 if (item.moduleKey && allowedModules && !allowedModules.has(item.moduleKey)) {
                     return false
                 }
@@ -132,7 +139,7 @@ export function Sidebar({ doctor }: { doctor?: SidebarDoctor }) {
 
             {/* Logo */}
             <div className="p-5 flex items-center gap-3 border-b border-white/8 relative z-10">
-                <Link href="/dashboard" className="flex items-center gap-3 group min-w-0">
+                <Link href={homeHref} className="flex items-center gap-3 group min-w-0">
                     <div className="relative flex items-center justify-center w-10 h-10 rounded-xl overflow-hidden shadow-lg ring-2 ring-teal-400/30 group-hover:ring-teal-400/60 transition-all duration-300 shrink-0">
                         {doctor?.clinic_logo_url ? (
                             // eslint-disable-next-line @next/next/no-img-element

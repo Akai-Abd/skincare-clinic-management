@@ -5,7 +5,7 @@ import { getActiveClinicContext } from '@/lib/auth/clinic-context'
 import { formatCurrency, formatDateInTimeZone } from '@/lib/utils'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-export const metadata: Metadata = { title: 'Clinic Analytics' }
+export const metadata: Metadata = { title: 'Hospital Analytics' }
 
 function getRollingWindowStart(days: number, timeZone: string): { iso: string; date: string } {
     const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
@@ -24,7 +24,7 @@ export default async function AnalyticsPage() {
             <div className="p-6">
                 <h1 className="text-2xl font-bold">Analytics</h1>
                 <p className="text-sm text-muted-foreground mt-2">
-                    Your role does not have permission to view clinic analytics.
+                    Your role does not have permission to view hospital analytics.
                 </p>
             </div>
         )
@@ -91,7 +91,7 @@ export default async function AnalyticsPage() {
     const noShowRate = aptRows.length > 0 ? ((noShows / aptRows.length) * 100).toFixed(1) : '0.0'
 
     const kpis = [
-        { label: 'Total Patients', value: String(patientCount ?? 0), sub: 'Active in clinic' },
+        { label: 'Total Patients', value: String(patientCount ?? 0), sub: 'Active in hospital' },
         { label: 'Clinical Encounters', value: String(encounterCount ?? 0), sub: 'All specialties' },
         { label: 'Collected Revenue (90d)', value: formatCurrency(collected, ctx.clinic.currency, ctx.clinic.locale), sub: 'Net paid amounts' },
         { label: 'Pending Receivables (90d)', value: formatCurrency(pending, ctx.clinic.currency, ctx.clinic.locale), sub: 'Outstanding balance' },
@@ -101,7 +101,7 @@ export default async function AnalyticsPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Clinic Analytics</h1>
+                <h1 className="text-3xl font-bold tracking-tight">Hospital Analytics</h1>
                 <p className="text-sm text-muted-foreground">
                     Role-gated operational & financial metrics for <strong>{ctx.clinic.name}</strong> ({ctx.clinic.currency}).
                 </p>

@@ -124,7 +124,7 @@ export const getActiveClinicContext = cache(async (): Promise<ClinicContext | nu
                 })
             )
         )
-        throw new Error('Unable to verify clinic membership. Please try again.')
+        throw new Error('Unable to verify hospital membership. Please try again.')
     }
 
     const rawRows = (membershipsData ?? []) as unknown as RawMembershipRow[]
@@ -206,7 +206,7 @@ export async function requireClinicContext(
 > {
     const [supabase, ctx] = await Promise.all([createClient(), getActiveClinicContext()])
     if (!ctx) {
-        return { ok: false, error: 'Not authenticated or no active clinic', status: 401 }
+        return { ok: false, error: 'Not authenticated or no active hospital', status: 401 }
     }
     if (!ctx.permissions.has(permission)) {
         return { ok: false, error: 'Insufficient permissions for this action', status: 403 }

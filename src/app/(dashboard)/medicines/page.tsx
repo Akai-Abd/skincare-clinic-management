@@ -38,7 +38,7 @@ export default async function MedicinesPage() {
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">Medicines</h1>
-                    <p className="text-muted-foreground">Manage clinic inventory and catalogue.</p>
+                    <p className="text-muted-foreground">Manage hospital inventory and catalogue.</p>
                 </div>
                 {ctx.permissions.has('inventory:write') && (
                     <Button asChild>

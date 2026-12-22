@@ -29,8 +29,8 @@ export function PrintPreview({ settings, logoUrl, clinicName, clinicAddress, doc
                         </div>
                     )}
                     <div>
-                        <h1 className="font-bold text-lg" style={{ color: settings.primaryColor }}>{clinicName || "Clinic Name"}</h1>
-                        <p className="text-gray-500 whitespace-pre-line">{clinicAddress || "Clinic Address"}</p>
+                        <h1 className="font-bold text-lg" style={{ color: settings.primaryColor }}>{clinicName || "Hospital Name"}</h1>
+                        <p className="text-gray-500 whitespace-pre-line">{clinicAddress || "Hospital Address"}</p>
                     </div>
                 </div>
                 <div className="text-right">

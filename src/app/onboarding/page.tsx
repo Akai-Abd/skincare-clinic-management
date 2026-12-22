@@ -46,7 +46,7 @@ const CUSTOM_DIAL_CODE_OPTION = '__other__'
 const STEPS = [
     'Profile & Credentials',
     'Select Specialties',
-    'Clinic & Region',
+    'Hospital & Region',
     'Review & Launch',
 ]
 
@@ -108,7 +108,7 @@ export default function OnboardingPage() {
                 toast.error(res.error || 'Setup failed')
                 return
             }
-            toast.success(`Welcome to ${APP_BRAND.name}! Your clinic workspace is ready.`)
+            toast.success(`Welcome to ${APP_BRAND.name}! Your hospital workspace is ready.`)
             router.push('/dashboard')
             router.refresh()
         } catch {
@@ -171,7 +171,7 @@ export default function OnboardingPage() {
                         <CardTitle>{STEPS[step]}</CardTitle>
                         <CardDescription>
                             {step === 0 && 'Add your professional details for prescriptions and certificates.'}
-                            {step === 1 && 'Select one or more specialties. Multi-specialty clinics can enable several packs together.'}
+                            {step === 1 && 'Select one or more specialties. Multi-specialty hospitals can enable several packs together.'}
                             {step === 2 && 'Defaults are set for India / INR (IST, GST, +91) and can be customized for any country.'}
                             {step === 3 && 'Confirm your setup and optionally seed ready-to-use templates.'}
                         </CardDescription>
@@ -255,7 +255,7 @@ export default function OnboardingPage() {
                         {step === 2 && (
                             <div className="grid gap-4 md:grid-cols-2">
                                 <div className="space-y-2 md:col-span-2">
-                                    <Label htmlFor="onb-clinic">Clinic / Practice Name *</Label>
+                                    <Label htmlFor="onb-clinic">Hospital / Practice Name *</Label>
                                     <Input
                                         id="onb-clinic"
                                         placeholder="City Health Polyclinic"
@@ -267,13 +267,13 @@ export default function OnboardingPage() {
                                     <Label htmlFor="onb-addr">Address</Label>
                                     <Textarea
                                         id="onb-addr"
-                                        placeholder="Clinic street, city, PIN code"
+                                        placeholder="Hospital street, city, PIN code"
                                         value={clinicAddress}
                                         onChange={e => setClinicAddress(e.target.value)}
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="onb-phone">Clinic Phone</Label>
+                                    <Label htmlFor="onb-phone">Hospital Phone</Label>
                                     <Input
                                         id="onb-phone"
                                         placeholder="+91 98765 43210"
@@ -317,7 +317,7 @@ export default function OnboardingPage() {
                                         />
                                     )}
                                     <p className="text-xs text-muted-foreground">
-                                        Prefix used for 10-digit patient WhatsApp numbers (not your clinic phone).
+                                        Prefix used for 10-digit patient WhatsApp numbers (not your hospital phone).
                                     </p>
                                 </div>
                                 <div className="space-y-2">
@@ -379,7 +379,7 @@ export default function OnboardingPage() {
                             <div className="space-y-5">
                                 <div className="rounded-xl border p-4 space-y-2 text-sm">
                                     <p><span className="text-muted-foreground">Doctor:</span> <strong>{fullName || 'Doctor'}</strong> {qualifications && `(${qualifications})`}</p>
-                                    <p><span className="text-muted-foreground">Clinic:</span> <strong>{clinicName || 'My Clinic'}</strong></p>
+                                    <p><span className="text-muted-foreground">Hospital:</span> <strong>{clinicName || 'My Hospital'}</strong></p>
                                     <p><span className="text-muted-foreground">Region:</span> {currency} • {timezone} • +{normalizeDialCode(dialCode) || APP_BRAND.defaultDialCode} • {taxLabel}</p>
                                     <div className="flex flex-wrap gap-1.5 pt-1">
                                         {selectedSpecialties.map(k => (
@@ -420,7 +420,7 @@ export default function OnboardingPage() {
                                         }
                                         if (step === 2) {
                                             if (clinicName.trim().length < 2) {
-                                                toast.error('Please enter your clinic name')
+                                                toast.error('Please enter your hospital name')
                                                 return
                                             }
                                             if (!isValidDialCode(dialCode)) {
@@ -436,7 +436,7 @@ export default function OnboardingPage() {
                             ) : (
                                 <Button type="button" onClick={handleLaunch} disabled={loading}>
                                     {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                                    Launch My Clinic
+                                    Launch My Hospital
                                 </Button>
                             )}
                         </div>

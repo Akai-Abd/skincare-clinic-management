@@ -64,6 +64,7 @@ interface HeaderDoctor {
     clinic_name?: string
     clinic_logo_url?: string | null
     profile_photo_url?: string | null
+    role?: string
     timezone?: string
     locale?: string
     enabled_modules?: string[]
@@ -83,10 +84,10 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
     async function handleSwitchClinic(nextClinicId: string) {
         const res = await switchActiveClinic(nextClinicId)
         if (!res.success) {
-            toast.error(res.error || 'Could not switch clinic')
+            toast.error(res.error || 'Could not switch hospital')
             return
         }
-        toast.success('Switched clinic workspace')
+        toast.success('Switched hospital workspace')
         router.refresh()
     }
 
@@ -98,6 +99,7 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
                 <MobileSidebar
                     clinicName={doctor?.clinic_name}
                     clinicLogoUrl={doctor?.clinic_logo_url}
+                    role={doctor?.role}
                     enabledModules={doctor?.enabled_modules}
                     permissions={doctor?.permissions}
                 />
@@ -123,7 +125,7 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
                         <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
                         <Select value={doctor.clinic_id} onValueChange={handleSwitchClinic}>
                             <SelectTrigger className="h-9 w-[200px] bg-white/5 border-white/10 rounded-xl text-xs">
-                                <SelectValue placeholder="Select clinic" />
+                                <SelectValue placeholder="Select hospital" />
                             </SelectTrigger>
                             <SelectContent>
                                 {memberships.map(m => (

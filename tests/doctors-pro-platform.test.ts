@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { APP_BRAND } from '../src/lib/brand.ts'
 import {
     CLINIC_ROLES,
+    ROLE_LABELS,
+    getDefaultRouteForRole,
     hasPermission,
     resolvePermissions,
 } from '../src/lib/auth/permissions.ts'
@@ -42,8 +44,32 @@ describe("Doctor's Pro brand & defaults", () => {
 })
 
 describe('multi-tenant RBAC permissions', () => {
-    it('should define all 9 clinic roles', () => {
+    it('should define all 9 hospital roles with Hospital labels', () => {
         assert.equal(CLINIC_ROLES.length, 9)
+        assert.equal(ROLE_LABELS.clinic_owner, 'Hospital Owner')
+        assert.equal(ROLE_LABELS.clinic_admin, 'Hospital Admin')
+    })
+
+    it('should apply multi-doctor hospital defaults for doctor, nurse, and accountant', () => {
+        assert.equal(hasPermission('doctor', 'billing:read'), true)
+        assert.equal(hasPermission('doctor', 'billing:write'), false)
+        assert.equal(hasPermission('doctor', 'analytics:read'), false)
+        assert.equal(hasPermission('doctor', 'catalog:manage'), false)
+        assert.equal(hasPermission('clinic_admin', 'treatments:write'), false)
+        assert.equal(hasPermission('nurse', 'appointments:write'), true)
+        assert.equal(hasPermission('accountant', 'inventory:read'), true)
+    })
+
+    it('should map each role to its default post-login workspace route', () => {
+        assert.equal(getDefaultRouteForRole('clinic_owner'), '/dashboard')
+        assert.equal(getDefaultRouteForRole('clinic_admin'), '/dashboard')
+        assert.equal(getDefaultRouteForRole('doctor'), '/dashboard')
+        assert.equal(getDefaultRouteForRole('nurse'), '/queue')
+        assert.equal(getDefaultRouteForRole('medical_assistant'), '/queue')
+        assert.equal(getDefaultRouteForRole('receptionist'), '/appointments')
+        assert.equal(getDefaultRouteForRole('pharmacist'), '/medicines')
+        assert.equal(getDefaultRouteForRole('lab_tech'), '/orders')
+        assert.equal(getDefaultRouteForRole('accountant'), '/billing')
     })
 
     it('should restrict receptionist from clinical secrets, signing, Rx, and audit logs', () => {
@@ -65,9 +91,9 @@ describe('multi-tenant RBAC permissions', () => {
     it('should grant clinic_owner full access and support explicit overrides', () => {
         assert.equal(hasPermission('clinic_owner', 'audit:read'), true)
         assert.equal(hasPermission('clinic_owner', 'staff:manage'), true)
-        const overridden = resolvePermissions('doctor', { 'audit:read': true, 'billing:write': false })
+        const overridden = resolvePermissions('doctor', { 'audit:read': true, 'billing:read': false })
         assert.equal(overridden.has('audit:read'), true)
-        assert.equal(overridden.has('billing:write'), false)
+        assert.equal(overridden.has('billing:read'), false)
     })
 })
 

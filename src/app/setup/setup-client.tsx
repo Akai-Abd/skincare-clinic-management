@@ -83,8 +83,8 @@ export function SetupClient() {
                 }
             }
 
-            setMsg((prev) => prev + '\nSuccess! Redirecting to clinic onboarding...')
-            toast.success('Account ready — complete clinic onboarding')
+            setMsg((prev) => prev + '\nSuccess! Redirecting to hospital onboarding...')
+            toast.success('Account ready — complete hospital onboarding')
             setTimeout(() => router.push('/onboarding'), 1200)
         } catch (e: unknown) {
             const errorMsg = e instanceof Error ? e.message : 'Unknown error'
@@ -104,7 +104,7 @@ export function SetupClient() {
                         className="text-black bg-white"
                         value={email}
                         onChange={e => setEmail(e.target.value)}
-                        placeholder="you@clinic.com"
+                        placeholder="you@hospital.com"
                     />
                 </div>
                 <div className="space-y-2">

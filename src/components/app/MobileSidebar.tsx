@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Menu, LogOut } from 'lucide-react'
 import { sidebarItems } from './Sidebar'
+import { getDefaultRouteForRole, isClinicRole } from '@/lib/auth/permissions'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { VisuallyHidden } from 'radix-ui'
@@ -23,6 +24,7 @@ import { VisuallyHidden } from 'radix-ui'
 interface MobileSidebarProps {
     clinicName?: string
     clinicLogoUrl?: string | null
+    role?: string
     enabledModules?: string[]
     permissions?: string[]
 }
@@ -30,6 +32,7 @@ interface MobileSidebarProps {
 export function MobileSidebar({
     clinicName = "Doctor's Pro",
     clinicLogoUrl,
+    role,
     enabledModules,
     permissions,
 }: MobileSidebarProps) {
@@ -39,7 +42,11 @@ export function MobileSidebar({
     const supabase = createClient()
     const allowedModules = enabledModules ? new Set(enabledModules) : null
     const allowedPerms = permissions ? new Set(permissions) : null
+    const canViewDashboard = !role || !isClinicRole(role) || getDefaultRouteForRole(role) === '/dashboard'
     const visibleItems = sidebarItems.filter(item => {
+        if (item.href === '/dashboard' && !canViewDashboard) {
+            return false
+        }
         if (item.moduleKey && allowedModules && !allowedModules.has(item.moduleKey)) {
             return false
         }
@@ -92,13 +99,13 @@ export function MobileSidebar({
                                     {clinicName}
                                 </div>
                                 <p className="text-[10px] text-muted-foreground font-medium tracking-wider uppercase mt-1">
-                                    Clinic Management
+                                    Hospital Management
                                 </p>
                             </div>
                         </div>
                     </SheetTitle>
                     <SheetDescription>
-                        <VisuallyHidden.Root>Clinic Management System Navigation</VisuallyHidden.Root>
+                        <VisuallyHidden.Root>Hospital Management System Navigation</VisuallyHidden.Root>
                     </SheetDescription>
                 </SheetHeader>
                 <nav className="flex-1 overflow-y-auto py-4">

@@ -19,7 +19,7 @@ export default async function QueuePage() {
             <div className="p-6">
                 <h1 className="text-2xl font-bold">Live OP Queue</h1>
                 <p className="text-sm text-muted-foreground mt-2">
-                    Your role does not have permission to view or manage the clinic queue.
+                    Your role does not have permission to view or manage the hospital queue.
                 </p>
             </div>
         )

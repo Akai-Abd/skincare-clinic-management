@@ -43,7 +43,7 @@ export default async function RecallsPage() {
             <Card>
                 <CardHeader>
                     <CardTitle className="text-base">Upcoming & Due Recalls</CardTitle>
-                    <CardDescription>Send 1-click WhatsApp reminders formatted with your clinic country code (+{ctx.clinic.default_dial_code}).</CardDescription>
+                    <CardDescription>Send 1-click WhatsApp reminders formatted with your hospital country code (+{ctx.clinic.default_dial_code}).</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2">
                     {(!recalls || recalls.length === 0) ? (

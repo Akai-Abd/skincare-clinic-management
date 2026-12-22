@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { acceptClinicInvitation } from '@/actions/public-flows'
+import { getPostLoginRoute } from '@/actions/clinic'
 import { toast } from 'sonner'
 import { CheckCircle2, Loader2, UsersRound } from 'lucide-react'
 import { APP_BRAND } from '@/lib/brand'
@@ -28,8 +29,9 @@ export default function AcceptInvitePage() {
                 return
             }
             setAccepted(true)
-            toast.success('Joined clinic successfully!')
-            setTimeout(() => router.push('/dashboard'), 1200)
+            toast.success('Joined hospital successfully!')
+            const targetRoute = await getPostLoginRoute()
+            setTimeout(() => router.push(targetRoute), 1200)
         } finally {
             setLoading(false)
         }
@@ -44,10 +46,10 @@ export default function AcceptInvitePage() {
                     ) : (
                         <UsersRound className="w-10 h-10 text-teal-500 mx-auto" />
                     )}
-                    <CardTitle>{accepted ? 'Welcome to the Team!' : `Join Clinic on ${APP_BRAND.name}`}</CardTitle>
+                    <CardTitle>{accepted ? 'Welcome to the Team!' : `Join Hospital on ${APP_BRAND.name}`}</CardTitle>
                     <CardDescription>
                         {accepted
-                            ? 'Redirecting you to your clinic workspace…'
+                            ? 'Redirecting you to your hospital workspace…'
                             : 'Sign in with the invited email address, then click Accept Invitation.'}
                     </CardDescription>
                 </CardHeader>

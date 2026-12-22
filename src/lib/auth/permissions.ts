@@ -13,8 +13,8 @@ export const CLINIC_ROLES = [
 export type ClinicRole = (typeof CLINIC_ROLES)[number]
 
 export const ROLE_LABELS: Record<ClinicRole, string> = {
-    clinic_owner: 'Clinic Owner',
-    clinic_admin: 'Clinic Admin',
+    clinic_owner: 'Hospital Owner',
+    clinic_admin: 'Hospital Admin',
     doctor: 'Doctor / Provider',
     nurse: 'Nurse',
     medical_assistant: 'Medical Assistant',
@@ -114,9 +114,6 @@ export const ROLE_PERMISSIONS: Record<ClinicRole, ReadonlySet<PermissionKey>> = 
         'consents:read',
         'consents:write',
         'billing:read',
-        'billing:write',
-        'analytics:read',
-        'catalog:manage',
         'templates:manage',
         'custom_forms:manage',
     ]),
@@ -124,6 +121,7 @@ export const ROLE_PERMISSIONS: Record<ClinicRole, ReadonlySet<PermissionKey>> = 
         'patients:read',
         'patients:write',
         'appointments:read',
+        'appointments:write',
         'queue:manage',
         'encounters:read',
         'encounters:write',
@@ -177,10 +175,27 @@ export const ROLE_PERMISSIONS: Record<ClinicRole, ReadonlySet<PermissionKey>> = 
     ]),
     accountant: new Set<PermissionKey>([
         'patients:read',
+        'inventory:read',
         'billing:read',
         'billing:write',
         'analytics:read',
     ]),
+}
+
+export const ROLE_HOME_ROUTES: Record<ClinicRole, string> = {
+    clinic_owner: '/dashboard',
+    clinic_admin: '/dashboard',
+    doctor: '/dashboard',
+    nurse: '/queue',
+    medical_assistant: '/queue',
+    receptionist: '/appointments',
+    pharmacist: '/medicines',
+    lab_tech: '/orders',
+    accountant: '/billing',
+}
+
+export function getDefaultRouteForRole(role: ClinicRole): string {
+    return ROLE_HOME_ROUTES[role] ?? '/dashboard'
 }
 
 export function resolvePermissions(
