@@ -46,15 +46,15 @@ jobs:
 
       - name: Pull Vercel environment configuration
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.SKINCAREVERCEL }}
         run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
 
       - name: Build for production
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.SKINCAREVERCEL }}
         run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - name: Deploy prebuilt output to Vercel
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TOKEN: ${{ secrets.SKINCAREVERCEL }}
         run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
