@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { Calendar, dateFnsLocalizer, Views } from 'react-big-calendar'
+import { useState, useSyncExternalStore } from "react"
+import { Calendar, dateFnsLocalizer, Views, type View } from 'react-big-calendar'
 import { format, parse, startOfWeek, getDay } from 'date-fns'
 import { enUS } from 'date-fns/locale'
 import 'react-big-calendar/lib/css/react-big-calendar.css'
@@ -37,10 +37,34 @@ interface CalendarViewProps {
     appointments: Appointment[]
 }
 
+const MOBILE_QUERY = '(max-width: 767px)'
+
+function subscribeToMobileQuery(callback: () => void) {
+    const mq = window.matchMedia(MOBILE_QUERY)
+    mq.addEventListener('change', callback)
+    return () => mq.removeEventListener('change', callback)
+}
+
+function getMobileSnapshot() {
+    return window.matchMedia(MOBILE_QUERY).matches
+}
+
+function getServerMobileSnapshot() {
+    return false
+}
+
 export function CalendarView({ appointments }: CalendarViewProps) {
     const [dialogOpen, setDialogOpen] = useState(false)
     const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date())
     const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
+    const isMobile = useSyncExternalStore(
+        subscribeToMobileQuery,
+        getMobileSnapshot,
+        getServerMobileSnapshot
+    )
+    const [selectedView, setSelectedView] = useState<View | null>(null)
+    const [currentDate, setCurrentDate] = useState<Date>(new Date())
+    const currentView: View = selectedView ?? (isMobile ? Views.AGENDA : Views.MONTH)
 
     // Transform appointments for Big Calendar (skip malformed dates safely)
     const events: CalendarEvent[] = appointments
@@ -77,20 +101,23 @@ export function CalendarView({ appointments }: CalendarViewProps) {
     }
 
     return (
-        <div className="h-[calc(100vh-100px)] flex flex-col space-y-4">
-            <div className="flex justify-between items-center">
-                <h2 className="text-3xl font-bold tracking-tight">Appointments</h2>
-                <Button onClick={() => {
-                    setSelectedDate(new Date())
-                    setSelectedAppointment(null)
-                    setDialogOpen(true)
-                }}>
+        <div className="min-h-[520px] h-[calc(100dvh-11rem)] md:h-[calc(100dvh-7.5rem)] flex flex-col space-y-3 sm:space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Appointments</h2>
+                <Button
+                    className="w-full sm:w-auto"
+                    onClick={() => {
+                        setSelectedDate(new Date())
+                        setSelectedAppointment(null)
+                        setDialogOpen(true)
+                    }}
+                >
                     <Plus className="mr-2 h-4 w-4" /> New Appointment
                 </Button>
             </div>
 
-            <Card className="flex-1">
-                <CardContent className="p-4 h-full">
+            <Card className="flex-1 min-h-0 overflow-hidden">
+                <CardContent className="p-2 sm:p-4 h-full min-h-[420px]">
                     <Calendar
                         localizer={localizer}
                         events={events}
@@ -100,6 +127,10 @@ export function CalendarView({ appointments }: CalendarViewProps) {
                         onSelectSlot={handleSelectSlot}
                         onSelectEvent={handleSelectEvent}
                         selectable
+                        view={currentView}
+                        onView={setSelectedView}
+                        date={currentDate}
+                        onNavigate={setCurrentDate}
                         defaultView={Views.MONTH}
                         views={[Views.MONTH, Views.WEEK, Views.DAY, Views.AGENDA]}
                         eventPropGetter={(event) => {

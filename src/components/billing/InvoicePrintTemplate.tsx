@@ -45,47 +45,47 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
     }
 
     return (
-        <div className="min-h-screen bg-white text-black p-8">
+        <div className="min-h-screen bg-white text-black p-3 sm:p-6 md:p-8 print:p-0">
             {/* No-Print Controls */}
-            <div className="max-w-[21cm] mx-auto mb-8 flex justify-between print:hidden">
-                <Button variant="outline" asChild>
+            <div className="max-w-[21cm] mx-auto mb-6 sm:mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
+                <Button variant="outline" asChild className="w-full sm:w-auto">
                     <Link href="/billing">
                         <ArrowLeft className="mr-2 h-4 w-4" /> Back to Invoices
                     </Link>
                 </Button>
-                <div className="space-x-4">
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
                     {invoice.status !== 'paid' && (
-                        <Button variant="secondary" onClick={markAsPaid} disabled={loading}>
+                        <Button variant="secondary" onClick={markAsPaid} disabled={loading} className="w-full sm:w-auto">
                             {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             Mark as Paid
                         </Button>
                     )}
-                    <Button onClick={() => typeof window !== 'undefined' && window.print()}>
+                    <Button onClick={() => typeof window !== 'undefined' && window.print()} className="w-full sm:w-auto">
                         <Printer className="mr-2 h-4 w-4" /> Print Invoice
                     </Button>
                 </div>
             </div>
 
             {/* A4 Paper Container */}
-            <div className="max-w-[21cm] mx-auto bg-white print:p-0 min-h-[29.7cm] relative flex flex-col">
+            <div className="max-w-[21cm] mx-auto bg-white print:p-0 sm:min-h-[29.7cm] relative flex flex-col">
 
                 {/* Header */}
-                <header className="border-b-2 pb-4 mb-6 flex justify-between items-start" style={{ borderColor: brandColor }}>
-                    <div className="flex items-start gap-4">
+                <header className="border-b-2 pb-4 mb-6 flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-start print:flex-row print:justify-between" style={{ borderColor: brandColor }}>
+                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                         {showLogo && (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={doctor.clinic_logo_url} alt="Clinic Logo" className="w-14 h-14 object-contain" />
+                            <img src={doctor.clinic_logo_url} alt="Clinic Logo" className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0" />
                         )}
-                        <div>
-                            <h1 className="text-3xl font-bold tracking-tight uppercase" style={{ color: brandColor }}>{doctor?.clinic_name || "Doctor's Pro Clinic"}</h1>
-                            {doctor?.clinic_address && <p className="text-sm text-gray-600 mt-1 whitespace-pre-line">{doctor.clinic_address}</p>}
-                            {doctor?.phone && <p className="text-sm text-gray-600">Ph: {doctor.phone}</p>}
+                        <div className="min-w-0">
+                            <h1 className="text-xl sm:text-3xl print:text-3xl font-bold tracking-tight uppercase break-words" style={{ color: brandColor }}>{doctor?.clinic_name || "Doctor's Pro Clinic"}</h1>
+                            {doctor?.clinic_address && <p className="text-xs sm:text-sm text-gray-600 mt-1 whitespace-pre-line">{doctor.clinic_address}</p>}
+                            {doctor?.phone && <p className="text-xs sm:text-sm text-gray-600">Ph: {doctor.phone}</p>}
                         </div>
                     </div>
-                    <div className="text-right">
-                        <h2 className="text-4xl font-bold text-gray-800 uppercase tracking-widest">Invoice</h2>
-                        <p className="text-base text-gray-600 mt-2">#{invoice.invoice_number}</p>
-                        <p className="text-sm text-gray-500">{format(new Date(invoice.created_at), "dd MMM yyyy")}</p>
+                    <div className="sm:text-right print:text-right shrink-0">
+                        <h2 className="text-2xl sm:text-4xl print:text-4xl font-bold text-gray-800 uppercase tracking-widest">Invoice</h2>
+                        <p className="text-sm sm:text-base text-gray-600 mt-1 sm:mt-2">#{invoice.invoice_number}</p>
+                        <p className="text-xs sm:text-sm text-gray-500">{format(new Date(invoice.created_at), "dd MMM yyyy")}</p>
                     </div>
                 </header>
                 {printSettings.headerText && (
@@ -107,8 +107,8 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
                 </div>
 
                 {/* Items */}
-                <div className="flex-1">
-                    <table className="w-full text-left border-collapse">
+                <div className="flex-1 overflow-x-auto print:overflow-visible">
+                    <table className="w-full min-w-[420px] print:min-w-0 text-left border-collapse">
                         <thead>
                             <tr className="border-b-2 border-gray-800 text-sm uppercase text-gray-600 font-bold">
                                 <th className="py-2 w-[50%]">Description</th>
@@ -132,7 +132,7 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
 
                 {/* Totals */}
                 <div className="flex justify-end mt-4">
-                    <div className="w-64 space-y-2">
+                    <div className="w-full sm:w-64 print:w-64 space-y-2">
                         <div className="flex justify-between text-sm py-2 border-b border-gray-100">
                             <span className="font-medium text-gray-600">Subtotal</span>
                             <span>₹{invoice.total?.toFixed(2) || "0.00"}</span>
@@ -152,16 +152,16 @@ export function InvoicePrintTemplate({ invoice, patient, doctor, items }: Props)
 
                 {/* Payment Info */}
                 <div className="mt-8 pt-8 border-t border-gray-200">
-                    <div className="flex justify-between items-end">
+                    <div className="flex flex-col gap-6 sm:flex-row sm:justify-between sm:items-end print:flex-row print:justify-between print:items-end">
                         <div className="text-sm text-gray-500">
                             <p className="font-bold text-black mb-1">Payment Method: {invoice.payment_method}</p>
                             <p>Status: <span className="uppercase font-bold">{invoice.status}</span></p>
                         </div>
-                        <div className="text-center">
-                            <div className="h-16 mb-2">
+                        <div className="sm:text-center print:text-center">
+                            <div className="h-12 sm:h-16 mb-2">
                                 {/* Signature */}
                             </div>
-                            <div className="border-t border-black w-48 pt-2 font-bold text-sm">
+                            <div className="border-t border-black w-full sm:w-48 print:w-48 pt-2 font-bold text-sm">
                                 Authorized Signatory
                             </div>
                         </div>

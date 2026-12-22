@@ -205,10 +205,10 @@ export function EncounterWorkspaceClient({
 
     return (
         <div className="space-y-6 max-w-5xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <div className="flex items-center gap-2">
-                        <h1 className="text-3xl font-bold tracking-tight">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+                <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
                             {existingEncounter ? 'Clinical Encounter' : 'New Clinical Encounter'}
                         </h1>
                         {existingEncounter && (
@@ -222,7 +222,7 @@ export function EncounterWorkspaceClient({
                         {pack.label} — Structured SOAP note, specialty chart & follow-up plan.
                     </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     {!existingEncounter && canWrite && (
                         <Button onClick={handleSave} disabled={saving}>
                             {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
@@ -252,7 +252,7 @@ export function EncounterWorkspaceClient({
                             onValueChange={setPatientId}
                             disabled={Boolean(existingEncounter)}
                         >
-                            <SelectTrigger><SelectValue placeholder="Choose patient" /></SelectTrigger>
+                            <SelectTrigger className="w-full"><SelectValue placeholder="Choose patient" /></SelectTrigger>
                             <SelectContent>
                                 {patients.map(p => (
                                     <SelectItem key={p.id} value={p.id}>
@@ -269,7 +269,7 @@ export function EncounterWorkspaceClient({
                             onValueChange={setSpecialtyKey}
                             disabled={isLocked}
                         >
-                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 {(selectablePacks.length > 0 ? selectablePacks : ALL_SPECIALTY_PACKS).map(p => (
                                     <SelectItem key={p.key} value={p.key}>{p.shortLabel}</SelectItem>
@@ -280,7 +280,7 @@ export function EncounterWorkspaceClient({
                     <div className="space-y-1.5">
                         <Label>Visit Type</Label>
                         <Select value={visitType} onValueChange={setVisitType} disabled={isLocked}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="new">New Consultation</SelectItem>
                                 <SelectItem value="follow_up">Follow-up</SelectItem>

@@ -195,14 +195,14 @@ export function TeamManagerClient({
                         <p className="text-sm text-muted-foreground">No additional team members yet.</p>
                     ) : (
                         members.map(m => (
-                            <div key={m.id} className="flex items-center justify-between p-3 rounded-lg border">
-                                <div>
-                                    <p className="font-medium text-sm">{m.doctorName || m.doctorEmail || m.user_id.slice(0, 8)}</p>
-                                    <p className="text-xs text-muted-foreground">
+                            <div key={m.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border">
+                                <div className="min-w-0">
+                                    <p className="font-medium text-sm break-words">{m.doctorName || m.doctorEmail || m.user_id.slice(0, 8)}</p>
+                                    <p className="text-xs text-muted-foreground break-words">
                                         {m.doctorEmail || 'Hospital Member'} • {m.is_provider ? 'Consulting Provider' : 'Support Staff'}
                                     </p>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
                                     {(isOwner || m.role !== 'clinic_owner') && m.user_id !== currentUserId ? (
                                         <>
                                             <Select
@@ -216,7 +216,7 @@ export function TeamManagerClient({
                                                     )
                                                 }
                                             >
-                                                <SelectTrigger className="h-8 w-[150px] text-xs">
+                                                <SelectTrigger className="h-8 w-full sm:w-[150px] text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>

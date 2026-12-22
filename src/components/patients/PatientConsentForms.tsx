@@ -47,23 +47,23 @@ export function PatientConsentForms({ consentForms, patientId }: PatientConsentF
             </div>
             <div className="space-y-3">
                 {consentForms.map((form) => (
-                    <div key={form.id} className="flex items-center justify-between p-3 rounded-lg border hover:bg-muted/50 transition-colors group">
+                    <div key={form.id} className="flex items-center justify-between gap-2 p-3 rounded-lg border hover:bg-muted/50 transition-colors group">
                         <div className="flex items-center gap-3 min-w-0">
                             <FileText className="h-5 w-5 text-teal-400 shrink-0" />
                             <div className="min-w-0">
                                 <p className="text-sm font-medium truncate">{form.title}</p>
-                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                                     <span className="capitalize">{form.form_type}</span>
                                     <span>•</span>
                                     <span>{form.created_at ? format(new Date(form.created_at), "dd MMM yyyy") : "—"}</span>
                                 </div>
                             </div>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                             <Badge variant="outline" className={`capitalize text-xs ${statusColors[form.status] || ""}`}>
                                 {form.status}
                             </Badge>
-                            <Button variant="ghost" size="sm" asChild className="opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button variant="ghost" size="sm" asChild className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                 <Link href={`/consent-forms/${form.id}`}>
                                     <Eye className="h-4 w-4" />
                                 </Link>

@@ -168,7 +168,7 @@ export function NotificationDropdown() {
                     ref={panelRef}
                     role="menu"
                     aria-label="Notifications"
-                    className="absolute right-0 top-[calc(100%+10px)] w-80 z-[200] rounded-2xl overflow-hidden shadow-2xl animate-scale-in"
+                    className="fixed inset-x-3 top-[calc(4rem+0.5rem)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+10px)] sm:w-80 max-h-[min(70dvh,32rem)] overflow-y-auto z-[200] rounded-2xl shadow-2xl animate-scale-in"
                     style={{
                         background: 'rgba(10, 15, 35, 0.97)',
                         border: '1px solid rgba(255,255,255,0.10)',

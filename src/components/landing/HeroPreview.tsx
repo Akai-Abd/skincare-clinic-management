@@ -89,13 +89,13 @@ export function HeroPreview() {
 
             <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white/90 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-white/15 dark:bg-[#0a101d]/90 dark:shadow-black/60">
                 {/* Window bar */}
-                <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/90 px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
-                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-3 sm:px-4 py-2.5 sm:py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                    <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
                         <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
                         <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
                         <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
                     </div>
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                         Live Workspace · Illustrative preview — zero patient data
                     </span>
                 </div>
@@ -124,7 +124,7 @@ export function HeroPreview() {
                                 onClick={() => setActiveTab(tab.id)}
                                 onKeyDown={event => handleTabKeyDown(event, index)}
                                 className={cn(
-                                    'flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
+                                    'flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl px-1.5 sm:px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
                                     isSelected
                                         ? 'bg-white text-slate-900 shadow-sm dark:bg-teal-400/15 dark:text-teal-200 dark:ring-1 dark:ring-teal-400/30'
                                         : 'text-slate-500 hover:bg-white/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'
@@ -138,7 +138,7 @@ export function HeroPreview() {
                 </div>
 
                 {/* Tab panel body */}
-                <div className="min-h-[300px] p-5">
+                <div className="min-h-[280px] sm:min-h-[300px] p-3.5 sm:p-5">
                     {activeTab === 'queue' && (
                         <div
                             role="tabpanel"
@@ -169,7 +169,7 @@ export function HeroPreview() {
                                     <li
                                         key={row.token}
                                         className={cn(
-                                            'flex items-center justify-between rounded-2xl border px-3.5 py-2.5 transition-colors',
+                                            'flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 sm:px-3.5 py-2.5 transition-colors',
                                             row.status === 'active'
                                                 ? 'border-teal-500/40 bg-teal-500/10 dark:border-teal-400/35 dark:bg-teal-400/10'
                                                 : 'border-slate-200/80 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]'
@@ -217,7 +217,7 @@ export function HeroPreview() {
                             aria-labelledby="preview-tab-encounter"
                             className="space-y-3"
                         >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                         SOAP Clinical Note (Sample)
@@ -277,7 +277,7 @@ export function HeroPreview() {
                                 ))}
                             </div>
 
-                            <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-100/70 px-3 py-2 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-100/70 px-3 py-2 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300">
                                 <span className="inline-flex items-center gap-1.5 font-medium">
                                     <Sparkles className="h-3.5 w-3.5 text-teal-600 dark:text-teal-300" aria-hidden="true" />
                                     Confidential provider note isolated from non-clinical roles
@@ -296,7 +296,7 @@ export function HeroPreview() {
                             aria-labelledby="preview-tab-safety"
                             className="space-y-3"
                         >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                         Fail-Closed Drug-Allergy Guard

@@ -77,7 +77,7 @@ export default async function ConsentFormDetailPage({ params }: PageProps) {
                 <Button variant="ghost" size="icon" asChild>
                     <Link href="/consent-forms"><ArrowLeft className="h-4 w-4" /></Link>
                 </Button>
-                <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
                     Consent Form
                 </h1>
             </div>

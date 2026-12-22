@@ -42,13 +42,13 @@ export default async function TreatmentsPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Treatments</h1>
-                    <p className="text-muted-foreground">Manage all patient treatments and procedures.</p>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Treatments</h1>
+                    <p className="text-sm text-muted-foreground">Manage all patient treatments and procedures.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Button asChild size="sm">
+                    <Button asChild size="sm" className="w-full sm:w-auto">
                         <Link href="/treatments/new">
                             <Plus className="mr-2 h-4 w-4" />
                             New Treatment

@@ -103,7 +103,7 @@ export function LandingNavbar() {
                         </SheetTrigger>
                         <SheetContent
                             side="right"
-                            className="w-72 border-slate-200 bg-white dark:border-white/10 dark:bg-[#080d18]"
+                            className="w-[min(86vw,18rem)] border-slate-200 bg-white dark:border-white/10 dark:bg-[#080d18]"
                         >
                             <SheetHeader className="text-left">
                                 <SheetTitle className="flex items-center gap-2 text-slate-900 dark:text-white">

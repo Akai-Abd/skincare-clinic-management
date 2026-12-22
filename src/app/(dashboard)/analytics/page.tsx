@@ -101,7 +101,7 @@ export default async function AnalyticsPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Hospital Analytics</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Hospital Analytics</h1>
                 <p className="text-sm text-muted-foreground">
                     Role-gated operational & financial metrics for <strong>{ctx.clinic.name}</strong> ({ctx.clinic.currency}).
                 </p>

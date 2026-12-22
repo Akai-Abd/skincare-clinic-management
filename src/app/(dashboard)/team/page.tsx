@@ -54,7 +54,7 @@ export default async function TeamPage() {
     return (
         <div className="space-y-6 max-w-4xl">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Team & Access Control</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Team & Access Control</h1>
                 <p className="text-muted-foreground text-sm">
                     Manage doctors, nurses, receptionists, pharmacists, lab techs, and accountants for{' '}
                     <strong>{ctx.clinic.name}</strong>.

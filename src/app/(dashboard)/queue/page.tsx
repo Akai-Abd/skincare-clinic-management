@@ -45,19 +45,19 @@ export default async function QueuePage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Live OP Queue</h1>
-                    <p className="text-sm text-muted-foreground">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Live OP Queue</h1>
+                    <p className="text-xs sm:text-sm text-muted-foreground break-words">
                         {today} • {ctx.clinic.name} ({ctx.clinic.timezone})
                     </p>
                 </div>
-                <div className="flex gap-2">
-                    <Button variant="outline" asChild>
+                <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" asChild className="flex-1 sm:flex-none">
                         <Link href="/appointments"><Calendar className="w-4 h-4 mr-2" /> Calendar</Link>
                     </Button>
                     {ctx.permissions.has('encounters:write') && (
-                        <Button asChild>
+                        <Button asChild className="flex-1 sm:flex-none">
                             <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> Start Encounter</Link>
                         </Button>
                     )}

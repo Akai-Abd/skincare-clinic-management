@@ -34,13 +34,13 @@ export default async function TreatmentCatalogPage() {
     const typedItems = (items as unknown as TreatmentCatalogItem[]) || []
 
     return (
-        <div className="flex flex-col gap-6 p-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Treatment Catalog</h1>
-                    <p className="text-muted-foreground">Define reusable treatment types with default pricing.</p>
+        <div className="flex flex-col gap-5 sm:gap-6">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Treatment Catalog</h1>
+                    <p className="text-sm text-muted-foreground">Define reusable treatment types with default pricing.</p>
                 </div>
-                <Button asChild>
+                <Button asChild className="w-full sm:w-auto">
                     <Link href="/treatment-catalog/new">
                         <Plus className="mr-2 h-4 w-4" /> Add Treatment
                     </Link>

@@ -1,7 +1,8 @@
 'use client'
 
-import { Search, Clock, Building2 } from 'lucide-react'
+import { Search, Clock, Building2, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { ModeToggle } from '@/components/ui/mode-toggle'
 import { MobileSidebar } from './MobileSidebar'
@@ -74,6 +75,7 @@ interface HeaderDoctor {
 
 export function Header({ doctor }: { doctor?: HeaderDoctor }) {
     const router = useRouter()
+    const [mobileSearchOpen, setMobileSearchOpen] = useState(false)
     const doctorName = doctor?.full_name || 'Doctor'
     const specialization = doctor?.specialization || 'Physician'
     const initials = getInitials(doctorName)
@@ -92,18 +94,20 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
     }
 
     return (
-        <header className="relative flex items-center justify-between h-16 px-4 md:px-6 border-b border-white/8 bg-background/80 backdrop-blur-xl sticky top-0 z-50">
+        <header className="relative flex items-center justify-between gap-2 h-16 px-3 sm:px-4 md:px-6 border-b border-white/8 bg-background/80 backdrop-blur-xl sticky top-0 z-50 shrink-0">
             <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-teal-500 via-indigo-500 to-purple-500 opacity-70" />
 
-            <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
                 <MobileSidebar
+                    clinicId={doctor?.clinic_id}
                     clinicName={doctor?.clinic_name}
                     clinicLogoUrl={doctor?.clinic_logo_url}
                     role={doctor?.role}
                     enabledModules={doctor?.enabled_modules}
                     permissions={doctor?.permissions}
+                    memberships={memberships}
                 />
-                <div className="relative w-full max-w-sm">
+                <div className="relative hidden sm:block w-full max-w-sm">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors" />
                     <Input
                         type="search"
@@ -120,6 +124,50 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
                         }}
                     />
                 </div>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="sm:hidden h-9 w-9 rounded-xl bg-white/5 border border-white/8 shrink-0"
+                    aria-label="Open search"
+                    onClick={() => setMobileSearchOpen(true)}
+                >
+                    <Search className="h-4 w-4 text-muted-foreground" />
+                </Button>
+                {mobileSearchOpen && (
+                    <div className="absolute inset-0 z-50 flex items-center gap-2 bg-background/95 backdrop-blur-xl px-3 sm:hidden">
+                        <div className="relative flex-1 min-w-0">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Input
+                                type="search"
+                                id="header-search-mobile"
+                                autoFocus
+                                placeholder="Search patients…"
+                                className="w-full pl-9 pr-3 h-10 bg-white/5 border-white/10 rounded-xl focus-visible:ring-teal-500/50"
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        const target = e.target as HTMLInputElement
+                                        if (target.value) {
+                                            router.push(`/patients?q=${encodeURIComponent(target.value)}`)
+                                            setMobileSearchOpen(false)
+                                        }
+                                    } else if (e.key === 'Escape') {
+                                        setMobileSearchOpen(false)
+                                    }
+                                }}
+                            />
+                        </div>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Close search"
+                            onClick={() => setMobileSearchOpen(false)}
+                        >
+                            <X className="h-5 w-5" />
+                        </Button>
+                    </div>
+                )}
                 {memberships.length > 1 && doctor?.clinic_id && (
                     <div className="hidden xl:flex items-center gap-1.5">
                         <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
@@ -139,7 +187,7 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
                 )}
             </div>
 
-            <div className="flex items-center gap-2 md:gap-3 ml-4">
+            <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
                 <LiveTime timeZone={timeZone} locale={locale} />
                 <NotificationDropdown />
                 <ModeToggle />

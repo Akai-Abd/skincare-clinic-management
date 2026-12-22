@@ -95,7 +95,7 @@ export function SetupClient() {
     }
 
     return (
-        <div className="min-h-screen bg-black text-white p-8 flex flex-col items-center justify-center gap-4">
+        <div className="min-h-dvh bg-black text-white px-4 py-8 flex flex-col items-center justify-center gap-4">
             <div className="w-full max-w-md space-y-4">
                 <h1 className="text-2xl font-bold">Setup Account</h1>
                 <div className="space-y-2">

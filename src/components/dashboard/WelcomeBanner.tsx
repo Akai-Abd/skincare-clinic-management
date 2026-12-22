@@ -50,13 +50,13 @@ export function WelcomeBanner({ doctorName = 'Doctor' }: WelcomeBannerProps) {
             <div className="absolute -bottom-12 -right-12 w-64 h-64 bg-purple-400/20 rounded-full blur-3xl pointer-events-none" />
 
             {/* Content */}
-            <div className="relative z-10 px-6 py-5 md:px-8 md:py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                <div className="space-y-1">
+            <div className="relative z-10 px-4 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 sm:gap-4">
+                <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-teal-300" />
+                        <Sparkles className="w-4 h-4 text-teal-300 shrink-0" />
                         <p className="text-teal-200 text-xs md:text-sm font-medium">{dateStr}</p>
                     </div>
-                    <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">
+                    <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-white tracking-tight break-words">
                         {greeting}, {doctorName.startsWith('Dr.') ? doctorName : `Dr. ${doctorName}`} 👋
                     </h2>
                     <p className="text-white/70 text-xs md:text-sm">Here&apos;s your hospital snapshot for today</p>

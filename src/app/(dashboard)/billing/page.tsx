@@ -82,11 +82,11 @@ export default async function InvoicesPage() {
     const chartData = Array.from(revenueMap.entries()).map(([date, total]) => ({ date, total }));
 
     return (
-        <div className="flex-1 space-y-4 p-8 pt-6">
-            <div className="flex items-center justify-between space-y-2">
-                <h2 className="text-3xl font-bold tracking-tight">Invoices</h2>
-                <div className="flex items-center space-x-2">
-                    <Button asChild>
+        <div className="flex-1 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Invoices</h2>
+                <div className="flex items-center gap-2">
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/billing/new">
                             <Plus className="mr-2 h-4 w-4" /> Create Invoice
                         </Link>
@@ -94,11 +94,11 @@ export default async function InvoicesPage() {
                 </div>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-7">
-                <div className="col-span-4">
+            <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
+                <div className="min-w-0 lg:col-span-4">
                     <RevenueChart data={chartData} />
                 </div>
-                <Card className="col-span-3">
+                <Card className="min-w-0 lg:col-span-3">
                     <CardHeader>
                         <CardTitle>Total Revenue (Last 7 Days)</CardTitle>
                     </CardHeader>

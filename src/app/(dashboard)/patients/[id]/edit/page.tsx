@@ -52,7 +52,7 @@ export default async function EditPatientPage({ params }: PageProps) {
                     <Link href={`/patients/${id}`}><ArrowLeft className="h-4 w-4" /></Link>
                 </Button>
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Edit Patient</h1>
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Edit Patient</h1>
                     <p className="text-muted-foreground">Update patient information.</p>
                 </div>
             </div>

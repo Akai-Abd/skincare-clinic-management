@@ -90,20 +90,20 @@ export function ConsentFormViewer({ form }: ConsentFormViewerProps) {
             {/* Status Bar */}
             <Card className="border-t-4 border-teal-500 bg-gradient-to-br from-background to-muted/20">
                 <CardContent className="pt-6">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                             <Badge variant="outline" className={`${status.color} flex items-center gap-1.5 px-3 py-1`}>
                                 {status.icon}
                                 {status.label}
                             </Badge>
                             <Badge variant="outline" className="capitalize">{form.form_type}</Badge>
                         </div>
-                        <Button variant="outline" size="sm" onClick={() => window.print()}>
+                        <Button variant="outline" size="sm" onClick={() => window.print()} className="w-full sm:w-auto">
                             <Printer className="h-4 w-4 mr-1" />
                             Print / PDF
                         </Button>
                     </div>
-                    <div className="flex items-center gap-2 mt-4 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mt-4 text-xs text-muted-foreground">
                         <div className="flex items-center gap-1">
                             <div className="w-2 h-2 rounded-full bg-teal-500" />
                             Created {form.created_at ? format(new Date(form.created_at), "dd MMM yyyy") : "—"}

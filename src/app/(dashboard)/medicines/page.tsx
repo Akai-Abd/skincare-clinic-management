@@ -34,14 +34,14 @@ export default async function MedicinesPage() {
     const typedMedicines = (medicines as unknown as Medicine[]) || []
 
     return (
-        <div className="flex flex-col gap-6 p-6">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Medicines</h1>
-                    <p className="text-muted-foreground">Manage hospital inventory and catalogue.</p>
+        <div className="flex flex-col gap-5 sm:gap-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Medicines</h1>
+                    <p className="text-sm text-muted-foreground">Manage hospital inventory and catalogue.</p>
                 </div>
                 {ctx.permissions.has('inventory:write') && (
-                    <Button asChild>
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/medicines/new">
                             <Plus className="mr-2 h-4 w-4" /> Add Medicine
                         </Link>

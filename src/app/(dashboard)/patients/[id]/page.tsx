@@ -83,25 +83,27 @@ export default async function PatientProfilePage({ params }: PageProps) {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" asChild>
-                    <Link href="/patients"><ArrowLeft className="h-4 w-4" /></Link>
-                </Button>
-                <div className="flex-1">
-                    <h1 className="text-3xl font-bold tracking-tight">{patient.full_name}</h1>
-                    <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                        <span>{patient.patient_code}</span>
-                        <span>•</span>
-                        <span>{patient.gender}</span>
-                        <span>•</span>
-                        <span>{patient.age} years</span>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+                <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                    <Button variant="ghost" size="icon" asChild className="shrink-0">
+                        <Link href="/patients"><ArrowLeft className="h-4 w-4" /></Link>
+                    </Button>
+                    <div className="min-w-0 flex-1">
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight break-words">{patient.full_name}</h1>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted-foreground text-xs sm:text-sm">
+                            <span>{patient.patient_code}</span>
+                            <span>•</span>
+                            <span>{patient.gender}</span>
+                            <span>•</span>
+                            <span>{patient.age} years</span>
+                        </div>
                     </div>
                 </div>
                 <PatientProfileActions patientId={id} patientName={patient.full_name} />
             </div>
 
-            <div className="grid gap-6 md:grid-cols-[300px_1fr]">
-                <div className="space-y-6">
+            <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+                <div className="space-y-6 min-w-0">
                     <Card>
                         <CardContent className="pt-6 text-center">
                             <Avatar className="w-32 h-32 mx-auto mb-4 border-4 border-background shadow-sm">

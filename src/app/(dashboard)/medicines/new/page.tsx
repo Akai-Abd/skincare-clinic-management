@@ -37,13 +37,13 @@ export default function NewMedicinePage() {
     }
 
     return (
-        <div className="space-y-6 max-w-2xl mx-auto p-6">
+        <div className="space-y-6 max-w-2xl mx-auto">
             <div className="flex items-center gap-4">
                 <Button variant="ghost" size="icon" asChild>
                     <Link href="/medicines"><ArrowLeft className="h-4 w-4" /></Link>
                 </Button>
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Add Medicine</h1>
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Add Medicine</h1>
                     <p className="text-muted-foreground">Add a new item to the inventory.</p>
                 </div>
             </div>

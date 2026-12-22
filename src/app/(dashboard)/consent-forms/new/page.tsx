@@ -82,7 +82,7 @@ export default function NewConsentFormPage() {
                     <Link href="/consent-forms"><ArrowLeft className="h-4 w-4" /></Link>
                 </Button>
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-r from-teal-400 to-blue-500 bg-clip-text text-transparent">
                         New Consent Form
                     </h1>
                     <p className="text-sm text-muted-foreground">Create a consent form for a patient</p>
@@ -135,7 +135,7 @@ export default function NewConsentFormPage() {
                     <CardDescription className="text-xs">Select the type of consent</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {formTypes.map((type) => {
                             const Icon = type.icon
                             const isSelected = formType === type.value

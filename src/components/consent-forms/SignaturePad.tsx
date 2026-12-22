@@ -11,9 +11,24 @@ interface SignaturePadProps {
 }
 
 export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePadProps) {
+    const containerRef = useRef<HTMLDivElement>(null)
     const canvasRef = useRef<HTMLCanvasElement>(null)
+    const lastSizeRef = useRef({ width, height })
     const [isDrawing, setIsDrawing] = useState(false)
     const [hasSignature, setHasSignature] = useState(false)
+    const [canvasSize, setCanvasSize] = useState({ width, height })
+
+    const drawBaseline = useCallback((ctx: CanvasRenderingContext2D, w: number, h: number) => {
+        const baselineY = Math.max(24, h - Math.round(h * 0.2))
+        ctx.strokeStyle = '#e2e8f0'
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(16, baselineY)
+        ctx.lineTo(w - 16, baselineY)
+        ctx.stroke()
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 2.5
+    }, [])
 
     const getCtx = useCallback(() => {
         const canvas = canvasRef.current
@@ -22,52 +37,73 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
     }, [])
 
     useEffect(() => {
+        const container = containerRef.current
+        if (!container) return
+
+        const updateSize = () => {
+            const innerWidth = Math.max(220, Math.floor(container.clientWidth - 16))
+            const nextWidth = Math.min(width, innerWidth)
+            const aspect = height / width
+            const nextHeight = Math.max(150, Math.round(nextWidth * aspect))
+            if (
+                lastSizeRef.current.width !== nextWidth ||
+                lastSizeRef.current.height !== nextHeight
+            ) {
+                lastSizeRef.current = { width: nextWidth, height: nextHeight }
+                setCanvasSize({ width: nextWidth, height: nextHeight })
+                setHasSignature(false)
+            }
+        }
+
+        updateSize()
+        const observer = new ResizeObserver(updateSize)
+        observer.observe(container)
+        return () => observer.disconnect()
+    }, [width, height])
+
+    useEffect(() => {
         const canvas = canvasRef.current
         if (!canvas) return
 
-        // Set canvas size to match display size for crisp rendering
+        // Match backing buffer to displayed container width with device pixel ratio
         const dpr = window.devicePixelRatio || 1
-        canvas.width = width * dpr
-        canvas.height = height * dpr
-        canvas.style.width = `${width}px`
-        canvas.style.height = `${height}px`
+        canvas.width = Math.round(canvasSize.width * dpr)
+        canvas.height = Math.round(canvasSize.height * dpr)
 
         const ctx = canvas.getContext('2d')
         if (ctx) {
-            ctx.scale(dpr, dpr)
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+            ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
             ctx.lineCap = 'round'
             ctx.lineJoin = 'round'
-            ctx.lineWidth = 2
-            ctx.strokeStyle = '#e2e8f0'
-            // Draw baseline
-            ctx.beginPath()
-            ctx.moveTo(20, height - 40)
-            ctx.lineTo(width - 20, height - 40)
-            ctx.stroke()
-            // Reset style for actual signature
-            ctx.strokeStyle = '#ffffff'
-            ctx.lineWidth = 2.5
+            drawBaseline(ctx, canvasSize.width, canvasSize.height)
         }
-    }, [width, height])
+    }, [canvasSize, drawBaseline])
 
     const getPos = (e: React.MouseEvent | React.TouchEvent) => {
         const canvas = canvasRef.current
         if (!canvas) return { x: 0, y: 0 }
         const rect = canvas.getBoundingClientRect()
+        const scaleX = rect.width > 0 ? canvasSize.width / rect.width : 1
+        const scaleY = rect.height > 0 ? canvasSize.height / rect.height : 1
 
-        if ('touches' in e) {
+        if ('touches' in e && e.touches.length > 0) {
             return {
-                x: e.touches[0].clientX - rect.left,
-                y: e.touches[0].clientY - rect.top,
+                x: (e.touches[0].clientX - rect.left) * scaleX,
+                y: (e.touches[0].clientY - rect.top) * scaleY,
             }
         }
-        return {
-            x: e.clientX - rect.left,
-            y: e.clientY - rect.top,
+        if ('clientX' in e) {
+            return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY,
+            }
         }
+        return { x: 0, y: 0 }
     }
 
     const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
+        if ('touches' in e) e.preventDefault()
         const ctx = getCtx()
         if (!ctx) return
         const { x, y } = getPos(e)
@@ -79,6 +115,7 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
 
     const draw = (e: React.MouseEvent | React.TouchEvent) => {
         if (!isDrawing) return
+        if ('touches' in e) e.preventDefault()
         const ctx = getCtx()
         if (!ctx) return
         const { x, y } = getPos(e)
@@ -95,16 +132,8 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
         if (!canvas) return
         const ctx = canvas.getContext('2d')
         if (!ctx) return
-        ctx.clearRect(0, 0, canvas.width, canvas.height)
-        // Redraw baseline
-        ctx.strokeStyle = '#e2e8f0'
-        ctx.lineWidth = 2
-        ctx.beginPath()
-        ctx.moveTo(20, height - 40)
-        ctx.lineTo(width - 20, height - 40)
-        ctx.stroke()
-        ctx.strokeStyle = '#ffffff'
-        ctx.lineWidth = 2.5
+        ctx.clearRect(0, 0, canvasSize.width, canvasSize.height)
+        drawBaseline(ctx, canvasSize.width, canvasSize.height)
         setHasSignature(false)
     }
 
@@ -117,11 +146,15 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
 
     return (
         <div className="space-y-3">
-            <div className="rounded-lg border-2 border-dashed border-white/10 bg-muted/20 p-2 cursor-crosshair">
+            <div ref={containerRef} className="w-full overflow-hidden rounded-lg border-2 border-dashed border-white/10 bg-muted/20 p-2 cursor-crosshair">
                 <canvas
                     ref={canvasRef}
-                    className="rounded-md w-full"
-                    style={{ touchAction: 'none' }}
+                    className="rounded-md w-full block mx-auto"
+                    style={{
+                        maxWidth: `${width}px`,
+                        aspectRatio: `${canvasSize.width} / ${canvasSize.height}`,
+                        touchAction: 'none',
+                    }}
                     onMouseDown={startDrawing}
                     onMouseMove={draw}
                     onMouseUp={stopDrawing}
@@ -131,7 +164,7 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
                     onTouchEnd={stopDrawing}
                 />
             </div>
-            <div className="flex gap-2 justify-end">
+            <div className="flex flex-wrap gap-2 justify-end">
                 <Button variant="outline" size="sm" onClick={clear}>
                     <Eraser className="h-4 w-4 mr-1" />
                     Clear

@@ -1,0 +1,118 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+const root = resolve(import.meta.dirname, '..')
+const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
+
+describe('mobile viewport, shell, and global styles', () => {
+    it('should configure viewportFit cover in root layout', () => {
+        const layout = readRepoFile('src/app/layout.tsx')
+        assert.match(layout, /width:\s*['"]device-width['"]/)
+        assert.match(layout, /initialScale:\s*1/)
+        assert.match(layout, /viewportFit:\s*['"]cover['"]/)
+    })
+
+    it('should prevent horizontal overflow without breaking sticky and define mobile calendar CSS', () => {
+        const css = readRepoFile('src/app/globals.css')
+        assert.match(css, /overflow-x:\s*clip/)
+        assert.match(css, /@media\s*\(max-width:\s*767px\)/)
+        assert.match(css, /\.rbc-toolbar/)
+        assert.match(css, /\.rbc-agenda-view/)
+        assert.match(css, /font-size:\s*16px/)
+        assert.match(css, /@media print/)
+    })
+
+    it('should use dvh height and responsive padding on dashboard shell', () => {
+        const layout = readRepoFile('src/app/(dashboard)/layout.tsx')
+        assert.match(layout, /h-dvh/)
+        assert.match(layout, /min-w-0/)
+        assert.match(layout, /p-3/)
+        assert.match(layout, /md:p-6/)
+    })
+
+    it('should provide expandable mobile search in Header and hospital switcher in MobileSidebar', () => {
+        const header = readRepoFile('src/components/app/Header.tsx')
+        assert.match(header, /mobileSearchOpen/)
+        assert.match(header, /aria-label="Open search"/)
+        assert.match(header, /memberships=\{memberships\}/)
+
+        const mobileSidebar = readRepoFile('src/components/app/MobileSidebar.tsx')
+        assert.match(mobileSidebar, /w-\[min\(86vw,320px\)\]/)
+        assert.match(mobileSidebar, /switchActiveClinic/)
+        assert.match(mobileSidebar, /Active Hospital/)
+    })
+
+    it('should anchor notification dropdown within mobile viewports', () => {
+        const dropdown = readRepoFile('src/components/app/NotificationDropdown.tsx')
+        assert.match(dropdown, /fixed inset-x-3/)
+        assert.match(dropdown, /sm:w-80/)
+    })
+})
+
+describe('responsive UI primitives', () => {
+    it('should allow horizontal scrolling in TabsList and prevent trigger shrinking', () => {
+        const tabs = readRepoFile('src/components/ui/tabs.tsx')
+        assert.match(tabs, /max-w-full/)
+        assert.match(tabs, /overflow-x-auto/)
+        assert.match(tabs, /shrink-0/)
+    })
+
+    it('should bound DialogContent height to dynamic viewport with scrolling', () => {
+        const dialog = readRepoFile('src/components/ui/dialog.tsx')
+        assert.match(dialog, /max-h-\[calc\(100dvh-2rem\)\]/)
+        assert.match(dialog, /overflow-y-auto/)
+    })
+
+    it('should bound SheetContent side width and apply safe-area insets', () => {
+        const sheet = readRepoFile('src/components/ui/sheet.tsx')
+        assert.match(sheet, /w-\[min\(86vw,24rem\)\]/)
+        assert.match(sheet, /env\(safe-area-inset-bottom\)/)
+        assert.match(sheet, /env\(safe-area-inset-top\)/)
+    })
+})
+
+describe('adaptive clinical, billing, and print views', () => {
+    it('should default CalendarView to Agenda on mobile viewports', () => {
+        const calendar = readRepoFile('src/components/appointments/CalendarView.tsx')
+        assert.match(calendar, /max-width:\s*767px/)
+        assert.match(calendar, /useSyncExternalStore/)
+        assert.match(calendar, /Views\.AGENDA/)
+        assert.match(calendar, /onView=\{setSelectedView\}/)
+    })
+
+    it('should size SignaturePad responsively without hardcoded inline pixel width', () => {
+        const pad = readRepoFile('src/components/consent-forms/SignaturePad.tsx')
+        assert.doesNotMatch(pad, /canvas\.style\.width\s*=/)
+        assert.match(pad, /ResizeObserver/)
+        assert.match(pad, /scaleX/)
+        assert.match(pad, /scaleY/)
+        assert.match(pad, /touchAction:\s*['"]none['"]/)
+    })
+
+    it('should not force multi-column spans on mobile in billing page', () => {
+        const billing = readRepoFile('src/app/(dashboard)/billing/page.tsx')
+        assert.doesNotMatch(billing, /className="col-span-4"/)
+        assert.doesNotMatch(billing, /className="col-span-3"/)
+        assert.match(billing, /lg:col-span-4/)
+        assert.match(billing, /lg:col-span-3/)
+    })
+
+    it('should wrap table wrappers with overflow-x-auto and keep print templates mobile-safe', () => {
+        const printInvoice = readRepoFile('src/components/billing/InvoicePrintTemplate.tsx')
+        assert.match(printInvoice, /overflow-x-auto/)
+        assert.match(printInvoice, /@media print/)
+
+        const printRx = readRepoFile('src/components/prescriptions/PrescriptionPrintTemplate.tsx')
+        assert.match(printRx, /overflow-x-auto/)
+        assert.match(printRx, /@media print/)
+
+        const consentForms = readRepoFile('src/components/consent-forms/ConsentFormsTable.tsx')
+        assert.match(consentForms, /overflow-x-auto/)
+        assert.match(consentForms, /w-full sm:w-\[140px\]/)
+
+        const patientConsents = readRepoFile('src/components/patients/PatientConsentForms.tsx')
+        assert.match(patientConsents, /sm:opacity-0 sm:group-hover:opacity-100/)
+    })
+})

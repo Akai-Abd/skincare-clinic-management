@@ -70,8 +70,8 @@ export function PatientAppointmentsList({ appointments }: PatientAppointmentsLis
     return (
         <div className="space-y-4">
             {appointments.map((apt) => (
-                <div key={apt.id} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
-                    <div>
+                <div key={apt.id} className="flex items-center justify-between gap-2 border-b pb-4 last:border-0 last:pb-0">
+                    <div className="min-w-0">
                         <div className="font-medium">{format(new Date(apt.appointment_date), "dd MMM yyyy")}</div>
                         <div className="text-sm text-muted-foreground">{apt.type}</div>
                     </div>

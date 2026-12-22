@@ -64,10 +64,10 @@ export default async function ResultsPage() {
     }))
 
     return (
-        <div className="flex flex-col gap-6 p-6">
+        <div className="flex flex-col gap-5 sm:gap-6">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Gallery & Results</h1>
-                <p className="text-muted-foreground">Before and after transformations.</p>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Gallery & Results</h1>
+                <p className="text-sm text-muted-foreground">Before and after transformations.</p>
             </div>
 
             {error ? (

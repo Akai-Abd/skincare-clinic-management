@@ -29,8 +29,8 @@ export function PatientPrescriptionsList({ prescriptions }: PatientPrescriptions
     return (
         <div className="space-y-4">
             {prescriptions.map((prescription) => (
-                <div key={prescription.id} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
-                    <div>
+                <div key={prescription.id} className="flex items-center justify-between gap-2 border-b pb-4 last:border-0 last:pb-0">
+                    <div className="min-w-0">
                         <div className="font-medium">Prescription</div>
                         <div className="text-sm text-muted-foreground">{format(new Date(prescription.created_at), "dd MMM yyyy")}</div>
                     </div>

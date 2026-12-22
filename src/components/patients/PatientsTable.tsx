@@ -109,8 +109,8 @@ export function PatientsTable({
 
     return (
         <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-                <div className="relative flex-1 max-w-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="relative flex-1 sm:max-w-sm">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
                         type="search"
@@ -124,7 +124,7 @@ export function PatientsTable({
                     variant="outline"
                     size="sm"
                     onClick={handleExportCSV}
-                    className="flex items-center gap-1.5"
+                    className="flex items-center justify-center gap-1.5 w-full sm:w-auto"
                 >
                     <Download className="h-4 w-4" />
                     Export CSV

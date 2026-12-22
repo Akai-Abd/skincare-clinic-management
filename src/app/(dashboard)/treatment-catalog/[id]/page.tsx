@@ -111,7 +111,7 @@ export default function EditTreatmentCatalogPage() {
                     <Link href="/treatment-catalog"><ArrowLeft className="h-4 w-4" /></Link>
                 </Button>
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Edit Treatment</h1>
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Edit Treatment</h1>
                     <p className="text-muted-foreground">Update this catalog entry.</p>
                 </div>
             </div>

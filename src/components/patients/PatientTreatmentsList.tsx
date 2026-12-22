@@ -73,9 +73,9 @@ export function PatientTreatmentsList({ treatments }: PatientTreatmentsListProps
     return (
         <div className="space-y-4">
             {treatments.map((treatment) => (
-                <div key={treatment.id} className="flex items-center justify-between border-b pb-4 last:border-0 last:pb-0">
-                    <div>
-                        <div className="flex items-center gap-2">
+                <div key={treatment.id} className="flex flex-wrap items-center justify-between gap-2 border-b pb-4 last:border-0 last:pb-0">
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium hover:underline">
                                 <Link href={`/treatments/${treatment.id}`}>{treatment.treatment_name}</Link>
                             </span>

@@ -35,7 +35,7 @@ export default async function RecallsPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Follow-up & Recall Queue</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Follow-up & Recall Queue</h1>
                 <p className="text-sm text-muted-foreground">
                     Overdue visits, vaccine boosters, chronic disease reviews, and screening reminders.
                 </p>
@@ -66,12 +66,12 @@ export default async function RecallsPage() {
                                   )
                                 : ''
                             return (
-                                <div key={r.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border">
-                                    <div>
-                                        <p className="font-medium text-sm">{pat?.full_name || 'Patient'} — {r.reason}</p>
+                                <div key={r.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 rounded-lg border">
+                                    <div className="min-w-0">
+                                        <p className="font-medium text-sm break-words">{pat?.full_name || 'Patient'} — {r.reason}</p>
                                         <p className="text-xs text-muted-foreground">Due: {r.due_date}</p>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                                         <Badge variant="outline">{r.status}</Badge>
                                         {waUrl && (
                                             <Button size="sm" variant="outline" asChild>

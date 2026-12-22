@@ -82,7 +82,7 @@ export function DentalOdontogramWidget({ data, onChange, readOnly }: WidgetProps
                     <div className="flex flex-wrap gap-2 items-center">
                         <Label className="text-xs">Condition:</Label>
                         <Select value={condition} onValueChange={setCondition}>
-                            <SelectTrigger className="w-48 h-8 text-xs"><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="w-full sm:w-48 h-8 text-xs"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 {TOOTH_CONDITIONS.map(c => (
                                     <SelectItem key={c} value={c}>{c.replace('_', ' ')}</SelectItem>
@@ -91,7 +91,7 @@ export function DentalOdontogramWidget({ data, onChange, readOnly }: WidgetProps
                         </Select>
                     </div>
                 )}
-                <div className="space-y-2">
+                <div className="space-y-2 overflow-x-auto pb-1">
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Upper Arch</p>
                     {renderRow(UPPER_TEETH_FDI)}
                     <p className="text-[10px] uppercase tracking-wider text-muted-foreground pt-2">Lower Arch</p>

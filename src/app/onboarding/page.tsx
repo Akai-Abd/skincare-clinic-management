@@ -119,7 +119,7 @@ export default function OnboardingPage() {
     }
 
     return (
-        <div className="min-h-screen bg-background py-10 px-4">
+        <div className="min-h-dvh bg-background py-6 sm:py-10 px-3 sm:px-4">
             <div className="max-w-4xl mx-auto space-y-6">
                 <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-blue-600 flex items-center justify-center text-white">
@@ -134,7 +134,7 @@ export default function OnboardingPage() {
                 </div>
 
                 {/* Progress Stepper */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-4 gap-2">
                     {STEPS.map((label, idx) => (
                         <button
                             key={label}

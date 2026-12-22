@@ -59,7 +59,7 @@ export function ConsentFormsTable({ forms }: ConsentFormsTableProps) {
     return (
         <div className="space-y-4">
             {/* Filters */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
                 <div className="relative flex-1 w-full">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
@@ -69,9 +69,9 @@ export function ConsentFormsTable({ forms }: ConsentFormsTableProps) {
                         className="pl-9"
                     />
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row flex-wrap gap-2">
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
-                        <SelectTrigger className="w-[140px]">
+                        <SelectTrigger className="w-full sm:w-[140px]">
                             <SelectValue placeholder="Status" />
                         </SelectTrigger>
                         <SelectContent>
@@ -83,7 +83,7 @@ export function ConsentFormsTable({ forms }: ConsentFormsTableProps) {
                         </SelectContent>
                     </Select>
                     <Select value={typeFilter} onValueChange={setTypeFilter}>
-                        <SelectTrigger className="w-[160px]">
+                        <SelectTrigger className="w-full sm:w-[160px]">
                             <SelectValue placeholder="Form Type" />
                         </SelectTrigger>
                         <SelectContent>
@@ -94,7 +94,7 @@ export function ConsentFormsTable({ forms }: ConsentFormsTableProps) {
                             <SelectItem value="anesthesia">Anesthesia</SelectItem>
                         </SelectContent>
                     </Select>
-                    <Button asChild>
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/consent-forms/new">
                             <Plus className="h-4 w-4 mr-2" />
                             New Consent Form
@@ -104,7 +104,7 @@ export function ConsentFormsTable({ forms }: ConsentFormsTableProps) {
             </div>
 
             {/* Table */}
-            <div className="rounded-lg border bg-card">
+            <div className="rounded-lg border bg-card overflow-x-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>

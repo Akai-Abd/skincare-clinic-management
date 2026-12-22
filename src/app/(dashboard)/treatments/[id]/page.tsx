@@ -82,18 +82,20 @@ export default async function TreatmentPage({ params }: PageProps) {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" asChild>
+            <div className="flex items-start gap-3">
+                <Button variant="ghost" size="icon" asChild className="shrink-0 mt-0.5">
                     <Link href={`/patients/${treatment.patient_id}`}>
                         <ArrowLeft className="h-4 w-4" />
                     </Link>
                 </Button>
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">{treatment.treatment_name}</h1>
-                    <div className="flex items-center gap-2 text-muted-foreground text-sm mt-1">
-                        <Calendar className="h-4 w-4" />
-                        <span>{format(new Date(treatment.treatment_date), "dd MMM yyyy")}</span>
-                        <span className="mx-2">•</span>
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight break-words">{treatment.treatment_name}</h1>
+                    <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs sm:text-sm mt-1">
+                        <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-4 w-4 shrink-0" />
+                            <span>{format(new Date(treatment.treatment_date), "dd MMM yyyy")}</span>
+                        </span>
+                        <span className="hidden sm:inline">•</span>
                         <Badge variant={treatment.status === 'Completed' ? 'default' : 'secondary'}>
                             {treatment.status}
                         </Badge>
@@ -110,7 +112,7 @@ export default async function TreatmentPage({ params }: PageProps) {
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-sm">
                             <div>
                                 <span className="font-semibold block text-muted-foreground">Name</span>
                                 {treatment.patient?.full_name}
@@ -139,7 +141,7 @@ export default async function TreatmentPage({ params }: PageProps) {
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4 text-sm">
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                             <div>
                                 <span className="font-semibold block text-muted-foreground">Type</span>
                                 {treatment.treatment_type || "--"}

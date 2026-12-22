@@ -76,7 +76,7 @@ export function DashboardCharts({
                     className="rounded-2xl overflow-hidden animate-float-up"
                     style={{ animationDelay: '200ms', animationFillMode: 'both', background: 'var(--glass-bg)', border: '1px solid var(--glass-border)', backdropFilter: 'blur(16px)', boxShadow: 'var(--card-shadow)' }}
                 >
-                    <div className="p-5">
+                    <div className="p-4 sm:p-5">
                         <div className="flex items-center justify-between mb-4">
                             <div>
                                 <h3 className="text-base font-bold bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">Recent Treatments</h3>
@@ -139,7 +139,7 @@ export function DashboardCharts({
                     className="rounded-2xl overflow-hidden animate-float-up"
                     style={{ animationDelay: '250ms', animationFillMode: 'both', background: 'var(--glass-bg)', border: '1px solid var(--glass-border)', backdropFilter: 'blur(16px)', boxShadow: 'var(--card-shadow)' }}
                 >
-                    <div className="p-5">
+                    <div className="p-4 sm:p-5">
                         <div className="flex items-center justify-between mb-4">
                             <div>
                                 <h3 className="text-base font-bold bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">Upcoming Appointments</h3>
@@ -160,7 +160,7 @@ export function DashboardCharts({
                                 </div>
                             ) : (
                                 upcomingAppointments.map((apt, i) => (
-                                    <div key={i} className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/5 transition-colors group">
+                                <div key={i} className="flex items-center gap-2.5 sm:gap-3 p-2 sm:p-2.5 rounded-xl hover:bg-white/5 transition-colors group">
                                         <Avatar className="h-9 w-9 ring-1 ring-white/10 shrink-0">
                                             <AvatarImage src={apt.patients?.profile_photo_url} />
                                             <AvatarFallback className="bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-bold text-xs">
@@ -171,23 +171,25 @@ export function DashboardCharts({
                                             <p className="text-sm font-medium truncate group-hover:text-cyan-400 transition-colors">
                                                 {apt.patients?.full_name || "Patient"}
                                             </p>
-                                            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                                                <Calendar className="h-3 w-3 shrink-0" />
-                                                <span>{apt.appointment_date ? format(parseISO(apt.appointment_date), "dd MMM") : ""}</span>
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground mt-0.5">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Calendar className="h-3 w-3 shrink-0" />
+                                                    <span>{apt.appointment_date ? format(parseISO(apt.appointment_date), "dd MMM") : ""}</span>
+                                                </span>
                                                 {apt.appointment_time && (
-                                                    <>
+                                                    <span className="inline-flex items-center gap-1">
                                                         <Clock className="h-3 w-3 shrink-0" />
                                                         <span>{apt.appointment_time.substring(0, 5)}</span>
-                                                    </>
+                                                    </span>
                                                 )}
                                             </div>
                                         </div>
-                                        <div className="shrink-0 flex flex-col items-end gap-1">
-                                            <Badge className={`text-[10px] border px-2 py-0.5 font-medium ${getStatusColor(apt.status)}`} variant="outline">
+                                        <div className="shrink-0 flex flex-col items-end gap-1 max-w-[100px] sm:max-w-none">
+                                            <Badge className={`text-[10px] border px-1.5 sm:px-2 py-0.5 font-medium truncate max-w-full ${getStatusColor(apt.status)}`} variant="outline">
                                                 {apt.status || apt.type || "Visit"}
                                             </Badge>
                                             {apt.appointment_date && (
-                                                <span className="text-[10px] text-muted-foreground">{getTimeToApt(apt.appointment_date, apt.appointment_time)}</span>
+                                                <span className="text-[10px] text-muted-foreground truncate max-w-full">{getTimeToApt(apt.appointment_date, apt.appointment_time)}</span>
                                             )}
                                         </div>
                                     </div>

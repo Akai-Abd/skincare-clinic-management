@@ -256,7 +256,7 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
                             <div className="space-y-1.5">
                                 <Label>Doctor</Label>
                                 <Select value={doctorId} onValueChange={setDoctorId}>
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                                     <SelectContent>
                                         {clinic.doctors.map(d => (
                                             <SelectItem key={d.id} value={d.id}>
@@ -288,7 +288,7 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
                                     No consultation slots available on this date. Please choose another day.
                                 </p>
                             ) : (
-                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                                <div className="grid grid-cols-2 min-[380px]:grid-cols-3 sm:grid-cols-6 gap-2">
                                     {candidateSlots.map(slot => {
                                         const occupied = isSlotBooked(slot)
                                         const active = selectedTime === slot
@@ -299,7 +299,7 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
                                                 disabled={occupied}
                                                 onClick={() => setSelectedTime(slot)}
                                                 className={cn(
-                                                    'py-2 rounded-md border text-xs font-medium transition-colors',
+                                                    'py-2.5 sm:py-2 rounded-md border text-xs font-medium transition-colors',
                                                     occupied
                                                         ? 'bg-muted text-muted-foreground line-through cursor-not-allowed opacity-50'
                                                         : active

@@ -190,14 +190,14 @@ export function PatientPortalClient() {
     }
 
     return (
-        <div className="min-h-screen bg-background p-6">
-            <div className="max-w-4xl mx-auto space-y-6">
+        <div className="min-h-dvh bg-background px-3 py-5 sm:p-6">
+            <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-3xl font-bold tracking-tight">{APP_BRAND.name} Patient Portal</h1>
-                        <p className="text-sm text-muted-foreground">Signed in as {userEmail}</p>
+                    <div className="min-w-0">
+                        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{APP_BRAND.name} Patient Portal</h1>
+                        <p className="text-sm text-muted-foreground break-all">Signed in as {userEmail}</p>
                     </div>
-                    <Button variant="outline" size="sm" onClick={handleLogout}>
+                    <Button variant="outline" size="sm" onClick={handleLogout} className="w-full sm:w-auto">
                         <LogOut className="w-4 h-4 mr-2" /> Sign Out
                     </Button>
                 </div>
@@ -216,7 +216,7 @@ export function PatientPortalClient() {
                     </Card>
                 ) : (
                     <Tabs defaultValue="appointments">
-                        <TabsList className="flex-wrap h-auto">
+                        <TabsList className="w-full sm:w-fit justify-start">
                             <TabsTrigger value="appointments"><Calendar className="w-3.5 h-3.5 mr-1.5" /> Appointments ({data.appointments.length})</TabsTrigger>
                             <TabsTrigger value="prescriptions"><Pill className="w-3.5 h-3.5 mr-1.5" /> Prescriptions ({data.prescriptions.length})</TabsTrigger>
                             <TabsTrigger value="labs"><FlaskConical className="w-3.5 h-3.5 mr-1.5" /> Labs & Results ({data.orders.length + data.results.length})</TabsTrigger>
@@ -228,7 +228,7 @@ export function PatientPortalClient() {
                         <TabsContent value="appointments" className="mt-4 space-y-2">
                             {data.appointments.map(a => (
                                 <Card key={a.id}>
-                                    <CardContent className="py-3 flex items-center justify-between text-sm">
+                                    <CardContent className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                         <div>
                                             <p className="font-medium">{a.type || 'Consultation'}</p>
                                             <p className="text-xs text-muted-foreground">{a.appointment_date} at {String(a.appointment_time).slice(0, 5)}</p>
@@ -242,7 +242,7 @@ export function PatientPortalClient() {
                         <TabsContent value="prescriptions" className="mt-4 space-y-2">
                             {data.prescriptions.map(rx => (
                                 <Card key={rx.id}>
-                                    <CardContent className="py-3 flex items-center justify-between text-sm">
+                                    <CardContent className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                         <div>
                                             <p className="font-medium">{rx.diagnosis_summary || 'Signed Prescription'}</p>
                                             <p className="text-xs text-muted-foreground">Issued {new Date(rx.created_at).toLocaleDateString('en-IN')}</p>
@@ -263,7 +263,7 @@ export function PatientPortalClient() {
                                     <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lab Results</p>
                                     {data.results.map(r => (
                                         <Card key={r.id}>
-                                            <CardContent className="py-3 flex items-center justify-between text-sm">
+                                            <CardContent className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                                 <div>
                                                     <p className="font-medium">{r.summary || 'Diagnostic Result Available'}</p>
                                                     <p className="text-xs text-muted-foreground">Resulted {new Date(r.resulted_at).toLocaleDateString('en-IN')}</p>
@@ -278,7 +278,7 @@ export function PatientPortalClient() {
                             )}
                             {data.orders.map(o => (
                                 <Card key={o.id}>
-                                    <CardContent className="py-3 flex items-center justify-between text-sm">
+                                    <CardContent className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                         <div>
                                             <p className="font-medium">{o.panel_name}</p>
                                             <p className="text-xs text-muted-foreground">{new Date(o.ordered_at).toLocaleDateString('en-IN')}</p>
@@ -293,7 +293,7 @@ export function PatientPortalClient() {
                             {data.invoices.map(inv => (
                                 <Card key={inv.id}>
                                     <CardContent className="py-3 space-y-2 text-sm">
-                                        <div className="flex items-center justify-between">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <p className="font-medium">Invoice #{inv.invoice_number}</p>
                                                 <p className="text-xs text-muted-foreground">{formatCurrency(Number(inv.total || 0), inv.currency || 'INR')}</p>
@@ -303,9 +303,9 @@ export function PatientPortalClient() {
                                         {inv.invoice_items && inv.invoice_items.length > 0 && (
                                             <div className="border-t pt-2 space-y-1 text-xs text-muted-foreground">
                                                 {inv.invoice_items.map(item => (
-                                                    <div key={item.id} className="flex justify-between">
-                                                        <span>{item.description} × {item.quantity}</span>
-                                                        <span>{formatCurrency(Number(item.total || 0), inv.currency || 'INR')}</span>
+                                                    <div key={item.id} className="flex justify-between gap-3">
+                                                        <span className="min-w-0 break-words">{item.description} × {item.quantity}</span>
+                                                        <span className="shrink-0">{formatCurrency(Number(item.total || 0), inv.currency || 'INR')}</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -318,7 +318,7 @@ export function PatientPortalClient() {
                         <TabsContent value="consents" className="mt-4 space-y-2">
                             {data.consents.map(c => (
                                 <Card key={c.id}>
-                                    <CardContent className="py-3 flex items-center justify-between text-sm">
+                                    <CardContent className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                         <div>
                                             <p className="font-medium">{c.title}</p>
                                             <p className="text-xs text-muted-foreground capitalize">
@@ -334,7 +334,7 @@ export function PatientPortalClient() {
                         <TabsContent value="certificates" className="mt-4 space-y-2">
                             {data.certificates.map(cert => (
                                 <Card key={cert.id}>
-                                    <CardContent className="py-3 flex items-center justify-between text-sm">
+                                    <CardContent className="py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                                         <div>
                                             <p className="font-medium">{cert.title}</p>
                                             <p className="text-xs text-muted-foreground capitalize">

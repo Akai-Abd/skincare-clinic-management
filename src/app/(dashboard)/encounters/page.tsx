@@ -35,15 +35,15 @@ export default async function EncountersPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Clinical Encounters</h1>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Clinical Encounters</h1>
                     <p className="text-sm text-muted-foreground">
                         SOAP consultations, specialty charts, and signed visit notes.
                     </p>
                 </div>
                 {ctx.permissions.has('encounters:write') && (
-                    <Button asChild>
+                    <Button asChild className="w-full sm:w-auto">
                         <Link href="/encounters/new"><Plus className="w-4 h-4 mr-2" /> New Encounter</Link>
                     </Button>
                 )}
@@ -65,17 +65,17 @@ export default async function EncountersPage() {
                                 <Link
                                     key={enc.id}
                                     href={`/encounters/${enc.id}`}
-                                    className="flex items-center justify-between p-3 rounded-lg border hover:border-teal-500/40 transition-colors"
+                                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-lg border hover:border-teal-500/40 transition-colors"
                                 >
-                                    <div>
-                                        <p className="font-medium text-sm">
+                                    <div className="min-w-0">
+                                        <p className="font-medium text-sm break-words">
                                             {pat?.full_name || 'Patient'} — {enc.chief_complaint || enc.visit_type}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
                                             {enc.encounter_date} • {pack.shortLabel}
                                         </p>
                                     </div>
-                                    <Badge variant={enc.status === 'signed' || enc.status === 'amended' ? 'default' : 'secondary'}>
+                                    <Badge className="w-fit shrink-0" variant={enc.status === 'signed' || enc.status === 'amended' ? 'default' : 'secondary'}>
                                         {enc.status}
                                     </Badge>
                                 </Link>

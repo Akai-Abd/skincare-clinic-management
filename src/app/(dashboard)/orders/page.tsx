@@ -32,7 +32,7 @@ export default async function OrdersPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-3xl font-bold tracking-tight">Labs & Diagnostic Orders</h1>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Labs & Diagnostic Orders</h1>
                 <p className="text-sm text-muted-foreground">
                     Track lab panels, imaging, pathology, and cardiology investigations across patients.
                 </p>
@@ -51,9 +51,9 @@ export default async function OrdersPage() {
                         orders.map(ord => {
                             const pat = ord.patients as unknown as { full_name?: string; patient_code?: string } | null
                             return (
-                                <div key={ord.id} className="flex items-center justify-between p-3 rounded-lg border">
-                                    <div>
-                                        <p className="font-medium text-sm">{ord.panel_name}</p>
+                                <div key={ord.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-lg border">
+                                    <div className="min-w-0">
+                                        <p className="font-medium text-sm break-words">{ord.panel_name}</p>
                                         <p className="text-xs text-muted-foreground">
                                             {pat?.full_name || 'Patient'} • {ord.order_type} •{' '}
                                             {new Date(ord.ordered_at).toLocaleDateString(ctx.clinic.locale, {
@@ -61,7 +61,7 @@ export default async function OrdersPage() {
                                             })}
                                         </p>
                                     </div>
-                                    <div className="flex gap-2">
+                                    <div className="flex flex-wrap gap-2 shrink-0">
                                         <Badge variant={ord.priority === 'stat' ? 'destructive' : 'outline'}>
                                             {ord.priority}
                                         </Badge>

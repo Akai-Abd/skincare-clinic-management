@@ -34,13 +34,13 @@ export default async function PrescriptionTemplatesPage() {
     const typedTemplates = (templates as unknown as PrescriptionTemplate[]) || []
 
     return (
-        <div className="flex flex-col gap-6 p-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Prescription Templates</h1>
-                    <p className="text-muted-foreground">Save and reuse common prescription templates.</p>
+        <div className="flex flex-col gap-5 sm:gap-6">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Prescription Templates</h1>
+                    <p className="text-sm text-muted-foreground">Save and reuse common prescription templates.</p>
                 </div>
-                <Button asChild>
+                <Button asChild className="w-full sm:w-auto">
                     <Link href="/prescription-templates/new">
                         <Plus className="mr-2 h-4 w-4" /> New Template
                     </Link>
