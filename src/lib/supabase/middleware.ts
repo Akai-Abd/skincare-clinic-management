@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { PUBLIC_INFO_PATHS } from '@/lib/public-pages'
 
 function buildContentSecurityPolicy(): string {
     const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -63,6 +64,7 @@ function getPublicPaths() {
         '/rx/verify',
         '/portal',
         '/api/health',
+        ...PUBLIC_INFO_PATHS,
     ]
     if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_SETUP === 'true') {
         paths.push('/setup')

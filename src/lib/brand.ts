@@ -12,6 +12,16 @@ export const APP_BRAND = {
     defaultTaxPercent: 0,
 } as const
 
+export const APP_LEGAL = {
+    operatorName: 'Abdurrahman',
+    contactEmail: '313.abdurrahman@gmail.com',
+    grievanceOfficerName: 'Abdurrahman',
+    grievanceOfficerEmail: '313.abdurrahman@gmail.com',
+    jurisdiction: 'India',
+    effectiveDate: '2026-12-23',
+    version: '1.0',
+} as const
+
 export const SUPPORTED_CURRENCIES = [
     { code: 'INR', label: 'INR (₹)', locale: 'en-IN' },
     { code: 'USD', label: 'USD ($)', locale: 'en-US' },
