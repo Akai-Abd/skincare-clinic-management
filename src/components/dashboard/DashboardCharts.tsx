@@ -4,25 +4,16 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import dynamic from 'next/dynamic'
 
-// Dynamically import primary chart widgets
-const RevenueAreaChart = dynamic(() => import('./RevenueAreaChart').then(mod => mod.RevenueAreaChart), { 
-    ssr: false, 
-    loading: () => <div className="col-span-4 h-[350px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
-})
+// Dynamically import chart widget
 const TopTreatmentsChart = dynamic(() => import('./TopTreatmentsChart').then(mod => mod.TopTreatmentsChart), { 
     ssr: false, 
-    loading: () => <div className="col-span-3 h-[350px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
+    loading: () => <div className="w-full h-[240px] rounded-2xl bg-white/5 animate-pulse border border-white/10" /> 
 })
 
 import { Treatment, Patient } from "@/types"
 import { format, parseISO, formatDistanceToNow } from "date-fns"
 import { Calendar, Clock, ArrowRight, Activity } from "lucide-react"
 import Link from "next/link"
-
-interface InvoiceData {
-    total: number
-    invoice_date: string
-}
 
 interface AppointmentData {
     appointment_date: string
@@ -39,7 +30,6 @@ interface PatientData {
 interface DashboardChartsProps {
     recentTreatments: (Treatment & { patient: Patient })[]
     allTreatments: Treatment[]
-    invoices: InvoiceData[]
     appointments?: AppointmentData[]
     upcomingAppointments: AppointmentData[]
     patients?: PatientData[]
@@ -70,17 +60,13 @@ function getTimeToApt(dateStr: string, timeStr?: string) {
 export function DashboardCharts({
     recentTreatments,
     allTreatments,
-    invoices,
     upcomingAppointments,
 }: DashboardChartsProps) {
     return (
         <div className="space-y-5">
-            {/* Row 1: Primary Insights (Revenue Trend + Top Procedures) */}
-            <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-7">
-                <RevenueAreaChart invoices={invoices} treatments={allTreatments} />
-                <div className="col-span-1 md:col-span-2 lg:col-span-3">
-                    <TopTreatmentsChart treatments={allTreatments} />
-                </div>
+            {/* Row 1: Top Procedures */}
+            <div className="w-full">
+                <TopTreatmentsChart treatments={allTreatments} />
             </div>
 
             {/* Row 2: Live Activity Feed */}
@@ -128,12 +114,11 @@ export function DashboardCharts({
                                             </p>
                                             <p className="text-xs text-muted-foreground truncate">{treatment.treatment_name}</p>
                                         </div>
-                                        <div className="shrink-0 flex flex-col items-end gap-1">
-                                            <span className="text-sm font-bold text-indigo-400">+₹{(treatment.cost || 0).toLocaleString('en-IN')}</span>
-                                            {treatment.treatment_date && (
+                                        {treatment.treatment_date && (
+                                            <div className="shrink-0 flex flex-col items-end">
                                                 <span className="text-[10px] text-muted-foreground">{format(parseISO(treatment.treatment_date), 'dd MMM')}</span>
-                                            )}
-                                        </div>
+                                            </div>
+                                        )}
                                     </Link>
                                 ))
                             )}

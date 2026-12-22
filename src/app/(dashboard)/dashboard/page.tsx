@@ -22,7 +22,7 @@ export default async function DashboardPage() {
     const today = new Date()
     const formattedToday = formatISTDate(today)
 
-    // 6-month window matches KPI card subtitle and RevenueAreaChart
+    // 6-month window bounds the treatments query used by TopTreatmentsChart
     const sixMonthWindow = subMonths(today, 6)
     const sixMonthWindowStr = formatISTDate(sixMonthWindow)
     const trendWindow = subMonths(today, 2)
@@ -36,7 +36,6 @@ export default async function DashboardPage() {
         { count: totalPatients },
         { count: appointmentsToday },
         { count: totalTreatments },
-        { data: invoices },
         { data: treatments },
         { data: recentTreatments },
         { data: allAppointments },
@@ -47,9 +46,8 @@ export default async function DashboardPage() {
         supabase.from('patients').select('*', { count: 'exact', head: true }),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }),
-        supabase.from('invoices').select('total, invoice_date, status, payment_status').gte('invoice_date', sixMonthWindowStr).order('invoice_date', { ascending: false }),
-        supabase.from('treatments').select('treatment_date, cost, treatment_name, skin_concern').gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }),
-        supabase.from('treatments').select('id, treatment_date, treatment_name, cost, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
+        supabase.from('treatments').select('treatment_date, treatment_name, skin_concern').gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }),
+        supabase.from('treatments').select('id, treatment_date, treatment_name, patient:patients(full_name, profile_photo_url)').order('treatment_date', { ascending: false }).limit(5),
         supabase.from('appointments').select('appointment_date').gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
         supabase.from('patients').select('created_at').gte('created_at', trendWindow.toISOString()).order('created_at', { ascending: false }),
@@ -57,9 +55,6 @@ export default async function DashboardPage() {
     ])
 
     const doctorName = user?.user_metadata?.full_name || docResult?.data?.full_name || 'Doctor'
-
-    const paidInvoices = (invoices || []).filter(inv => inv.status === 'paid' || inv.payment_status === 'paid')
-    const totalRevenue = paidInvoices.reduce((sum, inv) => sum + (inv.total || 0), 0)
 
     // Sparklines + trend calculations anchored in Asia/Kolkata calendar date
     const now = parseISO(formattedToday)
@@ -69,7 +64,7 @@ export default async function DashboardPage() {
     const lastMonthNum = getMonth(lastMonth)
     const lastMonthYear = getYear(lastMonth)
 
-    const mkWeekly = (data: Record<string, unknown>[], dateKey: string, isRevenue = false) =>
+    const mkWeekly = (data: Record<string, unknown>[], dateKey: string) =>
         Array.from({ length: 7 }, (_, i) => {
             const ws = startOfWeek(subWeeks(now, 6 - i), { weekStartsOn: 1 })
             const we = endOfWeek(ws, { weekStartsOn: 1 })
@@ -79,13 +74,12 @@ export default async function DashboardPage() {
                 const dt = parseISO(raw)
                 return dt >= ws && dt <= we
             })
-            return isRevenue ? filtered.reduce((s, d) => s + ((d.total as number) || 0), 0) : filtered.length
+            return filtered.length
         })
 
     const patientSparkline = mkWeekly((patients || []) as Record<string, unknown>[], 'created_at')
     const appointmentSparkline = mkWeekly((allAppointments || []) as Record<string, unknown>[], 'appointment_date')
     const treatmentSparkline = mkWeekly((treatments || []) as Record<string, unknown>[], 'treatment_date')
-    const revenueSparkline = mkWeekly(paidInvoices as Record<string, unknown>[], 'invoice_date', true)
 
     const trendPct = (thisM: number, lastM: number) =>
         lastM > 0 ? Math.round(((thisM - lastM) / lastM) * 100) : (thisM > 0 ? 100 : 0)
@@ -98,9 +92,6 @@ export default async function DashboardPage() {
 
     const txThisMonth = (treatments || []).filter(t => { const d = parseISO(t.treatment_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).length
     const txLastMonth = (treatments || []).filter(t => { const d = parseISO(t.treatment_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).length
-
-    const revThisMonth = paidInvoices.filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === currentMonth && getYear(d) === currentYear }).reduce((s, inv) => s + (inv.total || 0), 0)
-    const revLastMonth = paidInvoices.filter(inv => { if (!inv.invoice_date) return false; const d = parseISO(inv.invoice_date); return getMonth(d) === lastMonthNum && getYear(d) === lastMonthYear }).reduce((s, inv) => s + (inv.total || 0), 0)
 
     const kpiCards = [
         {
@@ -142,22 +133,7 @@ export default async function DashboardPage() {
             glowColor: "0 0 28px rgba(168,85,247,0.35)",
             href: "/treatments",
         },
-        {
-            title: "Revenue",
-            value: totalRevenue,
-            subtitle: "Last 6 months",
-            icon: "IndianRupee",
-            trend: trendPct(revThisMonth, revLastMonth),
-            sparklineData: revenueSparkline,
-            gradientFrom: "from-amber-400",
-            gradientTo: "to-orange-500",
-            borderColor: "border-amber-500",
-            glowColor: "0 0 28px rgba(251,191,36,0.35)",
-            href: "/billing",
-        },
     ]
-
-    const formatINR = (v: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', maximumFractionDigits: 1 }).format(v)
 
     return (
         <div className="space-y-5 animate-fade-in">
@@ -168,12 +144,12 @@ export default async function DashboardPage() {
             <QuickActions />
 
             {/* KPI Cards */}
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 md:grid-cols-3">
                 {kpiCards.map((card, i) => (
                     <Link key={card.href} href={card.href} style={{ animationDelay: `${i * 60}ms` }}>
                         <KPICard
                             title={card.title}
-                            value={card.title === "Revenue" ? formatINR(card.value as number) : card.value}
+                            value={card.value}
                             subtitle={card.subtitle}
                             icon={card.icon}
                             trend={card.trend}
@@ -191,7 +167,6 @@ export default async function DashboardPage() {
             <DashboardCharts
                 recentTreatments={(recentTreatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['recentTreatments']}
                 allTreatments={(treatments || []) as unknown as Parameters<typeof DashboardCharts>[0]['allTreatments']}
-                invoices={paidInvoices}
                 upcomingAppointments={(upcomingAppointments || []) as unknown as Parameters<typeof DashboardCharts>[0]['upcomingAppointments']}
             />
         </div>
