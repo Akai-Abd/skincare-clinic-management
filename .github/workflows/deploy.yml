@@ -57,4 +57,4 @@ jobs:
       - name: Deploy prebuilt output to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.SKINCAREVERCEL }}
-        run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+        run: vercel deploy --prebuilt --prod --archive=tgz --token="$VERCEL_TOKEN"
