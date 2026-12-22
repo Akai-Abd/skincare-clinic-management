@@ -1,9 +1,22 @@
 # 📝 Changelog
 
-All notable changes to the **SkinCare Clinic Pro** project will be documented in this file.
+All notable changes to **Doctor's Pro** (formerly SkinCare Clinic Pro) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [1.0.0] - 2026-12-22
+
+### 🚀 Platform Transformation — Doctor's Pro
+- **Rebrand & Regional Defaults:** Renamed package/project to **Doctor's Pro** (`doctors-pro`, Vercel project `doctors-pro`, `NEXT_PUBLIC_APP_NAME="Doctor's Pro"`), defaulting to **India / INR** (`en-IN`, `Asia/Kolkata`, `+91`, `GST`) while supporting global per-clinic configuration. Replaced `Skincare.md` with `DoctorsPro.md`.
+- **Multi-Tenant Clinics & RBAC:** Added `clinics`, `clinic_locations`, `clinic_memberships` (9 roles, visiting multi-clinic doctors), `clinic_invitations`, `/signup`, 4-step `/onboarding` wizard, `/team` manager, `/invite/[token]`, and header clinic switcher.
+- **Universal Core EHR:** Added `encounters` (SOAP + immutable signed trigger + addenda), `patient_vitals` (auto-BMI), `patient_allergies`, `patient_conditions`, ICD-10 `code_catalog`, `diagnostic_orders`/`results`, `clinical_attachments`, `referrals`, `medical_certificates`, `follow_up_recalls`, `/queue`, `/orders`, `/recalls`, and `/analytics`.
+- **20 Specialty Packs + Widgets:** Declarative registry (`src/lib/specialties/`) covering 20 medical categories with dynamic field renderer and interactive charts (Dental FDI Odontogram, Derm Body Site Map, OB/GYN Naegele calculator, Ophthalmology OD/OS refraction grid, Psychiatry PHQ-9/GAD-7 auto-scorer, and metric cards).
+- **Clinical Safety & Security:** Drug-allergy cross-reactivity checks with documented override reasons, atomic `create_prescription_atomic` RPC, appointment overlap prevention, private PHI storage buckets with signed URLs, append-only `audit_logs`, Upstash/`KV_REST_API_*` rate limiter, and `sentryBeforeSendPhiScrubber`.
+- **Public Tokenized Flows & Patient Portal:** Live `/book/[clinicSlug]`, `/consent/[token]`, zero-PHI `/rx/verify/[code]`, and magic-link `/portal` backed by scoped `SECURITY DEFINER` RPCs (with `anon` revoked from authenticated-only RPCs).
+- **Migrations Applied Live:** All 12 migrations (`20260101` → `20261229`) applied to Supabase `qmsnyqdwdvfzeongfbwq` (`ap-south-1`).
 
 ---
 

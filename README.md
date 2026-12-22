@@ -1,4 +1,4 @@
-# 🩺 SkinCare Clinic Pro
+# 🩺 Doctor's Pro — Global Multi-Specialty Doctor's Platform
 
 <p align="center">
   <img src="https://img.shields.io/badge/Next.js-16.1.6-black?style=for-the-badge&logo=next.js" alt="Next.js" />
@@ -10,34 +10,46 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Deploy-Vercel-black?style=for-the-badge&logo=vercel" alt="Vercel" />
+  <img src="https://img.shields.io/badge/Deploy-Vercel_(doctors--pro)-black?style=for-the-badge&logo=vercel" alt="Vercel" />
+  <img src="https://img.shields.io/badge/Specialties-20_Packs-teal?style=for-the-badge" alt="20 Specialties" />
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="MIT License" />
-  <img src="https://img.shields.io/badge/Version-0.2.3-blue?style=for-the-badge" alt="Version 0.2.3" />
+  <img src="https://img.shields.io/badge/Version-1.0.0-blue?style=for-the-badge" alt="Version 1.0.0" />
 </p>
 
-A production-grade, full-stack clinic management system purpose-built for dermatologists and skincare practices. Built with Next.js 16 (App Router, Server Actions) and Supabase (PostgreSQL, Auth, Storage, RLS).
+A production-grade, **multi-tenant, multi-specialty clinic and practice management platform** built for **all doctor categories** — solo practitioners, visiting consultants across multiple clinics, and multi-doctor polyclinics. Defaults to **India / INR** (`en-IN`, `Asia/Kolkata`, `+91`, `GST`) and is globally configurable per clinic.
 
-🔗 **Repository:** [https://github.com/Akai-Abd/skincare-clinic-management](https://github.com/Akai-Abd/skincare-clinic-management)  
-📋 **Full PRD & Spec:** See [Skincare.md](Skincare.md) for complete architecture and functional specifications.
+🔗 **Repository:** [https://github.com/Akai-Abd/doctors-pro](https://github.com/Akai-Abd/doctors-pro) *(rename from `skincare-clinic-management` in GitHub Settings)*  
+📋 **Full PRD & Spec:** See [DoctorsPro.md](DoctorsPro.md) for complete architecture, RBAC, specialty matrix, and database specifications.
 
 ---
 
-## ✨ Features
+## ✨ Core Features
 
-- **📊 Analytics Dashboard:** Glassmorphism UI with 4 KPI cards (Patients, Today's Appointments, Treatments, Revenue in ₹ INR with native currency icon), 7-week sparklines, revenue area charts, procedure breakdowns, and live activity feeds.
-- **👤 Patient Management:** Complete records with auto-generated patient codes (`PT-xxx`), server-side pagination with Next.js 16 `searchParams`, Server Actions for secure mutations, skin types, medical history, allergies, and tabbed histories.
-- **📅 Appointment Scheduling:** Interactive calendar (`react-big-calendar`) with booking dialog, status tracking (scheduled, completed, cancelled, no-show), date-bounded query optimization, and patient quick-search.
-- **💬 1-Click WhatsApp Reminders:** Deep-linked personalized WhatsApp appointment notifications from the appointment schedule with automated international phone sanitization.
-- **💉 Treatment Tracking & Medicines:** Clinical treatment logs with skin concerns, multi-session course counters (`session_number` of `total_sessions`), granular medicine administration (dosage, frequency, timing, duration), and before/after photo tracking.
-- **🖼️ Results & Photo Gallery:** Secure before/after clinical photo management stored in Supabase Storage (`treatment-photos`) with database-level array filtering.
-- **📋 Consent Forms:** Digital consent forms (general, procedure, photography, anesthesia) with integrated HTML5 canvas signature pad capture.
-- **💊 Prescriptions & Rx Templates:** Reusable prescription templates by skin concern and printable Rx layouts featuring clinic branding.
-- **🏷️ Treatment Catalog & Medicine Inventory:** Configurable service catalog with duration/pricing and medicine stock inventory tracking with low-stock threshold alerts (`min_stock_alert`) and notification center badges.
-- **💰 Invoicing & Billing:** Line-item invoice generation, payment method and status tracking, INR currency formatting, and dedicated print views.
-- **📤 Data Export (CSV):** Zero-dependency browser CSV export across Patients, Invoices, Medicines, and Treatments with formula injection sanitization (`=`, `+`, `-`, `@`) for secure accounting and reporting.
-- **📞 Communication Logs:** Patient contact logs across calls, WhatsApp, email, and SMS.
-- **⚙️ Clinic Branding & Print Settings:** Doctor profile, clinic logo upload, custom print headers/footers, and live print preview.
-- **🔒 Multi-Tenant Authentication & Security:** Supabase Auth (SSR session cookies), password reset/recovery, dedicated auth error handling, and PostgreSQL Row Level Security (RLS) policies scoped per doctor across all clinical, inventory, and billing tables.
+### Multi-Tenant Clinics, Multi-Doctor & RBAC
+- **Organizations & Branches:** `clinics` + `clinic_locations` + `clinic_memberships` with 1-click clinic switching in the header for visiting doctors.
+- **9 Granular Roles:** `clinic_owner`, `clinic_admin`, `doctor`, `nurse`, `medical_assistant`, `receptionist`, `pharmacist`, `lab_tech`, and `accountant` — enforced in both Server Actions (`requireClinicContext`) and PostgreSQL RLS.
+- **Self-Serve Signup & 4-Step Onboarding:** `/signup` and `/onboarding` let any doctor select 1+ specialties, configure region/currency/GST, and auto-seed starter service catalogs, Rx templates, and consent libraries.
+- **Staff Invitations:** Expiring hashed single-use invite links (`/team` → `/invite/[token]`) with `accept_clinic_invitation` RPC.
+
+### Universal Core EHR
+- **Live OP Waiting Queue (`/queue`):** Token board across Scheduled → Checked In / Waiting → In Consultation → Completed.
+- **Clinical Encounters (`/encounters`):** Structured **SOAP** notes, specialty fields/widgets, confidential provider notes (hidden from non-clinical staff), and **immutable signed encounters** with timestamped addenda.
+- **Clinical Safety Engine:** Drug-allergy cross-reactivity checks (Penicillin, Sulfa, NSAID, Cephalosporin, Fluoroquinolone, Macrolide, Aspirin, Paracetamol) with documented override capture; overlapping appointment double-booking prevention.
+- **Vitals, Allergies, Diagnoses & Orders:** Generated BMI, structured ICD-10 `code_catalog`, lab/imaging orders (`/orders`), referrals, medical certificates, and follow-up recalls (`/recalls`).
+- **Atomic Prescriptions:** `create_prescription_atomic` RPC saves header + items transactionally with public verification codes (`/rx/verify/[code]`, zero PHI leaked).
+- **Private PHI Storage & Audit Logs:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets served via short-lived signed URLs, backed by an append-only `audit_logs` table.
+
+### 20 Specialty Packs + Interactive Widgets
+Every clinic can enable one or multiple specialties simultaneously — the sidebar, intake forms, encounter charts, vitals, templates, and consents adapt dynamically:
+- **Primary & Core:** General Medicine / Family, Dermatology & Aesthetics (Body Map), Dentistry & Orthodontics (FDI 32-Tooth Odontogram), Pediatrics & Neonatology (Growth & Immunizations), Cardiology (Echo & NYHA), OB/GYN (LMP → EDD/GA Calculator), Orthopedics & Sports Med (ROM), Ophthalmology & Optometry (OD/OS Refraction Grid), ENT, Psychiatry & Mental Health (Auto-Scored PHQ-9 & GAD-7).
+- **Specialist & Custom:** Neurology, Physiotherapy, Endocrinology & Diabetology, Gastroenterology, Pulmonology (PFT), Urology & Nephrology, Oncology (TNM/ECOG), General Surgery, Nutrition & Dietetics (Auto BMI/Macros), and **Custom Specialty** (no-code extensible).
+
+### Operations, Public Flows & Patient Portal
+- **Dashboard & Role-Gated Analytics:** Clean operational dashboard (no revenue clutter) + `/analytics` for owners/admins/accountants (collections, receivables, no-show rate).
+- **Billing, Inventory & Exports:** Multi-currency invoicing (`GST`/tax aware), split payments/packages/insurance tables, pharmacy inventory ledger, and formula-injection-safe CSV exports.
+- **Public Tokenized Flows:** Online booking (`/book/[clinicSlug]`), remote digital consent signing (`/consent/[token]`), and zero-PHI Rx verification (`/rx/verify/[code]`), all backed by `SECURITY DEFINER` RPCs and rate limiting.
+- **Patient Portal (`/portal`):** Passwordless magic-link login linked via `patients.portal_user_id` for read-only access to Appointments, Prescriptions, Labs, and Invoices.
+- **WhatsApp Reminders:** Zero-dependency click-to-chat links with clinic-configurable dial codes and specialty-neutral aftercare/recall templates.
 
 ---
 
@@ -45,152 +57,107 @@ A production-grade, full-stack clinic management system purpose-built for dermat
 
 | Layer | Technology |
 |---|---|
-| **Framework** | Next.js 16.1.6 (App Router, Server Components, Server Actions) |
+| **Framework** | Next.js 16.1.6 (App Router, Server Components, Server Actions, Turbopack) |
 | **Language** | TypeScript 5.x (Strict) |
 | **Runtime** | Node.js ≥ 24.15.0 |
-| **Database & Auth** | Supabase (PostgreSQL + Auth + Storage + RLS) |
-| **Styling** | Tailwind CSS 4.x + `tw-animate-css` |
-| **UI Components** | shadcn/ui (Radix UI primitives) |
-| **Charts** | Recharts 3.x |
-| **Calendar** | react-big-calendar 1.x + date-fns 4.x |
+| **Database & Auth** | Supabase (PostgreSQL 17, Auth, Private Storage, RLS, `SECURITY DEFINER` RPCs) |
+| **Styling & UI** | Tailwind CSS 4.x, `tw-animate-css`, shadcn/ui (Radix UI primitives) |
+| **Charts & Calendar** | Recharts 3.x, `react-big-calendar`, `date-fns` 4.x |
 | **Forms & Validation** | React Hook Form 7.x + Zod 4.x |
-| **Deployment** | Vercel (Edge & Serverless) |
-
----
-
-## 📸 Preview
-
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/c44555ba-b0c8-4302-9ba4-bbd4f292f77d" alt="SkinCare Clinic Pro Interface" width="850" />
-</p>
+| **Observability & Safety** | Upstash Redis REST rate limiter (w/ in-memory fallback) + PHI-scrubbing Sentry hook |
+| **Deployment** | Vercel (`doctors-pro`) |
 
 ---
 
 ## ⚡ Getting Started
 
-### Prerequisites
-
-- **Node.js** ≥ 24.15.0 (pinned in `.nvmrc`)
-- A **Supabase** project (free tier works)
-
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/Akai-Abd/skincare-clinic-management.git
-cd skincare-clinic-management
+git clone https://github.com/Akai-Abd/doctors-pro.git
+cd doctors-pro
 npm install
 ```
 
-### 2. Environment Setup
+### 2. Environment Variables
 
-Create a `.env.local` file in the project root:
+Create `.env.local` (see `.env.example`):
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+NEXT_PUBLIC_APP_NAME="Doctor's Pro"
+
+# Optional — Distributed rate limiting (Vercel Marketplace Upstash also supports KV_REST_API_*)
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
+
+# Optional — Error tracking (use sentryBeforeSendPhiScrubber from src/lib/observability/phi-scrub.ts)
+SENTRY_DSN=
+NEXT_PUBLIC_SENTRY_DSN=
 ```
 
-### 3. Database Setup
+### 3. Database Migrations (Applied in Order)
 
-Apply the SQL migrations to your Supabase project in order (via Supabase SQL Editor or CLI):
+1. `20260101_initial_schema.sql` — Baseline schema
+2. `20260507_consent_forms.sql` — Consent forms
+3. `20261118_low_stock_and_sessions.sql` — Low-stock alerts & multi-session tracking
+4. `20261119_multi_tenant_rls.sql` — Initial RLS scoping
+5. `20261222_sync_live_schema_and_harden_rls.sql` — Schema sync & storage hardening
+6. `20261223_phase0_canonical_schema_and_security.sql` — Canonical `medicine_catalog`, immutable `audit_logs`, private PHI buckets
+7. `20261224_phase1_multi_tenant_clinics.sql` — `clinics`, `clinic_locations`, `clinic_memberships` (9 roles), `clinic_invitations`, per-clinic `patient_code`
+8. `20261225_phase2_core_ehr.sql` — `encounters`, `patient_vitals`, `patient_allergies`, `patient_conditions`, `diagnostic_orders`/`results`, `referrals`, `medical_certificates`, `follow_up_recalls`, `code_catalog`, `create_prescription_atomic`
+9. `20261226_phase3_specialty_tables.sql` — `custom_form_definitions`, `consent_templates`, `dental_chart_entries`, `immunizations`, `pregnancies`, `anc_visits`
+10. `20261227_phase4_to_6_ops_and_portal.sql` — `payments`, `packages`, `patient_packages`, `insurance_claims`, `inventory_movements`, `consent_signing_tokens`, `notification_templates`
+11. `20261228_phase7_public_rpcs_and_portal_rls.sql` — Scoped public booking/consent/Rx-verify RPCs, invite acceptance, patient portal RLS
+12. `20261229_phase7b_revoke_anon_auth_only_rpcs.sql` — Revoke `PUBLIC`/`anon` execute from authenticated-only RPCs
 
-1. `supabase/migrations/20260101_initial_schema.sql` — Core tables, foreign keys, indexes, and RLS policies
-2. `supabase/migrations/20260507_consent_forms.sql` — Consent forms table and RLS policies
-3. `supabase/migrations/20261118_low_stock_and_sessions.sql` — Low-stock threshold alerts and multi-session course counters
-4. `supabase/migrations/20261119_multi_tenant_rls.sql` — Multi-tenant doctor isolation, legacy backfill, and strict RLS scoping
-
-Ensure the following Supabase Storage buckets exist:
-- `treatment-photos` (Public or signed access for treatment before/after images)
-- `clinic-assets` (Public for clinic logos)
-
-### 4. Run Development Server
+### 4. Scripts
 
 ```bash
-npm run dev
+npm run dev      # Development server (http://localhost:3000)
+npm test         # Run Node test suite (28 tests)
+npx tsc --noEmit # TypeScript strict typecheck
+npm run lint     # ESLint check
+npm run build    # Production Next.js build (41 routes)
 ```
-
-Open [http://localhost:3000](http://localhost:3000). On first run, complete initial clinic setup at `/setup`.
 
 ---
 
 ## 📂 Project Structure
 
 ```bash
-.
 ├── src/
-│   ├── actions/                  # Server Actions (mutations & data fetching)
-│   ├── app/                      # Next.js App Router routes
-│   │   ├── (dashboard)/          # Authenticated clinic dashboard routes
-│   │   ├── auth/                 # Auth callback & error handling
-│   │   ├── forgot-password/      # Password reset request
-│   │   ├── login/                # Doctor login
-│   │   ├── setup/                # Initial onboarding wizard
-│   │   └── update-password/      # Password recovery update
-│   ├── components/               # React components
-│   │   ├── app/                  # Shell components (Header, Sidebar, Notifications)
-│   │   ├── dashboard/            # KPI cards & dynamic chart widgets
-│   │   ├── patients/             # Patient list, forms, detail tabs
-│   │   ├── appointments/         # BigCalendar & appointment dialogs
-│   │   ├── consent-forms/        # Table, viewer & signature pad
-│   │   ├── treatments/           # Treatment table & medicine administration
-│   │   ├── ui/                   # shadcn/ui primitives
-│   │   └── ...                   # Billing, prescriptions, inventory
+│   ├── actions/             # Server Actions (clinic, team, encounters, clinical, prescriptions, public-flows, storage-signed, patients, appointments, ...)
+│   ├── app/
+│   │   ├── (dashboard)/     # Role- & specialty-adaptive dashboard routes (queue, encounters, orders, recalls, analytics, team, patients, appointments, treatments, billing, consents, medicines, settings)
+│   │   ├── api/health/      # Readiness endpoint
+│   │   ├── book/[slug]/     # Public online booking
+│   │   ├── consent/[token]/ # Public remote consent signing
+│   │   ├── invite/[token]/  # Staff invitation acceptance
+│   │   ├── onboarding/      # 4-step clinic & specialty wizard
+│   │   ├── portal/          # Magic-link Patient Portal
+│   │   ├── rx/verify/[code]/# Zero-PHI Rx verification
+│   │   ├── signup/ & login/ # Authentication
+│   ├── components/          # UI, encounters, specialties (DynamicFieldRenderer & widgets), portal, public, team, etc.
 │   ├── lib/
-│   │   ├── export-csv.ts         # Zero-dependency browser CSV export utility
-│   │   ├── supabase/             # Supabase SSR client, server, and middleware
-│   │   └── utils.ts              # Styling & helper utilities
-│   └── types/                    # TypeScript interfaces
-├── supabase/
-│   └── migrations/               # SQL schema & RLS migrations
-├── public/                       # Static assets
-├── Skincare.md                   # Full Product Requirements Document (PRD)
-└── package.json
+│   │   ├── auth/            # RBAC permissions matrix & active clinic context
+│   │   ├── clinical/        # Drug-allergy & appointment overlap safety engine, BMI, Naegele's Rule, PHQ-9/GAD-7
+│   │   ├── observability/   # PHI-scrubbing hook for Sentry/logs
+│   │   ├── specialties/     # 20-category Specialty Pack Registry
+│   │   ├── brand.ts         # Centralized branding & regional defaults (India / INR)
+│   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory sliding-window limiter
+│   │   └── storage-urls.ts  # Private signed URL helpers
+├── supabase/migrations/     # 12 ordered PostgreSQL migrations
+├── tests/                   # Core, dashboard, RBAC, specialty, safety, and compliance tests
+└── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
-
----
-
-## 🧪 Scripts
-
-```bash
-npm run dev      # Start development server
-npm run build    # Production build
-npm run start    # Start production server
-npm run lint     # Run ESLint check
-```
-
----
-
-## 🗄️ Database Schema Overview
-
-The database runs on PostgreSQL with Supabase Row Level Security (RLS) enforcing single-tenant doctor isolation across 12 tables:
-
-```mermaid
-erDiagram
-    DOCTORS ||--o{ PATIENTS : manages
-    DOCTORS ||--o{ APPOINTMENTS : schedules
-    DOCTORS ||--o{ TREATMENTS : performs
-    DOCTORS ||--o{ PRESCRIPTIONS : writes
-    DOCTORS ||--o{ CONSENT_FORMS : issues
-    DOCTORS ||--o{ INVOICES : generates
-
-    PATIENTS ||--o{ APPOINTMENTS : books
-    PATIENTS ||--o{ TREATMENTS : receives
-    PATIENTS ||--o{ PRESCRIPTIONS : receives
-    PATIENTS ||--o{ CONSENT_FORMS : signs
-    PATIENTS ||--o{ INVOICES : billed
-    PATIENTS ||--o{ COMMUNICATION_LOGS : records
-
-    TREATMENTS ||--o{ TREATMENT_MEDICINES : prescribes
-    TREATMENTS ||--o{ CONSENT_FORMS : requires
-```
-
-*Tables:* `doctors`, `patients`, `appointments`, `treatments`, `treatment_medicines`, `treatment_catalog`, `medicines`, `prescriptions`, `prescription_templates`, `invoices`, `consent_forms`, `communication_logs`.
 
 ---
 
 ## 🪪 License
 
-This project is licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE).
 
 ---
 

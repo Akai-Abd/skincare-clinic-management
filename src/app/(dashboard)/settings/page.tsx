@@ -200,7 +200,7 @@ export default function SettingsPage() {
                                             <FormItem>
                                                 <FormLabel>Specialization</FormLabel>
                                                 <FormControl>
-                                                    <Input placeholder="Dermatologist" {...field} />
+                                                    <Input placeholder="General Physician, Dentist, Cardiologist..." {...field} />
                                                 </FormControl>
                                                 <FormMessage />
                                             </FormItem>
@@ -218,7 +218,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Clinic Name</FormLabel>
                                                     <FormControl>
-                                                        <Input placeholder="DermaCare Clinic" {...field} />
+                                                        <Input placeholder="Doctor's Pro Clinic" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -231,7 +231,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Address</FormLabel>
                                                     <FormControl>
-                                                        <Textarea placeholder="123 Skin St..." {...field} />
+                                                        <Textarea placeholder="123 Clinic St, City, PIN" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
@@ -339,7 +339,7 @@ export default function SettingsPage() {
                                                 <FormItem>
                                                     <FormLabel>Custom Header Text (Optional)</FormLabel>
                                                     <FormControl>
-                                                        <Input placeholder="e.g. skin@care.com" {...field} />
+                                                        <Input placeholder="e.g. contact@clinic.com" {...field} />
                                                     </FormControl>
                                                     <FormMessage />
                                                 </FormItem>
