@@ -113,7 +113,7 @@ export function HeroSection() {
                         <Button
                             asChild
                             size="lg"
-                            className="h-12 border-0 bg-gradient-to-r from-teal-500 to-blue-600 px-6 text-sm font-semibold text-white shadow-lg shadow-teal-500/25 hover:from-teal-600 hover:to-blue-700 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950 dark:hover:from-teal-300 dark:hover:to-blue-400"
+                            className="h-12 border-0 bg-gradient-to-r from-teal-700 to-blue-700 px-6 text-sm font-semibold text-white shadow-lg shadow-teal-700/25 hover:from-teal-800 hover:to-blue-800 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950 dark:hover:from-teal-300 dark:hover:to-blue-400"
                         >
                             <Link href="/signup">
                                 Start Your Hospital

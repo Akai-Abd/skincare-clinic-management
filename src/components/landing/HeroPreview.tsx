@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import {
     Activity,
     AlertTriangle,
@@ -60,13 +60,23 @@ const SAMPLE_QUEUE = [
 
 export function HeroPreview() {
     const [activeTab, setActiveTab] = useState<PreviewTabId>('queue')
+    const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
 
     const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+        let nextIndex = -1
+        if (event.key === 'ArrowRight') {
+            nextIndex = (index + 1) % PREVIEW_TABS.length
+        } else if (event.key === 'ArrowLeft') {
+            nextIndex = (index - 1 + PREVIEW_TABS.length) % PREVIEW_TABS.length
+        } else if (event.key === 'Home') {
+            nextIndex = 0
+        } else if (event.key === 'End') {
+            nextIndex = PREVIEW_TABS.length - 1
+        }
+        if (nextIndex === -1) return
         event.preventDefault()
-        const delta = event.key === 'ArrowRight' ? 1 : -1
-        const nextIndex = (index + delta + PREVIEW_TABS.length) % PREVIEW_TABS.length
         setActiveTab(PREVIEW_TABS[nextIndex].id)
+        tabRefs.current[nextIndex]?.focus()
     }
 
     return (
@@ -102,6 +112,9 @@ export function HeroPreview() {
                         return (
                             <button
                                 key={tab.id}
+                                ref={element => {
+                                    tabRefs.current[index] = element
+                                }}
                                 type="button"
                                 role="tab"
                                 id={`preview-tab-${tab.id}`}
@@ -250,7 +263,7 @@ export function HeroPreview() {
                                         className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]"
                                     >
                                         <div className="mb-1 flex items-center gap-2">
-                                            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-gradient-to-br from-teal-500 to-blue-600 text-[11px] font-bold text-white dark:from-teal-400 dark:to-blue-500 dark:text-slate-950">
+                                            <span className="flex h-5 w-5 items-center justify-center rounded-md bg-gradient-to-br from-teal-700 to-blue-700 text-[11px] font-bold text-white dark:from-teal-400 dark:to-blue-500 dark:text-slate-950">
                                                 {item.tag}
                                             </span>
                                             <span className="text-xs font-semibold text-slate-900 dark:text-white">

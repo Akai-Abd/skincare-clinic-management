@@ -150,6 +150,7 @@ describe('interactive landing UI islands', () => {
         assert.match(navbar, /#specialties/)
         assert.match(navbar, /#workflows/)
         assert.match(navbar, /#security/)
+        assert.doesNotMatch(navbar, /from-teal-500 to-blue-600[^>]*text-white/)
         assertNoForbiddenCopy(navbar, 'LandingNavbar.tsx')
     })
 
@@ -160,11 +161,13 @@ describe('interactive landing UI islands', () => {
         assert.match(preview, /role="tab"/)
         assert.match(preview, /aria-selected=/)
         assert.match(preview, /role="tabpanel"/)
+        assert.match(preview, /tabRefs\.current\[nextIndex\]\?\.focus\(\)/)
         assert.match(preview, /OP Queue/)
         assert.match(preview, /SOAP Encounter/)
         assert.match(preview, /Safety Check/)
         assert.match(preview, /illustrative/i)
         assert.match(preview, /zero patient data/i)
+        assert.doesNotMatch(preview, /from-teal-500 to-blue-600[^>]*text-white/)
         assertNoForbiddenCopy(preview, 'HeroPreview.tsx')
     })
 
@@ -187,6 +190,7 @@ describe('interactive landing UI islands', () => {
         assert.match(section, /permissionCount/)
         assert.match(section, /totalPermissions/)
         assert.match(section, /href="\/security"/)
+        assert.doesNotMatch(section, /from-teal-500 to-blue-600[^>]*text-white/)
         assertNoForbiddenCopy(section, 'RoleSecuritySection.tsx')
     })
 })
@@ -205,6 +209,7 @@ describe('server landing sections and root page wiring', () => {
         assert.match(sections, /href="\/guide"/)
         assert.match(sections, /href="\/portal"/)
         assert.match(sections, /href="\/support"/)
+        assert.doesNotMatch(sections, /from-teal-500 to-blue-600[^>]*text-white/)
         assertNoForbiddenCopy(sections, 'LandingSections.tsx')
     })
 
@@ -235,7 +240,8 @@ describe('server landing sections and root page wiring', () => {
         ]) {
             assert.match(page, new RegExp(component), `Expected src/app/page.tsx to render ${component}`)
         }
-        assert.match(page, /<footer[^>]*bg-\[#05080f\]/)
+        assert.match(page, /<div[^>]*bg-\[#05080f\][^>]*>[\s\S]*PublicLinksFooter/)
+        assert.doesNotMatch(page, /<footer[\s>]/, 'PublicLinksFooter already renders its own <footer>')
         assertNoForbiddenCopy(page, 'src/app/page.tsx')
     })
 })

@@ -32,7 +32,7 @@ export function LandingNavbar() {
                     aria-label={`${APP_BRAND.name} home`}
                     className="flex items-center gap-2.5 text-slate-900 transition-opacity hover:opacity-90 dark:text-white"
                 >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-500 to-blue-600 text-white shadow-lg shadow-teal-500/20 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-teal-700 to-blue-700 text-white shadow-lg shadow-teal-700/20 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950">
                         <Stethoscope className="h-4.5 w-4.5" aria-hidden="true" />
                     </span>
                     <div className="flex flex-col leading-none">
@@ -79,7 +79,7 @@ export function LandingNavbar() {
                     <Button
                         asChild
                         size="sm"
-                        className="border-0 bg-gradient-to-r from-teal-500 to-blue-600 font-semibold text-white shadow-md shadow-teal-500/20 hover:from-teal-600 hover:to-blue-700 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950 dark:hover:from-teal-300 dark:hover:to-blue-400"
+                        className="border-0 bg-gradient-to-r from-teal-700 to-blue-700 font-semibold text-white shadow-md shadow-teal-700/20 hover:from-teal-800 hover:to-blue-800 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950 dark:hover:from-teal-300 dark:hover:to-blue-400"
                     >
                         <Link href="/signup">
                             Start Free Setup
@@ -107,7 +107,7 @@ export function LandingNavbar() {
                         >
                             <SheetHeader className="text-left">
                                 <SheetTitle className="flex items-center gap-2 text-slate-900 dark:text-white">
-                                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-500 to-blue-600 text-white dark:from-teal-400 dark:to-blue-500 dark:text-slate-950">
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-teal-700 to-blue-700 text-white dark:from-teal-400 dark:to-blue-500 dark:text-slate-950">
                                         <Stethoscope className="h-4 w-4" aria-hidden="true" />
                                     </span>
                                     {APP_BRAND.name}
@@ -150,7 +150,7 @@ export function LandingNavbar() {
                                 </Button>
                                 <Button
                                     asChild
-                                    className="w-full border-0 bg-gradient-to-r from-teal-500 to-blue-600 font-semibold text-white dark:from-teal-400 dark:to-blue-500 dark:text-slate-950"
+                                    className="w-full border-0 bg-gradient-to-r from-teal-700 to-blue-700 font-semibold text-white hover:from-teal-800 hover:to-blue-800 dark:from-teal-400 dark:to-blue-500 dark:text-slate-950"
                                 >
                                     <Link href="/signup" onClick={() => setIsOpen(false)}>
                                         Start Free Setup

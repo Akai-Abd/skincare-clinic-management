@@ -75,11 +75,11 @@ export default async function Home() {
                 <FinalCtaBand />
             </main>
 
-            <footer className="border-t border-white/10 bg-[#05080f] px-4 py-10">
+            <div className="border-t border-white/10 bg-[#05080f] px-4 py-10">
                 <div className="mx-auto max-w-7xl">
                     <PublicLinksFooter />
                 </div>
-            </footer>
+            </div>
         </div>
     )
 }

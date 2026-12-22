@@ -80,7 +80,7 @@ export function RoleSecuritySection({
                                         className={cn(
                                             'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
                                             isActive
-                                                ? 'bg-gradient-to-r from-teal-500 to-blue-600 text-white shadow-md dark:from-teal-400 dark:to-blue-500 dark:text-slate-950'
+                                                ? 'bg-gradient-to-r from-teal-700 to-blue-700 text-white shadow-md dark:from-teal-400 dark:to-blue-500 dark:text-slate-950'
                                                 : 'border border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300 dark:hover:border-white/25 dark:hover:text-white'
                                         )}
                                     >
