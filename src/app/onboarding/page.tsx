@@ -20,6 +20,7 @@ import { ALL_SPECIALTY_PACKS } from '@/lib/specialties/registry'
 import {
     APP_BRAND,
     SUPPORTED_CURRENCIES,
+    SUPPORTED_DIAL_CODES,
     SUPPORTED_LOCALES,
     SUPPORTED_TIMEZONES,
 } from '@/lib/brand'
@@ -39,6 +40,8 @@ const CURRENCY_TO_COUNTRY: Record<string, string> = {
     AUD: 'AU',
     CAD: 'CA',
 }
+
+const CUSTOM_DIAL_CODE_OPTION = '__other__'
 
 const STEPS = [
     'Profile & Credentials',
@@ -66,6 +69,7 @@ export default function OnboardingPage() {
     const [timezone, setTimezone] = useState<string>(APP_BRAND.defaultTimeZone)
     const [locale, setLocale] = useState<string>(APP_BRAND.defaultLocale)
     const [dialCode, setDialCode] = useState<string>(APP_BRAND.defaultDialCode)
+    const [isCustomDialCode, setIsCustomDialCode] = useState(false)
     const [taxLabel, setTaxLabel] = useState<string>(APP_BRAND.defaultTaxLabel)
     const [taxNumber, setTaxNumber] = useState('')
     const [seedStarterData, setSeedStarterData] = useState(true)
@@ -278,17 +282,42 @@ export default function OnboardingPage() {
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="onb-dial">Default Country Dial Code</Label>
-                                    <Input
-                                        id="onb-dial"
-                                        inputMode="numeric"
-                                        autoComplete="tel-country-code"
-                                        placeholder="91"
-                                        value={dialCode}
-                                        onChange={e => setDialCode(e.target.value)}
-                                    />
+                                    <Label htmlFor="onb-dial">Default Country Code</Label>
+                                    <Select
+                                        value={isCustomDialCode ? CUSTOM_DIAL_CODE_OPTION : dialCode}
+                                        onValueChange={val => {
+                                            if (val === CUSTOM_DIAL_CODE_OPTION) {
+                                                setIsCustomDialCode(true)
+                                                setDialCode('')
+                                            } else {
+                                                setIsCustomDialCode(false)
+                                                setDialCode(val)
+                                            }
+                                        }}
+                                    >
+                                        <SelectTrigger id={isCustomDialCode ? undefined : 'onb-dial'}>
+                                            <SelectValue placeholder="Select country code" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {SUPPORTED_DIAL_CODES.map(d => (
+                                                <SelectItem key={d.code} value={d.code}>{d.label}</SelectItem>
+                                            ))}
+                                            <SelectItem value={CUSTOM_DIAL_CODE_OPTION}>Other country code…</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {isCustomDialCode && (
+                                        <Input
+                                            id="onb-dial"
+                                            inputMode="numeric"
+                                            autoComplete="tel-country-code"
+                                            maxLength={5}
+                                            placeholder="e.g. 60"
+                                            value={dialCode}
+                                            onChange={e => setDialCode(e.target.value)}
+                                        />
+                                    )}
                                     <p className="text-xs text-muted-foreground">
-                                        Digits only, e.g. 91, 1, 44 (not full phone number).
+                                        Prefix used for 10-digit patient WhatsApp numbers (not your clinic phone).
                                     </p>
                                 </div>
                                 <div className="space-y-2">

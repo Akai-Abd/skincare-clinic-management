@@ -44,3 +44,16 @@ export const SUPPORTED_LOCALES = [
     { code: 'es-ES', label: 'Español', dir: 'ltr' },
     { code: 'ar-AE', label: 'العربية (Arabic)', dir: 'rtl' },
 ] as const
+
+export const SUPPORTED_DIAL_CODES = [
+    { code: '91', label: '+91 (India)' },
+    { code: '1', label: '+1 (US / Canada)' },
+    { code: '44', label: '+44 (UK)' },
+    { code: '971', label: '+971 (UAE)' },
+    { code: '65', label: '+65 (Singapore)' },
+    { code: '61', label: '+61 (Australia)' },
+    { code: '49', label: '+49 (Germany)' },
+    { code: '353', label: '+353 (Ireland)' },
+    { code: '34', label: '+34 (Spain)' },
+    { code: '966', label: '+966 (Saudi Arabia)' },
+] as const
