@@ -1,10 +1,16 @@
 import { Sidebar } from '@/components/app/Sidebar'
 import { Header } from '@/components/app/Header'
-import { getAuthUser } from '@/lib/supabase/server'
+import { SubscriptionBanner } from '@/components/app/SubscriptionBanner'
+import { createClient, getAuthUser } from '@/lib/supabase/server'
 import {
     getActiveClinicContext,
     type ClinicMembershipOption,
 } from '@/lib/auth/clinic-context'
+import {
+    evaluateSubscriptionAccess,
+    type SubscriptionAccess,
+    type SubscriptionStatus,
+} from '@/lib/licensing/subscription-policy'
 import { getMergedSpecialtyConfig } from '@/lib/specialties/registry'
 import { redirect } from 'next/navigation'
 import { APP_BRAND } from '@/lib/brand'
@@ -44,6 +50,33 @@ export default async function DashboardLayout({
     }
 
     const merged = getMergedSpecialtyConfig(ctx.specialtyKeys)
+    const canManageClinic = ctx.permissions.has('clinic:manage')
+
+    let subscriptionAccess: SubscriptionAccess | null = null
+    if (canManageClinic) {
+        try {
+            const supabase = await createClient()
+            const { data: subRow, error: subError } = await supabase
+                .from('clinic_subscriptions')
+                .select('status, expires_at')
+                .eq('clinic_id', ctx.clinicId)
+                .maybeSingle()
+
+            if (!subError) {
+                subscriptionAccess = evaluateSubscriptionAccess(
+                    subRow
+                        ? {
+                              status: subRow.status as SubscriptionStatus,
+                              expiresAt: subRow.expires_at ? String(subRow.expires_at) : null,
+                          }
+                        : null,
+                )
+            }
+        } catch {
+            // Fail open so transient subscription lookup errors never block dashboard rendering
+            subscriptionAccess = null
+        }
+    }
 
     const doctor: ShellDoctorProfile = {
         full_name: ctx.doctorName || 'Doctor',
@@ -70,6 +103,12 @@ export default async function DashboardLayout({
             <div className="flex flex-col flex-1 min-w-0 overflow-hidden print:block print:overflow-visible">
                 <div className="shrink-0 print:hidden">
                     <Header doctor={doctor} />
+                    {subscriptionAccess?.shouldPromptRenewal && (
+                        <SubscriptionBanner
+                            access={subscriptionAccess}
+                            canManageClinic={canManageClinic}
+                        />
+                    )}
                 </div>
                 <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 md:p-6 print:overflow-visible print:p-0">
                     {children}

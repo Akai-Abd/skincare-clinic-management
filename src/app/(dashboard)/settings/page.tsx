@@ -17,7 +17,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
-import { Loader2, Save, Upload } from "lucide-react"
+import Link from "next/link"
+import { CreditCard, Loader2, Save, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
 import { uploadClinicLogo } from "@/actions/storage"
@@ -314,6 +315,23 @@ export default function SettingsPage() {
                             </div>
                         </form>
                     </Form>
+
+                    {canManageClinic && (
+                        <div className="rounded-lg border p-4 sm:p-6 bg-card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="space-y-1">
+                                <h3 className="text-lg font-medium flex items-center gap-2">
+                                    <CreditCard className="h-5 w-5" />
+                                    Subscription & Licensing
+                                </h3>
+                                <p className="text-sm text-muted-foreground">
+                                    View your plan status, Installation ID, UPI payment instructions, UTR submissions, and signed license activation.
+                                </p>
+                            </div>
+                            <Button variant="outline" asChild className="w-full sm:w-auto shrink-0">
+                                <Link href="/settings/subscription">Manage Subscription</Link>
+                            </Button>
+                        </div>
+                    )}
                 </TabsContent>
 
                 <TabsContent value="printing" className="space-y-6 mt-6">

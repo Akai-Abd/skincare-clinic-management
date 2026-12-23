@@ -699,3 +699,184 @@ describe('Task 13: public /pricing, /#pricing, and /faq contracts', () => {
         assert.doesNotMatch(faqPage, /leaked password protection/i)
     })
 })
+
+describe('Task 14: clinic subscription schema, actions, and activation UI', () => {
+    it('should validate and normalize UTRs, orders, license keys, transfer requests, and UPI URIs', async () => {
+        const schema = await import('../src/lib/licensing/subscription-schema.ts')
+
+        // UTR normalization & regex bounds (8..22 uppercase alphanumeric)
+        assert.equal(schema.normalizeUtr('  abc12345def  '), 'ABC12345DEF')
+        assert.match('ABC12345DEF', schema.UTR_REGEX)
+        assert.equal(schema.maskUtrLast4('412345678901'), '****8901')
+
+        const validUtr = schema.submitOrderUtrSchema.safeParse({
+            orderId: '11111111-1111-4111-8111-111111111111',
+            utrNumber: '  4123456789ab  ',
+        })
+        assert.equal(validUtr.success, true)
+        if (validUtr.success) {
+            assert.equal(validUtr.data.utrNumber, '4123456789AB')
+        }
+
+        for (const badUtr of ['', 'SHORT1', 'A'.repeat(23), 'UTR-1234-5678', '1234 5678 9012', '<script>alert(1)</script>']) {
+            const parsed = schema.submitOrderUtrSchema.safeParse({
+                orderId: '11111111-1111-4111-8111-111111111111',
+                utrNumber: badUtr,
+            })
+            assert.equal(parsed.success, false, `Expected invalid UTR to fail: ${badUtr}`)
+        }
+
+        // Order schema strips any client-supplied price/discount/tax fields
+        const tamperedOrder = schema.createSubscriptionOrderSchema.safeParse({
+            planSlug: 'growth-6-month',
+            couponCode: '  save10 ',
+            contactWhatsapp: '+91 9876543210',
+            billingName: 'Sunrise Clinic',
+            billingAddress: 'MG Road, Bengaluru',
+            base_amount: 1,
+            discount_amount: 4998,
+            gst_amount: 0,
+            total_amount: 1,
+        })
+        assert.equal(tamperedOrder.success, true)
+        if (tamperedOrder.success) {
+            assert.equal(tamperedOrder.data.couponCode, 'SAVE10')
+            assert.equal('base_amount' in tamperedOrder.data, false)
+            assert.equal('discount_amount' in tamperedOrder.data, false)
+            assert.equal('gst_amount' in tamperedOrder.data, false)
+            assert.equal('total_amount' in tamperedOrder.data, false)
+        }
+
+        // Coupon schema normalizes uppercase
+        const couponParsed = schema.validateCouponSchema.safeParse({ code: '  launch20  ', planSlug: 'clinic-annual' })
+        assert.equal(couponParsed.success, true)
+        if (couponParsed.success) {
+            assert.equal(couponParsed.data.code, 'LAUNCH20')
+        }
+
+        // License key & transfer reason validation
+        assert.equal(schema.activateLicenseKeySchema.safeParse({ licenseKey: 'short' }).success, false)
+        assert.equal(schema.requestLicenseTransferSchema.safeParse({ reason: 'abc' }).success, false)
+        assert.equal(
+            schema.requestLicenseTransferSchema.safeParse({ reason: 'Moved clinic workstation to new server.' }).success,
+            true,
+        )
+
+        // UPI URI builder
+        assert.equal(
+            schema.buildUpiPaymentUri({
+                vpa: 'merchant@bank',
+                payeeName: 'Doctors Pro',
+                amount: 1178.82,
+                note: 'Order DPRO-ORD-1',
+            }),
+            'upi://pay?pa=merchant%40bank&pn=Doctors%20Pro&am=1178.82&cu=INR&tn=Order%20DPRO-ORD-1',
+        )
+        assert.equal(
+            schema.buildUpiPaymentUri({
+                vpa: '   ',
+                payeeName: 'Doctors Pro',
+                amount: 1178.82,
+                note: 'Order DPRO-ORD-1',
+            }),
+            '',
+        )
+        assert.equal(
+            schema.buildUpiPaymentUri({
+                vpa: 'merchant@bank',
+                payeeName: 'Doctors Pro',
+                amount: 0,
+                note: 'Order DPRO-ORD-1',
+            }),
+            '',
+        )
+    })
+
+    it('should enforce clinic:manage guards, server-side pricing, UTR uniqueness, and LicenseVerifier in src/actions/subscriptions.ts', () => {
+        const actions = readRepoFile('src/actions/subscriptions.ts')
+        assert.match(actions, /'use server'/)
+
+        // Required exports
+        for (const fnName of [
+            'validateCouponPublic',
+            'createSubscriptionOrder',
+            'submitOrderUtr',
+            'activateLicenseKey',
+            'requestLicenseTransfer',
+            'getClinicSubscriptionSummary',
+        ]) {
+            assert.match(actions, new RegExp(`export async function ${fnName}\\(`), `Missing export ${fnName}`)
+        }
+
+        // Service-role client helper fails closed and disables session persistence
+        assert.match(actions, /SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(actions, /persistSession:\s*false/)
+        assert.match(actions, /autoRefreshToken:\s*false/)
+
+        // clinic:manage guard on all clinic-scoped actions
+        const manageGuardMatches = actions.match(/requireClinicContext\('clinic:manage'\)/g) ?? []
+        assert.ok(manageGuardMatches.length >= 5, 'Expected requireClinicContext(\'clinic:manage\') on all 5 clinic actions')
+
+        // Server-side pricing via calculateOrderPricing & zero trust of client amounts
+        assert.match(actions, /calculateOrderPricing\(/)
+        assert.doesNotMatch(actions, /raw\.total_amount|raw\.discount_amount|raw\.base_amount|raw\.gst_amount/)
+
+        // Duplicate UTR (23505) returns sanitized error message
+        assert.match(actions, /23505/)
+        assert.match(actions, /This UTR has already been submitted/)
+        assert.match(actions, /\.eq\('status',\s*'pending_payment'\)/)
+
+        // LicenseVerifier delegation + ARS fail-closed + clinicId/installationId + revocation check
+        assert.match(actions, /LICENSE_VERIFIER_MODE/)
+        assert.match(actions, /External ARS license verifier is not configured/)
+        assert.match(actions, /createLocalLicenseVerifier\(/)
+        assert.match(actions, /LICENSE_SIGNING_PUBLIC_KEY_PEM/)
+        assert.match(actions, /result\.payload\.clinicId !== guard\.ctx\.clinicId/)
+        assert.match(actions, /revoked_at/)
+
+        // Audit logging without raw UTR/secret leakage
+        const auditMatches = actions.match(/logAuditEvent\(/g) ?? []
+        assert.ok(auditMatches.length >= 4, 'Expected logAuditEvent calls across mutations')
+        assert.match(actions, /maskUtrLast4\(/)
+        assert.doesNotMatch(actions, /LICENSE_SIGNING_PRIVATE_KEY_PEM/)
+    })
+
+    it('should provide SubscriptionManager, /settings/subscription page, SubscriptionBanner, and Settings link', () => {
+        const manager = readRepoFile('src/components/settings/SubscriptionManager.tsx')
+        assert.match(manager, /'use client'/)
+        assert.match(manager, /export function SubscriptionManager/)
+        assert.match(manager, /buildUpiPaymentUri/)
+        assert.match(manager, /buildWhatsAppLink/)
+        assert.match(manager, /createSubscriptionOrder/)
+        assert.match(manager, /submitOrderUtr/)
+        assert.match(manager, /activateLicenseKey/)
+        assert.match(manager, /requestLicenseTransfer/)
+        assert.match(manager, /validateCouponPublic/)
+        assert.match(manager, /upiConfig\.configured/)
+        assert.match(manager, /supportWhatsApp/)
+        assert.doesNotMatch(manager, /SUPABASE_SERVICE_ROLE_KEY|LICENSE_SIGNING_PRIVATE_KEY_PEM/)
+        assert.doesNotMatch(manager, /[a-z0-9._-]+@(?:upi|ybl|okaxis|okhdfcbank|okicici|oksbi|paytm|ibl|axl)\b/i)
+
+        const subPage = readRepoFile('src/app/(dashboard)/settings/subscription/page.tsx')
+        assert.match(subPage, /getActiveClinicContext/)
+        assert.match(subPage, /clinic:manage/)
+        assert.match(subPage, /getClinicSubscriptionSummary/)
+        assert.match(subPage, /SubscriptionManager/)
+        assert.match(subPage, /role="alert"/)
+
+        const banner = readRepoFile('src/components/app/SubscriptionBanner.tsx')
+        assert.match(banner, /export function SubscriptionBanner/)
+        assert.match(banner, /canManageClinic/)
+        assert.match(banner, /\/settings\/subscription/)
+        assert.match(banner, /print:hidden/)
+        assert.match(banner, /ask your hospital owner/i)
+
+        const layout = readRepoFile('src/app/(dashboard)/layout.tsx')
+        assert.match(layout, /SubscriptionBanner/)
+        assert.match(layout, /evaluateSubscriptionAccess/)
+        assert.match(layout, /clinic_subscriptions/)
+
+        const settingsPage = readRepoFile('src/app/(dashboard)/settings/page.tsx')
+        assert.match(settingsPage, /\/settings\/subscription/)
+    })
+})
