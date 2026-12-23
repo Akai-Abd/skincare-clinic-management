@@ -73,6 +73,7 @@ export type ApproveOrderResult =
           success: true
           orderId: string
           licenseId: string | null
+          subscriptionId: string
           licenseToken: string
           expiresAt: string
           dbExpiresAt: string | null
@@ -365,7 +366,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
     if (!installationId) {
         return {
             success: false,
-            error: 'Clinic installation ID is missing; cannot issue a signed license key',
+            error: 'Clinic Subscription ID is missing; cannot issue a signed license key',
         }
     }
 
@@ -482,6 +483,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
         success: true,
         orderId: parsedOrderId.data,
         licenseId,
+        subscriptionId: installationId,
         licenseToken,
         expiresAt,
         dbExpiresAt,

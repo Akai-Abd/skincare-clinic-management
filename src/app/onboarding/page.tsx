@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -54,6 +54,18 @@ export default function OnboardingPage() {
     const router = useRouter()
     const [step, setStep] = useState(0)
     const [loading, setLoading] = useState(false)
+    const [subscriptionQuery, setSubscriptionQuery] = useState('')
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search)
+        const plan = params.get('plan')?.trim() || ''
+        const coupon = params.get('coupon')?.trim() || ''
+        const nextParams = new URLSearchParams()
+        if (plan) nextParams.set('plan', plan)
+        if (coupon) nextParams.set('coupon', coupon)
+        const qs = nextParams.toString()
+        if (qs) setSubscriptionQuery(`?${qs}`)
+    }, [])
 
     const [fullName, setFullName] = useState('')
     const [qualifications, setQualifications] = useState('')
@@ -109,7 +121,7 @@ export default function OnboardingPage() {
                 return
             }
             toast.success(`Welcome to ${APP_BRAND.name}! Your hospital workspace is ready.`)
-            router.push('/dashboard')
+            router.push(subscriptionQuery ? `/settings/subscription${subscriptionQuery}` : '/dashboard')
             router.refresh()
         } catch {
             toast.error('Unexpected error during setup')

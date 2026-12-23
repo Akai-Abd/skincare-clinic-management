@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
 import {
     createLocalLicenseVerifier,
@@ -283,7 +284,8 @@ export async function getClinicSubscriptionSummary(): Promise<
     const serviceSupabase = getServiceSupabase()
     const readClient = serviceSupabase ?? guard.supabase
 
-    const [subRes, plansRes, ordersRes, licensesRes] = await Promise.all([
+    const [user, subRes, plansRes, ordersRes, licensesRes] = await Promise.all([
+        getAuthUser(),
         readClient
             .from('clinic_subscriptions')
             .select('id, plan_id, status, installation_id, started_at, expires_at')
@@ -299,7 +301,7 @@ export async function getClinicSubscriptionSummary(): Promise<
         readClient
             .from('subscription_orders')
             .select(
-                'id, order_number, plan_id, base_amount, discount_amount, taxable_amount, gst_percent, gst_amount, total_amount, currency, status, utr_number, utr_submitted_at, reviewed_at, rejection_reason, created_at',
+                'id, order_number, plan_id, contact_whatsapp, billing_name, billing_address, base_amount, discount_amount, taxable_amount, gst_percent, gst_amount, total_amount, currency, status, utr_number, utr_submitted_at, reviewed_at, rejection_reason, created_at',
             )
             .eq('clinic_id', guard.ctx.clinicId)
             .order('created_at', { ascending: false })
@@ -352,6 +354,10 @@ export async function getClinicSubscriptionSummary(): Promise<
             planId: String(row.plan_id),
             planSlug: orderPlan?.slug ?? null,
             planName: orderPlan?.name ?? null,
+            planDurationDays: orderPlan?.durationDays ?? null,
+            contactWhatsapp: row.contact_whatsapp ? String(row.contact_whatsapp) : null,
+            billingName: typeof row.billing_name === 'string' ? row.billing_name : '',
+            billingAddress: typeof row.billing_address === 'string' ? row.billing_address : '',
             baseAmount: Number(row.base_amount),
             discountAmount: Number(row.discount_amount),
             taxableAmount: Number(row.taxable_amount),
@@ -386,10 +392,18 @@ export async function getClinicSubscriptionSummary(): Promise<
         }
     })
 
+    const accountHolderName =
+        typeof user?.user_metadata?.full_name === 'string' && user.user_metadata.full_name.trim()
+            ? user.user_metadata.full_name.trim()
+            : null
+    const accountEmail = user?.email ? String(user.email) : null
+
     return {
         success: true,
         data: {
             clinicName: guard.ctx.clinic.name,
+            accountHolderName,
+            accountEmail,
             subscription,
             access,
             plans,
@@ -425,7 +439,7 @@ export async function createSubscriptionOrder(raw: CreateSubscriptionOrderInput)
 
     const { data: plan, error: planError } = await serviceSupabase
         .from('subscription_plans')
-        .select('id, slug, name, base_price, gst_percent, currency, is_active')
+        .select('id, slug, name, duration_days, base_price, gst_percent, currency, is_active')
         .eq('slug', parsed.data.planSlug)
         .eq('is_active', true)
         .maybeSingle()
@@ -503,7 +517,7 @@ export async function createSubscriptionOrder(raw: CreateSubscriptionOrderInput)
 
         if (initError && initError.code !== '23505') {
             logSubError('order_sub_init_failed', initError.code)
-            return { success: false as const, error: 'Unable to initialize hospital installation ID' }
+            return { success: false as const, error: 'Unable to initialize hospital Subscription ID' }
         }
 
         if (initError?.code === '23505') {
@@ -581,7 +595,19 @@ export async function createSubscriptionOrder(raw: CreateSubscriptionOrderInput)
         orderId: String(insertedOrder.id),
         orderNumber: String(insertedOrder.order_number),
         totalAmount: Number(insertedOrder.total_amount),
+        baseAmount: pricing.baseAmount,
+        discountAmount: pricing.discountAmount,
+        gstAmount: pricing.gstAmount,
+        gstPercent,
+        currency: typeof plan.currency === 'string' ? plan.currency : 'INR',
+        planName: String(plan.name),
+        durationDays: Number(plan.duration_days),
+        couponCode: couponId ? (parsed.data.couponCode ?? null) : null,
+        contactWhatsapp: normalizedWhatsapp,
+        billingName: parsed.data.billingName,
+        billingAddress: parsed.data.billingAddress,
         installationId,
+        subscriptionId: installationId,
     }
 }
 
@@ -714,7 +740,7 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
     if (!subscription?.installation_id) {
         return {
             success: false as const,
-            error: 'No installation ID found yet. Create a subscription order or contact support first.',
+            error: 'No Subscription ID found yet. Create a subscription order or contact support first.',
         }
     }
     if (subscription.status === 'suspended') {
@@ -735,7 +761,7 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
             missing_key: 'License verification is not configured on this server',
             invalid_format: 'Invalid license key format',
             invalid_signature: 'License key signature verification failed',
-            installation_mismatch: 'This license key does not match this hospital installation ID',
+            installation_mismatch: 'This license key does not match this hospital Subscription ID',
             expired: 'This license key has expired',
             invalid_payload: 'Invalid license key payload',
         } as const
@@ -752,7 +778,7 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
     if (result.payload.installationId.trim().toLowerCase() !== expectedInstallationId.trim().toLowerCase()) {
         return {
             success: false as const,
-            error: 'This license key does not match this hospital installation ID',
+            error: 'This license key does not match this hospital Subscription ID',
         }
     }
 
@@ -900,7 +926,7 @@ export async function requestLicenseTransfer(raw: RequestLicenseTransferInput) {
     const message = [
         `License Transfer Request (${referenceCode})`,
         `Hospital: ${guard.ctx.clinic.name}`,
-        `Installation ID: ${installationId}`,
+        `Subscription ID: ${installationId}`,
         `Reason: ${parsed.data.reason}`,
     ].join('\n')
 

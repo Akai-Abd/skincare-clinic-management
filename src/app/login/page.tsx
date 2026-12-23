@@ -42,8 +42,18 @@ export default function LoginPage() {
             }
 
             toast.success('Logged in successfully')
+            const rawNext = new URLSearchParams(window.location.search).get('next')?.trim() || ''
+            const safeNext =
+                rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.includes('\\')
+                    ? rawNext
+                    : ''
             const targetRoute = await getPostLoginRoute()
-            router.push(targetRoute)
+            if (targetRoute === '/onboarding' && safeNext.includes('?')) {
+                const nextQuery = safeNext.slice(safeNext.indexOf('?'))
+                router.push(`/onboarding${nextQuery}`)
+            } else {
+                router.push(targetRoute === '/onboarding' ? targetRoute : safeNext || targetRoute)
+            }
             router.refresh()
         } catch (_error) {
             toast.error('An unexpected error occurred')

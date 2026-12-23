@@ -8,7 +8,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 
 export const dynamic = 'force-dynamic'
 
-export default async function SubscriptionSettingsPage() {
+export default async function SubscriptionSettingsPage({
+    searchParams,
+}: {
+    searchParams?: Promise<{ plan?: string; coupon?: string }>
+}) {
+    const params = (await searchParams) ?? {}
+    const initialPlanSlug = typeof params.plan === 'string' ? params.plan : undefined
+    const initialCouponCode = typeof params.coupon === 'string' ? params.coupon : undefined
     const ctx = await getActiveClinicContext()
 
     if (!ctx || !ctx.permissions.has('clinic:manage')) {
@@ -73,7 +80,11 @@ export default async function SubscriptionSettingsPage() {
                     </Link>
                 </Button>
             </div>
-            <SubscriptionManager initialSummary={summary.data} />
+            <SubscriptionManager
+                initialSummary={summary.data}
+                initialPlanSlug={initialPlanSlug}
+                initialCouponCode={initialCouponCode}
+            />
         </div>
     )
 }

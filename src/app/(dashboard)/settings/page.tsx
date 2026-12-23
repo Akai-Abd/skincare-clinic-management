@@ -324,7 +324,7 @@ export default function SettingsPage() {
                                     Subscription & Licensing
                                 </h3>
                                 <p className="text-sm text-muted-foreground">
-                                    View your plan status, Installation ID, UPI payment instructions, UTR submissions, and signed license activation.
+                                    View your plan status, Subscription ID, UPI payment instructions, UTR submissions, and signed license activation.
                                 </p>
                             </div>
                             <Button variant="outline" asChild className="w-full sm:w-auto shrink-0">

@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { buildLicenseIssuedWhatsAppMessage } from '@/lib/licensing/subscription-schema'
 
 interface SubscriptionAdminClientProps {
     initialData: AdminSubscriptionQueueData
@@ -58,6 +59,8 @@ type OrderFilter = 'all' | 'utr_submitted' | 'approved' | 'rejected' | 'pending_
 interface IssuedLicenseModalState {
     orderNumber: string
     clinicName: string
+    subscriptionId: string
+    planName: string | null
     contactWhatsapp: string | null
     licenseToken: string
     expiresAt: string
@@ -186,6 +189,8 @@ export function SubscriptionAdminClient({
             setIssuedLicense({
                 orderNumber: order.orderNumber,
                 clinicName: order.clinicName,
+                subscriptionId: res.subscriptionId,
+                planName: order.planName,
                 contactWhatsapp: order.contactWhatsapp,
                 licenseToken: res.licenseToken,
                 expiresAt: res.expiresAt,
@@ -264,15 +269,14 @@ export function SubscriptionAdminClient({
 
     const whatsappShareUrl = useMemo(() => {
         if (!issuedLicense?.contactWhatsapp) return ''
-        const message = [
-            `Doctor's Pro Subscription Activated`,
-            `Order: ${issuedLicense.orderNumber}`,
-            `Clinic: ${issuedLicense.clinicName}`,
-            `Expires: ${formatDateTime(issuedLicense.expiresAt)}`,
-            '',
-            `License Key:`,
-            issuedLicense.licenseToken,
-        ].join('\n')
+        const message = buildLicenseIssuedWhatsAppMessage({
+            orderNumber: issuedLicense.orderNumber,
+            clinicName: issuedLicense.clinicName,
+            subscriptionId: issuedLicense.subscriptionId,
+            planName: issuedLicense.planName,
+            expiresLabel: formatDateTime(issuedLicense.expiresAt),
+            licenseToken: issuedLicense.licenseToken,
+        })
         return buildWhatsAppLink(issuedLicense.contactWhatsapp, message)
     }, [issuedLicense])
 
@@ -473,6 +477,26 @@ export function SubscriptionAdminClient({
                                                                 <XCircle className="mr-1.5 h-3.5 w-3.5" />
                                                                 Reject
                                                             </Button>
+                                                            {order.contactWhatsapp ? (
+                                                                <Button
+                                                                    type="button"
+                                                                    size="sm"
+                                                                    variant="ghost"
+                                                                    asChild
+                                                                    title="Chat with client on WhatsApp"
+                                                                >
+                                                                    <a
+                                                                        href={buildWhatsAppLink(
+                                                                            order.contactWhatsapp,
+                                                                            `Hi ${order.billingName || order.clinicName}, regarding your Doctor's Pro order ${order.orderNumber}.`,
+                                                                        )}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                    >
+                                                                        <MessageCircle className="h-4 w-4 text-emerald-700" />
+                                                                    </a>
+                                                                </Button>
+                                                            ) : null}
                                                         </div>
                                                     ) : (
                                                         <span className="text-xs text-slate-400">
@@ -504,7 +528,7 @@ export function SubscriptionAdminClient({
                                 <TableRow>
                                     <TableHead>Clinic</TableHead>
                                     <TableHead>Plan</TableHead>
-                                    <TableHead>Installation ID</TableHead>
+                                    <TableHead>Subscription ID</TableHead>
                                     <TableHead>Key ID</TableHead>
                                     <TableHead>Issued</TableHead>
                                     <TableHead>Expires</TableHead>
@@ -694,7 +718,7 @@ export function SubscriptionAdminClient({
                                         rel="noopener noreferrer"
                                     >
                                         <MessageCircle className="mr-2 h-4 w-4" />
-                                        Share on WhatsApp
+                                        Send Key to Client on WhatsApp
                                     </a>
                                 </Button>
                             ) : null}

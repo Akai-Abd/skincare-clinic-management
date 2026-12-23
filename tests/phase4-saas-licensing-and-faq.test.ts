@@ -1106,4 +1106,62 @@ describe('Task 16: subscription expiry reminders (7/3/1 days)', () => {
             /GRANT EXECUTE ON FUNCTION public\.approve_subscription_order_atomic\(UUID, TEXT, TEXT, JSONB, TEXT\) TO service_role;/,
         )
     })
+
+    it('should build password-free Subscription ID WhatsApp messages and carry plan through signup/onboarding/login', async () => {
+        const schema = await import('../src/lib/licensing/subscription-schema.ts')
+        const orderMsg = schema.buildSubscriptionWhatsAppMessage({
+            clinicName: 'City Care Hospital',
+            accountHolderName: 'Dr. Priya Sharma',
+            accountEmail: 'priya@citycare.in',
+            billingName: 'City Care Pvt Ltd',
+            contactWhatsapp: '+919876543210',
+            billingAddress: 'Pune, MH',
+            orderNumber: 'DPRO-ORD-ABC123',
+            subscriptionId: 'DPRO-INST-AAAA-BBBB-CCCC',
+            planName: 'Growth 6-Month',
+            durationDays: 183,
+            couponCode: 'LAUNCH10',
+            baseAmount: 4999,
+            discountAmount: 499.9,
+            gstPercent: 18,
+            gstAmount: 809.84,
+            totalAmount: 5308.94,
+            currency: 'INR',
+            utrNumber: '412345678901',
+            statusLabel: 'UTR Submitted (Under Review)',
+        })
+        assert.match(orderMsg, /Subscription ID: DPRO-INST-AAAA-BBBB-CCCC/)
+        assert.doesNotMatch(orderMsg, /Installation ID:/i)
+        assert.match(orderMsg, /Account Holder: Dr\. Priya Sharma/)
+        assert.match(orderMsg, /Account Email: priya@citycare\.in/)
+        assert.match(orderMsg, /Client WhatsApp: \+919876543210/)
+        assert.match(orderMsg, /Order #: DPRO-ORD-ABC123/)
+        assert.match(orderMsg, /UTR: 412345678901/)
+        assert.doesNotMatch(orderMsg, /password/i)
+
+        const keyMsg = schema.buildLicenseIssuedWhatsAppMessage({
+            orderNumber: 'DPRO-ORD-ABC123',
+            clinicName: 'City Care Hospital',
+            subscriptionId: 'DPRO-INST-AAAA-BBBB-CCCC',
+            planName: 'Growth 6-Month',
+            expiresLabel: '23 Jun 2027, 03:30 pm IST',
+            licenseToken: 'DPRO1.payload.signature',
+        })
+        assert.match(keyMsg, /Subscription ID: DPRO-INST-AAAA-BBBB-CCCC/)
+        assert.doesNotMatch(keyMsg, /Installation ID:/i)
+        assert.match(keyMsg, /DPRO1\.payload\.signature/)
+
+        const subManager = readRepoFile('src/components/settings/SubscriptionManager.tsx')
+        assert.match(subManager, /window\.open\(whatsappUrl, '_blank', 'noopener,noreferrer'\)/)
+        assert.match(subManager, /buildSubscriptionWhatsAppMessage\(/)
+        assert.doesNotMatch(subManager, /Installation ID/)
+
+        const adminClient = readRepoFile('src/components/admin/SubscriptionAdminClient.tsx')
+        assert.match(adminClient, /Send Key to Client on WhatsApp/)
+        assert.match(adminClient, /buildLicenseIssuedWhatsAppMessage\(/)
+        assert.doesNotMatch(adminClient, /Installation ID/)
+
+        const loginPage = readRepoFile('src/app/login/page.tsx')
+        assert.match(loginPage, /rawNext\.startsWith\('\/'\)\s*&&\s*!rawNext\.startsWith\('\/\/'\)/)
+    })
 })

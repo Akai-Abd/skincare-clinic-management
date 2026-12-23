@@ -67,8 +67,8 @@ export const FAQ_CATEGORIES: readonly FaqCategory[] = [
                 answer: 'Never. An expired workspace enters a 7-day read-only grace period and then read-only mode so existing clinical records remain viewable and CSV exports stay accessible for continuity of care and medico-legal retention. Creating or modifying records resumes as soon as the subscription is renewed.',
             },
             {
-                question: 'Can I transfer a license to a new installation ID?',
-                answer: 'Yes. Each plan includes a defined license transfer allowance. Hospital owners can request a transfer from /settings/subscription, and once verified by the operator, a new installation-bound signed license key is issued.',
+                question: 'Can I transfer a license to a new Subscription ID?',
+                answer: 'Yes. Each plan includes a defined license transfer allowance. Hospital owners can request a transfer from /settings/subscription, and once verified by the operator, a new Subscription ID-bound signed license key is issued.',
             },
         ],
     },

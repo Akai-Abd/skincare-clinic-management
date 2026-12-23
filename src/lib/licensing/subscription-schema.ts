@@ -176,6 +176,10 @@ export interface SubscriptionOrderDTO {
     planId: string
     planSlug: string | null
     planName: string | null
+    planDurationDays: number | null
+    contactWhatsapp: string | null
+    billingName: string
+    billingAddress: string
     baseAmount: number
     discountAmount: number
     taxableAmount: number
@@ -212,10 +216,112 @@ export interface UpiConfigDTO {
 
 export interface ClinicSubscriptionSummaryDTO {
     clinicName: string
+    accountHolderName: string | null
+    accountEmail: string | null
     subscription: ClinicSubscriptionDTO | null
     access: SubscriptionAccess
     plans: SubscriptionPlanOptionDTO[]
     orders: SubscriptionOrderDTO[]
     licenses: ClinicLicenseDTO[]
     upiConfig: UpiConfigDTO
+}
+
+export interface SubscriptionWhatsAppMessageParams {
+    clinicName: string
+    accountHolderName?: string | null
+    accountEmail?: string | null
+    billingName?: string | null
+    contactWhatsapp?: string | null
+    billingAddress?: string | null
+    orderNumber: string
+    subscriptionId?: string | null
+    planName?: string | null
+    durationDays?: number | null
+    couponCode?: string | null
+    baseAmount: number
+    discountAmount?: number
+    gstPercent: number
+    gstAmount: number
+    totalAmount: number
+    currency?: string
+    utrNumber?: string | null
+    statusLabel: string
+}
+
+function formatWhatsAppAmount(amount: number, currency = 'INR'): string {
+    const safeCurrency = currency.trim() || 'INR'
+    const formatted = new Intl.NumberFormat('en-IN', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+    }).format(amount)
+    return safeCurrency === 'INR' ? `₹${formatted}` : `${safeCurrency} ${formatted}`
+}
+
+/**
+ * Formats a password-free WhatsApp message carrying full client, account, order,
+ * and Subscription ID details for fast operator verification.
+ */
+export function buildSubscriptionWhatsAppMessage(params: SubscriptionWhatsAppMessageParams): string {
+    const currency = params.currency || 'INR'
+    const heading = params.utrNumber
+        ? "Doctor's Pro Subscription — UTR Submitted"
+        : "New Doctor's Pro Subscription Request"
+    const planLabel = params.planName
+        ? params.durationDays
+            ? `${params.planName} (${params.durationDays} days)`
+            : params.planName
+        : 'Subscription Plan'
+    const lines: Array<string | null> = [
+        heading,
+        '------------------------------------',
+        `Hospital / Clinic: ${params.clinicName}`,
+        params.accountHolderName ? `Account Holder: ${params.accountHolderName}` : null,
+        params.accountEmail ? `Account Email: ${params.accountEmail}` : null,
+        params.billingName ? `Billing Name: ${params.billingName}` : null,
+        params.contactWhatsapp ? `Client WhatsApp: ${params.contactWhatsapp}` : null,
+        params.billingAddress ? `Billing Address: ${params.billingAddress}` : null,
+        '',
+        `Order #: ${params.orderNumber}`,
+        params.subscriptionId ? `Subscription ID: ${params.subscriptionId}` : null,
+        `Plan: ${planLabel}`,
+        params.couponCode ? `Coupon: ${params.couponCode}` : null,
+        `Base Price: ${formatWhatsAppAmount(params.baseAmount, currency)}`,
+        params.discountAmount && params.discountAmount > 0
+            ? `Discount: -${formatWhatsAppAmount(params.discountAmount, currency)}`
+            : null,
+        `GST (${params.gstPercent}%): ${formatWhatsAppAmount(params.gstAmount, currency)}`,
+        `Total Payable: ${formatWhatsAppAmount(params.totalAmount, currency)}`,
+        `UTR: ${params.utrNumber || 'Pending Payment'}`,
+        `Status: ${params.statusLabel}`,
+    ]
+    return lines.filter((line): line is string => line !== null).join('\n')
+}
+
+export interface LicenseIssuedWhatsAppMessageParams {
+    orderNumber: string
+    clinicName: string
+    subscriptionId?: string | null
+    planName?: string | null
+    expiresLabel: string
+    licenseToken: string
+}
+
+/**
+ * Formats the operator WhatsApp delivery message containing the signed license key
+ * and matching Subscription ID.
+ */
+export function buildLicenseIssuedWhatsAppMessage(params: LicenseIssuedWhatsAppMessageParams): string {
+    const lines: Array<string | null> = [
+        "Doctor's Pro Subscription Activated",
+        '------------------------------------',
+        `Order #: ${params.orderNumber}`,
+        `Hospital / Clinic: ${params.clinicName}`,
+        params.subscriptionId ? `Subscription ID: ${params.subscriptionId}` : null,
+        params.planName ? `Plan: ${params.planName}` : null,
+        `Valid Until: ${params.expiresLabel}`,
+        '',
+        'Activation Key (paste in /settings/subscription):',
+        params.licenseToken,
+    ]
+    return lines.filter((line): line is string => line !== null).join('\n')
 }

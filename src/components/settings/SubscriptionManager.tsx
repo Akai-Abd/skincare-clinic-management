@@ -30,6 +30,7 @@ import {
     type SubscriptionStatus,
 } from '@/lib/licensing/subscription-policy'
 import {
+    buildSubscriptionWhatsAppMessage,
     buildUpiPaymentUri,
     normalizeUtr,
     UTR_REGEX,
@@ -56,6 +57,8 @@ import { cn } from '@/lib/utils'
 
 interface SubscriptionManagerProps {
     initialSummary: ClinicSubscriptionSummaryDTO
+    initialPlanSlug?: string
+    initialCouponCode?: string
 }
 
 const STATUS_META: Record<
@@ -117,26 +120,52 @@ function formatDate(iso: string | null): string {
     })
 }
 
-export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps) {
+export function SubscriptionManager({
+    initialSummary,
+    initialPlanSlug,
+    initialCouponCode,
+}: SubscriptionManagerProps) {
     const router = useRouter()
     const [isRefreshing, startRefresh] = useTransition()
 
-    const { clinicName, subscription, access, plans, orders, licenses, upiConfig } = initialSummary
+    const {
+        clinicName,
+        accountHolderName,
+        accountEmail,
+        subscription,
+        access,
+        plans,
+        orders,
+        licenses,
+        upiConfig,
+    } = initialSummary
     const statusMeta = STATUS_META[access.state]
 
     const defaultPlanSlug =
-        plans.find((plan) => plan.isHighlighted)?.slug || plans[0]?.slug || ''
+        (initialPlanSlug && plans.some((plan) => plan.slug === initialPlanSlug)
+            ? initialPlanSlug
+            : null) ||
+        plans.find((plan) => plan.isHighlighted)?.slug ||
+        plans[0]?.slug ||
+        ''
     const [selectedPlanSlug, setSelectedPlanSlug] = useState(defaultPlanSlug)
-    const [couponInput, setCouponInput] = useState('')
+    const [couponInput, setCouponInput] = useState(initialCouponCode?.trim().toUpperCase() || '')
     const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; rule: CouponRule } | null>(null)
     const [couponError, setCouponError] = useState<string | null>(null)
     const [checkingCoupon, setCheckingCoupon] = useState(false)
 
     const [billingName, setBillingName] = useState(clinicName)
-    const [contactWhatsapp, setContactWhatsapp] = useState('')
+    const [contactWhatsapp, setContactWhatsapp] = useState(
+        orders.find((order) => order.contactWhatsapp)?.contactWhatsapp || '',
+    )
     const [billingAddress, setBillingAddress] = useState('')
     const [orderError, setOrderError] = useState<string | null>(null)
     const [creatingOrder, setCreatingOrder] = useState(false)
+    const [whatsAppPrompt, setWhatsAppPrompt] = useState<{
+        title: string
+        url: string
+        message: string
+    } | null>(null)
 
     const [utrByOrder, setUtrByOrder] = useState<Record<string, string>>({})
     const [utrErrorByOrder, setUtrErrorByOrder] = useState<Record<string, string>>({})
@@ -178,13 +207,22 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
         if (!upiConfig.supportWhatsApp) return ''
         const message = [
             `Hello, I need help with my subscription for ${clinicName}.`,
-            subscription?.installationId ? `Installation ID: ${subscription.installationId}` : null,
+            accountHolderName ? `Account Holder: ${accountHolderName}` : null,
+            accountEmail ? `Account Email: ${accountEmail}` : null,
+            subscription?.installationId ? `Subscription ID: ${subscription.installationId}` : null,
             `Status: ${statusMeta.label}`,
         ]
             .filter(Boolean)
             .join('\n')
         return buildWhatsAppLink(upiConfig.supportWhatsApp, message)
-    }, [clinicName, statusMeta.label, subscription?.installationId, upiConfig.supportWhatsApp])
+    }, [
+        accountEmail,
+        accountHolderName,
+        clinicName,
+        statusMeta.label,
+        subscription?.installationId,
+        upiConfig.supportWhatsApp,
+    ])
 
     function refreshSummary() {
         startRefresh(() => {
@@ -254,7 +292,39 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                 setOrderError(res.error)
                 return
             }
-            toast.success(`Order ${res.orderNumber} created. Complete UPI payment and submit your UTR.`)
+            toast.success(`Order ${res.orderNumber} created. Opening WhatsApp with your subscription details...`)
+            const message = buildSubscriptionWhatsAppMessage({
+                clinicName,
+                accountHolderName,
+                accountEmail,
+                billingName: res.billingName,
+                contactWhatsapp: res.contactWhatsapp,
+                billingAddress: res.billingAddress,
+                orderNumber: res.orderNumber,
+                subscriptionId: res.subscriptionId,
+                planName: res.planName,
+                durationDays: res.durationDays,
+                couponCode: res.couponCode,
+                baseAmount: res.baseAmount,
+                discountAmount: res.discountAmount,
+                gstPercent: res.gstPercent,
+                gstAmount: res.gstAmount,
+                totalAmount: res.totalAmount,
+                currency: res.currency,
+                utrNumber: null,
+                statusLabel: 'Awaiting Payment',
+            })
+            const whatsappUrl = upiConfig.supportWhatsApp
+                ? buildWhatsAppLink(upiConfig.supportWhatsApp, message)
+                : ''
+            setWhatsAppPrompt({
+                title: `Order ${res.orderNumber} Ready — Share on WhatsApp`,
+                url: whatsappUrl,
+                message,
+            })
+            if (whatsappUrl) {
+                window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
+            }
             setAppliedCoupon(null)
             setCouponInput('')
             setBillingAddress('')
@@ -282,7 +352,38 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                 setUtrErrorByOrder((prev) => ({ ...prev, [order.id]: res.error }))
                 return
             }
-            toast.success(`UTR submitted for ${order.orderNumber}. Verification typically completes shortly.`)
+            toast.success(`UTR submitted for ${order.orderNumber}. Opening WhatsApp to notify support...`)
+            const message = buildSubscriptionWhatsAppMessage({
+                clinicName,
+                accountHolderName,
+                accountEmail,
+                billingName: order.billingName,
+                contactWhatsapp: order.contactWhatsapp,
+                billingAddress: order.billingAddress,
+                orderNumber: order.orderNumber,
+                subscriptionId: subscription?.installationId,
+                planName: order.planName,
+                durationDays: order.planDurationDays,
+                baseAmount: order.baseAmount,
+                discountAmount: order.discountAmount,
+                gstPercent: order.gstPercent,
+                gstAmount: order.gstAmount,
+                totalAmount: order.totalAmount,
+                currency: order.currency,
+                utrNumber: normalized,
+                statusLabel: 'UTR Submitted (Under Review)',
+            })
+            const whatsappUrl = upiConfig.supportWhatsApp
+                ? buildWhatsAppLink(upiConfig.supportWhatsApp, message)
+                : ''
+            setWhatsAppPrompt({
+                title: `UTR Submitted for ${order.orderNumber} — Share on WhatsApp`,
+                url: whatsappUrl,
+                message,
+            })
+            if (whatsappUrl) {
+                window.open(whatsappUrl, '_blank', 'noopener,noreferrer')
+            }
             setUtrByOrder((prev) => ({ ...prev, [order.id]: '' }))
             refreshSummary()
         } finally {
@@ -364,7 +465,52 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                 </div>
             </div>
 
-            {/* Status & Installation ID */}
+            {whatsAppPrompt && (
+                <Card className="border-emerald-300 bg-emerald-50/40 dark:bg-emerald-950/15">
+                    <CardHeader className="pb-3 flex flex-row items-start justify-between gap-2 space-y-0">
+                        <div className="space-y-1">
+                            <CardTitle className="text-base flex items-center gap-2 text-emerald-900 dark:text-emerald-200">
+                                <MessageCircle className="h-4 w-4 shrink-0" />
+                                {whatsAppPrompt.title}
+                            </CardTitle>
+                            <CardDescription>
+                                If WhatsApp did not open automatically, click below to send your full account &amp; Subscription ID details.
+                            </CardDescription>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0"
+                            onClick={() => setWhatsAppPrompt(null)}
+                            aria-label="Dismiss WhatsApp prompt"
+                        >
+                            <X className="h-4 w-4" />
+                        </Button>
+                    </CardHeader>
+                    <CardContent className="flex flex-wrap gap-2">
+                        {whatsAppPrompt.url && (
+                            <Button size="sm" asChild>
+                                <a href={whatsAppPrompt.url} target="_blank" rel="noopener noreferrer">
+                                    <MessageCircle className="mr-2 h-4 w-4" />
+                                    Open WhatsApp with Details
+                                </a>
+                            </Button>
+                        )}
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleCopyText(whatsAppPrompt.message, 'Order details')}
+                        >
+                            <Copy className="mr-2 h-4 w-4" />
+                            Copy Full Details
+                        </Button>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* Status & Subscription ID */}
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="space-y-1">
@@ -400,7 +546,7 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-md border bg-muted/40 px-4 py-3">
                         <div className="min-w-0">
                             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                Installation ID
+                                Subscription ID
                             </p>
                             <p className="font-mono text-sm font-semibold break-all">
                                 {subscription?.installationId || 'Generated automatically when you create your first order'}
@@ -412,7 +558,7 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                                 variant="outline"
                                 size="sm"
                                 className="w-full sm:w-auto shrink-0"
-                                onClick={() => handleCopyText(subscription.installationId, 'Installation ID')}
+                                onClick={() => handleCopyText(subscription.installationId, 'Subscription ID')}
                             >
                                 <Copy className="mr-2 h-3.5 w-3.5" />
                                 Copy ID
@@ -440,17 +586,26 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                         const orderWhatsAppUrl = upiConfig.supportWhatsApp
                             ? buildWhatsAppLink(
                                   upiConfig.supportWhatsApp,
-                                  [
-                                      `Payment Confirmation for ${clinicName}`,
-                                      `Order: ${order.orderNumber}`,
-                                      order.planName ? `Plan: ${order.planName}` : null,
-                                      `Amount: ${formatMoney(order.totalAmount, order.currency)}`,
-                                      subscription?.installationId
-                                          ? `Installation ID: ${subscription.installationId}`
-                                          : null,
-                                  ]
-                                      .filter(Boolean)
-                                      .join('\n'),
+                                  buildSubscriptionWhatsAppMessage({
+                                      clinicName,
+                                      accountHolderName,
+                                      accountEmail,
+                                      billingName: order.billingName,
+                                      contactWhatsapp: order.contactWhatsapp,
+                                      billingAddress: order.billingAddress,
+                                      orderNumber: order.orderNumber,
+                                      subscriptionId: subscription?.installationId,
+                                      planName: order.planName,
+                                      durationDays: order.planDurationDays,
+                                      baseAmount: order.baseAmount,
+                                      discountAmount: order.discountAmount,
+                                      gstPercent: order.gstPercent,
+                                      gstAmount: order.gstAmount,
+                                      totalAmount: order.totalAmount,
+                                      currency: order.currency,
+                                      utrNumber: order.utrNumber,
+                                      statusLabel: ORDER_STATUS_META[order.status].label,
+                                  }),
                               )
                             : ''
                         const orderUtrError = utrErrorByOrder[order.id]
@@ -793,7 +948,7 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                             Activate Signed License Key
                         </CardTitle>
                         <CardDescription>
-                            Paste an ECDSA-signed activation key issued for this hospital and installation ID.
+                            Paste an ECDSA-signed activation key issued for this hospital and Subscription ID.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -844,7 +999,7 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                                     required
                                     value={transferReason}
                                     onChange={(e) => setTransferReason(e.target.value)}
-                                    placeholder="Briefly describe why you need your installation ID transferred..."
+                                    placeholder="Briefly describe why you need your Subscription ID transferred..."
                                 />
                             </div>
                             {transferError && (
@@ -974,7 +1129,7 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                                     <TableRow>
                                         <TableHead>Key ID</TableHead>
                                         <TableHead>Plan</TableHead>
-                                        <TableHead>Installation ID</TableHead>
+                                        <TableHead>Subscription ID</TableHead>
                                         <TableHead>Issued</TableHead>
                                         <TableHead>Expires</TableHead>
                                         <TableHead>Status</TableHead>

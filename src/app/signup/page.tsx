@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -25,8 +25,20 @@ export default function SignupPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
+    const [subscriptionQuery, setSubscriptionQuery] = useState('')
     const router = useRouter()
     const supabase = createClient()
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search)
+        const plan = params.get('plan')?.trim() || ''
+        const coupon = params.get('coupon')?.trim() || ''
+        const nextParams = new URLSearchParams()
+        if (plan) nextParams.set('plan', plan)
+        if (coupon) nextParams.set('coupon', coupon)
+        const qs = nextParams.toString()
+        if (qs) setSubscriptionQuery(`?${qs}`)
+    }, [])
 
     const handleSignup = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -49,11 +61,15 @@ export default function SignupPage() {
             }
             if (data.session) {
                 toast.success('Account created! Let’s set up your hospital.')
-                router.push('/onboarding')
+                router.push(`/onboarding${subscriptionQuery}`)
                 router.refresh()
             } else {
                 toast.success('Account created! Please check your email to confirm, then sign in.')
-                router.push('/login')
+                router.push(
+                    subscriptionQuery
+                        ? `/login?next=${encodeURIComponent(`/settings/subscription${subscriptionQuery}`)}`
+                        : '/login',
+                )
             }
         } catch {
             toast.error('Unexpected error creating account')
