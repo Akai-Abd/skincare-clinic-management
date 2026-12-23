@@ -210,3 +210,186 @@ describe('migration 20261240: Phase 3 atomic RPC contracts', () => {
         assert.match(integrationSql, /UPDATE public\.inventory_movements/)
     })
 })
+
+function extractActionBlock(src: string, fnName: string): string {
+    const startIdx = src.indexOf(`export async function ${fnName}`)
+    assert.notEqual(startIdx, -1, `Expected export async function ${fnName}`)
+    const nextExportIdx = src.indexOf('\nexport async function ', startIdx + 1)
+    return nextExportIdx === -1 ? src.slice(startIdx) : src.slice(startIdx, nextExportIdx)
+}
+
+describe('Task 7: revenue-ops Server Actions RBAC, Zod bounds, and state transitions', () => {
+    const ACTION_PATH = 'src/actions/revenue-ops.ts'
+
+    it('should export all required read and mutation actions with use server directive', () => {
+        const src = readRepoFile(ACTION_PATH)
+        assert.match(src, /^['"]use server['"]/m)
+        for (const fn of [
+            'getInvoicePayments',
+            'getBillingPackagesAndClaims',
+            'recordInvoicePayment',
+            'createPackage',
+            'assignPatientPackage',
+            'consumePatientPackageSession',
+            'createInsuranceClaim',
+            'updateInsuranceClaimStatus',
+        ]) {
+            assert.match(src, new RegExp(`export\\s+async\\s+function\\s+${fn}\\b`))
+        }
+    })
+
+    it('should enforce billing:read on loaders, billing:write on financial mutations, and catalog:manage on createPackage', () => {
+        const src = readRepoFile(ACTION_PATH)
+
+        for (const fn of ['getInvoicePayments', 'getBillingPackagesAndClaims']) {
+            const block = extractActionBlock(src, fn)
+            assert.match(block, /requireClinicContext\('billing:read'\)/)
+        }
+
+        for (const fn of [
+            'recordInvoicePayment',
+            'assignPatientPackage',
+            'consumePatientPackageSession',
+            'createInsuranceClaim',
+            'updateInsuranceClaimStatus',
+        ]) {
+            const block = extractActionBlock(src, fn)
+            assert.match(block, /requireClinicContext\('billing:write'\)/)
+        }
+
+        const createPkgBlock = extractActionBlock(src, 'createPackage')
+        assert.match(createPkgBlock, /requireClinicContext\('catalog:manage'\)/)
+    })
+
+    it('should wire atomic RPCs with exact parameter names from migration 20261240', () => {
+        const src = readRepoFile(ACTION_PATH)
+
+        const payBlock = extractActionBlock(src, 'recordInvoicePayment')
+        assert.match(payBlock, /\.rpc\(\s*'record_invoice_payment_atomic'/)
+        for (const param of [
+            'p_clinic_id',
+            'p_invoice_id',
+            'p_amount',
+            'p_method',
+            'p_reference',
+            'p_is_refund',
+            'p_notes',
+        ]) {
+            assert.match(payBlock, new RegExp(`\\b${param}:`))
+        }
+
+        const consumeBlock = extractActionBlock(src, 'consumePatientPackageSession')
+        assert.match(consumeBlock, /\.rpc\(\s*'consume_patient_package_session_atomic'/)
+        for (const param of ['p_clinic_id', 'p_patient_package_id', 'p_delta']) {
+            assert.match(consumeBlock, new RegExp(`\\b${param}:`))
+        }
+    })
+
+    it('should strictly validate finite positive monetary amounts and bounded integer sessions/deltas', () => {
+        const src = readRepoFile(ACTION_PATH)
+        assert.match(src, /Number\.isFinite\(/)
+        assert.match(src, /\.positive\(/)
+        assert.match(src, /\.int\(\)/)
+        assert.doesNotMatch(src, /z\.coerce\.number\(/)
+
+        // Validate claim status enum and transitions map
+        assert.match(src, /draft:\s*\['submitted',\s*'pre_auth'\]/)
+        assert.match(src, /pre_auth:\s*\['approved',\s*'rejected'\]/)
+        assert.match(src, /submitted:\s*\['approved',\s*'rejected'\]/)
+        assert.match(src, /approved:\s*\['settled'\]/)
+        assert.match(src, /rejected:\s*\[\]/)
+        assert.match(src, /settled:\s*\[\]/)
+    })
+
+    it('should scope foreign-key checks and updates by clinic_id, sanitize DB errors, and audit-log every mutation', () => {
+        const src = readRepoFile(ACTION_PATH)
+        assert.doesNotMatch(src, /error\.message/)
+        assert.doesNotMatch(src, /rpcError\.message/)
+        assert.doesNotMatch(src, /fetchError\.message/)
+        assert.doesNotMatch(src, /updateError\.message/)
+        assert.doesNotMatch(src, /insertError\.message/)
+
+        const assignBlock = extractActionBlock(src, 'assignPatientPackage')
+        assert.match(assignBlock, /\.from\('patients'\)[\s\S]*?\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(assignBlock, /\.from\('packages'\)[\s\S]*?\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(assignBlock, /logAuditEvent\(/)
+
+        const createClaimBlock = extractActionBlock(src, 'createInsuranceClaim')
+        assert.match(createClaimBlock, /\.from\('patients'\)[\s\S]*?\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(createClaimBlock, /\.from\('invoices'\)[\s\S]*?\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(createClaimBlock, /logAuditEvent\(/)
+
+        const updateClaimBlock = extractActionBlock(src, 'updateInsuranceClaimStatus')
+        assert.equal(
+            (updateClaimBlock.match(/\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/g) ?? []).length >= 2,
+            true
+        )
+        assert.match(updateClaimBlock, /CLAIM_STATUS_TRANSITIONS/)
+        assert.match(updateClaimBlock, /logAuditEvent\(/)
+
+        for (const fn of [
+            'recordInvoicePayment',
+            'createPackage',
+            'assignPatientPackage',
+            'consumePatientPackageSession',
+            'createInsuranceClaim',
+            'updateInsuranceClaimStatus',
+        ]) {
+            const block = extractActionBlock(src, fn)
+            assert.match(block, /logAuditEvent\(/, `Expected logAuditEvent in ${fn}`)
+        }
+    })
+})
+
+describe('Task 7: Billing UI panels and route wiring', () => {
+    it('should create PaymentsPanel, PackagesPanel, and InsuranceClaimsPanel with RBAC gating and responsive layouts', () => {
+        const payments = readRepoFile('src/components/billing/PaymentsPanel.tsx')
+        assert.match(payments, /export\s+function\s+PaymentsPanel\b/)
+        assert.match(payments, /recordInvoicePayment/)
+        assert.match(payments, /canWriteBilling/)
+        assert.match(payments, /overflow-x-auto/)
+        assert.match(payments, /formatCurrency/)
+
+        const packages = readRepoFile('src/components/billing/PackagesPanel.tsx')
+        assert.match(packages, /export\s+function\s+PackagesPanel\b/)
+        assert.match(packages, /createPackage/)
+        assert.match(packages, /assignPatientPackage/)
+        assert.match(packages, /consumePatientPackageSession/)
+        assert.match(packages, /canManageCatalog/)
+        assert.match(packages, /canWriteBilling/)
+        assert.match(packages, /overflow-x-auto/)
+
+        const claims = readRepoFile('src/components/billing/InsuranceClaimsPanel.tsx')
+        assert.match(claims, /export\s+function\s+InsuranceClaimsPanel\b/)
+        assert.match(claims, /createInsuranceClaim/)
+        assert.match(claims, /updateInsuranceClaimStatus/)
+        assert.match(claims, /canWriteBilling/)
+        assert.match(claims, /overflow-x-auto/)
+        assert.match(claims, /draft:\s*\['submitted',\s*'pre_auth'\]/)
+        assert.match(claims, /pre_auth:\s*\['approved',\s*'rejected'\]/)
+        assert.match(claims, /submitted:\s*\['approved',\s*'rejected'\]/)
+        assert.match(claims, /approved:\s*\['settled'\]/)
+    })
+
+    it('should wire Packages and Insurance Claims tabs into /billing and PaymentsPanel into /billing/[id]', () => {
+        const billingPage = readRepoFile('src/app/(dashboard)/billing/page.tsx')
+        assert.match(billingPage, /permissions\.has\('billing:read'\)/)
+        assert.match(billingPage, /permissions\.has\('billing:write'\)/)
+        assert.match(billingPage, /permissions\.has\('catalog:manage'\)/)
+        assert.match(billingPage, /PackagesPanel/)
+        assert.match(billingPage, /InsuranceClaimsPanel/)
+        assert.match(billingPage, /InvoicesTable/)
+        assert.match(billingPage, /sm:justify-start/)
+        assert.match(billingPage, /defaultValue="invoices"/)
+
+        const invoiceDetailPage = readRepoFile('src/app/(dashboard)/billing/[id]/page.tsx')
+        assert.match(invoiceDetailPage, /permissions\.has\('billing:read'\)/)
+        assert.match(invoiceDetailPage, /permissions\.has\('billing:write'\)/)
+        assert.match(invoiceDetailPage, /\.eq\('clinic_id',\s*ctx\.clinicId\)/)
+        assert.match(invoiceDetailPage, /PaymentsPanel/)
+        assert.match(invoiceDetailPage, /\/print/)
+
+        const invoicesTable = readRepoFile('src/components/billing/InvoicesTable.tsx')
+        assert.match(invoicesTable, /\/billing\/\$\{invoice\.id\}`/)
+    })
+})

@@ -11,7 +11,15 @@ import Link from "next/link"
 import { format } from "date-fns"
 import { RevenueChart } from "@/components/billing/RevenueChart"
 import { InvoicesTable } from "@/components/billing/InvoicesTable"
+import { PackagesPanel } from "@/components/billing/PackagesPanel"
+import { InsuranceClaimsPanel } from "@/components/billing/InsuranceClaimsPanel"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import type {
+    InsuranceClaimRecord,
+    PackageRecord,
+    PatientPackageRecord,
+} from "@/actions/revenue-ops"
 
 import { InvoiceWithPatient } from "@/types"
 
@@ -29,17 +37,57 @@ export default async function InvoicesPage() {
         )
     }
 
-    const { data: invoices } = await supabase
-        .from('invoices')
-        .select(`
-            *,
-            patient:patients!patient_id (full_name)
-        `)
-        .eq('clinic_id', ctx.clinicId)
-        .order('created_at', { ascending: false })
-        .limit(100)
+    const canWriteBilling = ctx.permissions.has('billing:write')
+    const canManageCatalog = ctx.permissions.has('catalog:manage')
 
-    const typedInvoices = (invoices as unknown as InvoiceWithPatient[]) || []
+    const [invoicesRes, packagesRes, patientPackagesRes, claimsRes] = await Promise.all([
+        supabase
+            .from('invoices')
+            .select(`
+                *,
+                patient:patients!patient_id (full_name)
+            `)
+            .eq('clinic_id', ctx.clinicId)
+            .order('created_at', { ascending: false })
+            .limit(100),
+        supabase
+            .from('packages')
+            .select('*')
+            .eq('clinic_id', ctx.clinicId)
+            .order('created_at', { ascending: false })
+            .limit(200),
+        supabase
+            .from('patient_packages')
+            .select(`
+                *,
+                patient:patients!patient_id (full_name),
+                package:packages!package_id (name)
+            `)
+            .eq('clinic_id', ctx.clinicId)
+            .order('purchased_at', { ascending: false })
+            .limit(200),
+        supabase
+            .from('insurance_claims')
+            .select(`
+                *,
+                patient:patients!patient_id (full_name),
+                invoice:invoices!invoice_id (invoice_number, total)
+            `)
+            .eq('clinic_id', ctx.clinicId)
+            .order('created_at', { ascending: false })
+            .limit(200),
+    ])
+
+    const typedInvoices = (invoicesRes.data as unknown as InvoiceWithPatient[]) || []
+    const packages = (packagesRes.data ?? []) as PackageRecord[]
+    const patientPackages = (patientPackagesRes.data ?? []) as unknown as PatientPackageRecord[]
+    const claims = (claimsRes.data ?? []) as unknown as InsuranceClaimRecord[]
+    const claimInvoiceOptions = typedInvoices.map((inv) => ({
+        id: inv.id,
+        invoice_number: inv.invoice_number,
+        patient_id: inv.patient_id,
+        total: Number(inv.total ?? 0),
+    }))
 
     // Process data for chart (Client-side aggregation for simplicity, or SQL)
     // Group by date (DD MMM)
@@ -84,44 +132,81 @@ export default async function InvoicesPage() {
     return (
         <div className="flex-1 space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Invoices</h2>
-                <div className="flex items-center gap-2">
-                    <Button asChild className="w-full sm:w-auto">
-                        <Link href="/billing/new">
-                            <Plus className="mr-2 h-4 w-4" /> Create Invoice
-                        </Link>
-                    </Button>
-                </div>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Billing</h2>
+                {canWriteBilling && (
+                    <div className="flex items-center gap-2">
+                        <Button asChild className="w-full sm:w-auto">
+                            <Link href="/billing/new">
+                                <Plus className="mr-2 h-4 w-4" /> Create Invoice
+                            </Link>
+                        </Button>
+                    </div>
+                )}
             </div>
 
-            <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
-                <div className="min-w-0 lg:col-span-4">
-                    <RevenueChart data={chartData} />
-                </div>
-                <Card className="min-w-0 lg:col-span-3">
-                    <CardHeader>
-                        <CardTitle>Total Revenue (Last 7 Days)</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">
-                            {formatCurrency(
-                                chartData.reduce((acc, curr) => acc + curr.total, 0),
-                                ctx.clinic.currency,
-                                ctx.clinic.locale
-                            )}
+            <Tabs defaultValue="invoices" className="space-y-4">
+                <TabsList className="w-full justify-start sm:justify-start overflow-x-auto">
+                    <TabsTrigger value="invoices">Invoices</TabsTrigger>
+                    <TabsTrigger value="packages">
+                        Packages ({patientPackages.length})
+                    </TabsTrigger>
+                    <TabsTrigger value="claims">
+                        Insurance Claims ({claims.length})
+                    </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="invoices" className="space-y-4">
+                    <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
+                        <div className="min-w-0 lg:col-span-4">
+                            <RevenueChart data={chartData} />
                         </div>
-                    </CardContent>
-                </Card>
-            </div>
+                        <Card className="min-w-0 lg:col-span-3">
+                            <CardHeader>
+                                <CardTitle>Total Revenue (Last 7 Days)</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="text-2xl font-bold">
+                                    {formatCurrency(
+                                        chartData.reduce((acc, curr) => acc + curr.total, 0),
+                                        ctx.clinic.currency,
+                                        ctx.clinic.locale
+                                    )}
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Recent Invoices</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <InvoicesTable invoices={typedInvoices} />
-                </CardContent>
-            </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Recent Invoices</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <InvoicesTable invoices={typedInvoices} />
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="packages">
+                    <PackagesPanel
+                        packages={packages}
+                        patientPackages={patientPackages}
+                        currency={ctx.clinic.currency}
+                        locale={ctx.clinic.locale}
+                        canWriteBilling={canWriteBilling}
+                        canManageCatalog={canManageCatalog}
+                    />
+                </TabsContent>
+
+                <TabsContent value="claims">
+                    <InsuranceClaimsPanel
+                        claims={claims}
+                        invoices={claimInvoiceOptions}
+                        currency={ctx.clinic.currency}
+                        locale={ctx.clinic.locale}
+                        canWriteBilling={canWriteBilling}
+                    />
+                </TabsContent>
+            </Tabs>
         </div>
     )
 }

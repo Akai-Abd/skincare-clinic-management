@@ -138,12 +138,12 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
                             filteredInvoices.map((invoice) => (
                                 <TableRow key={invoice.id}>
                                     <TableCell className="font-medium">
-                                        <Link href={`/billing/${invoice.id}/print`} className="hover:underline">
+                                        <Link href={`/billing/${invoice.id}`} className="hover:underline">
                                             {invoice.invoice_number}
                                         </Link>
                                     </TableCell>
                                     <TableCell>
-                                        <Link href={`/billing/${invoice.id}/print`} className="hover:underline">
+                                        <Link href={`/billing/${invoice.id}`} className="hover:underline">
                                             {invoice.patient?.full_name || 'Unknown Patient'}
                                         </Link>
                                     </TableCell>
