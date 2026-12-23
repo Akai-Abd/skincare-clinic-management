@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DynamicFieldRenderer } from '@/components/specialties/DynamicFieldRenderer'
 import { SpecialtyWidgetHost } from '@/components/specialties/SpecialtyWidgetHost'
+import { IcdCodeSearch } from '@/components/encounters/IcdCodeSearch'
 import { ALL_SPECIALTY_PACKS, getSpecialtyPack } from '@/lib/specialties/registry'
 import {
     createEncounter,
@@ -26,7 +28,7 @@ import {
     addEncounterAddendum,
 } from '@/actions/encounters'
 import { toast } from 'sonner'
-import { CheckCircle2, Loader2, Lock, Save } from 'lucide-react'
+import { CheckCircle2, FileBadge2, Loader2, Lock, Save, Send } from 'lucide-react'
 
 interface EncounterFormProps {
     patients: { id: string; full_name: string; patient_code?: string }[]
@@ -357,6 +359,39 @@ export function EncounterWorkspaceClient({
                             )}
                         </CardContent>
                     </Card>
+
+                    <IcdCodeSearch
+                        patientId={patientId}
+                        encounterId={existingEncounter?.id ?? ''}
+                        specialtyKey={specialtyKey}
+                        disabled={isLocked}
+                        onAdded={() => router.refresh()}
+                    />
+
+                    {patientId && (
+                        <Card>
+                            <CardHeader className="pb-3">
+                                <CardTitle className="text-base">Certificates &amp; Specialist Referrals</CardTitle>
+                                <CardDescription>
+                                    Issue printable medical certificates or manage specialist referrals from this patient&apos;s Clinical Records tab.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex flex-wrap gap-2">
+                                <Button variant="outline" size="sm" asChild>
+                                    <Link href={`/patients/${patientId}`}>
+                                        <FileBadge2 className="w-4 h-4 mr-2" />
+                                        Medical Certificates
+                                    </Link>
+                                </Button>
+                                <Button variant="outline" size="sm" asChild>
+                                    <Link href={`/patients/${patientId}`}>
+                                        <Send className="w-4 h-4 mr-2" />
+                                        Referrals &amp; Clinical Records
+                                    </Link>
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )}
                 </TabsContent>
 
                 <TabsContent value="specialty" className="space-y-4 mt-4">

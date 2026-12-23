@@ -96,7 +96,7 @@ flowchart TB
 
 ## 4. Security, Privacy & Compliance Readiness
 
-- **Row Level Security:** Enabled on **45/45** unique tables across the 20 migrations in Supabase (`ap-south-1`, Mumbai).
+- **Row Level Security:** Enabled on **45/45** unique tables across the 22 migrations in Supabase (`ap-south-1`, Mumbai).
 - **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`) with patient clinic ownership checks, `upsert: false`, and upload audit logging.
 - **Immutable & Append-Only Records:** Append-only `audit_logs` (mutation trigger blocked; `20261236` permits only the `auth.users` `ON DELETE SET NULL` FK cascade to anonymize `actor_user_id` after user deletion), signed `encounters` (corrections only via append-only `encounter_addenda`), append-only `inventory_movements`, and immutable signed `consent_forms`.
 - **Hardened Access Control & Anti-Escalation:**
@@ -115,10 +115,10 @@ flowchart TB
   - Upstash / Vercel `KV_REST_API_*` fixed-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` (redacts emails, phones, names, clinical notes/content/reasons, allergies, license/tax IDs, medicine names, base64 signatures, and scrubs `Error` fields).
 
 ### Implementation Status: UI-Wired vs Library-Ready
-- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, and audit logging.
-- **Library-Ready / Schema-Ready:** `sentryBeforeSendPhiScrubber` (pass to Sentry SDK when `SENTRY_DSN` is enabled), plus DB schema & actions for `packages`/`patient_packages`, `insurance_claims`, `inventory_movements`, `code_catalog`, `custom_form_definitions`, `medical_certificates`, and `referrals`.
+- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, ICD-10 `code_catalog` diagnosis search (`IcdCodeSearch` in `/encounters`), Patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker, printable medical certificates with verification codes, and specialist referrals), PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public landing page (`/`) & 7 legal/info/guide pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, and audit logging.
+- **Library-Ready / Schema-Ready:** `sentryBeforeSendPhiScrubber` (pass to Sentry SDK when `SENTRY_DSN` is enabled), plus DB schema & actions for `packages`/`patient_packages`, `insurance_claims`, `inventory_movements` ledger UI, `anc_visits` UI, and `custom_form_definitions` builder UI.
 
-> **Compliance Notice:** Legal compliance for **India DPDP Act 2023**, **GDPR**, or **US HIPAA** requires executing vendor DPAs/BAAs and enabling appropriate paid backup/password-security tiers (e.g., Supabase Pro PITR + Leaked Password Protection, Vercel Pro/Enterprise for commercial use).
+> **Compliance Notice:** Legal compliance for **India DPDP Act 2023**, **GDPR**, or **US HIPAA** requires executing vendor DPAs/BAAs and enabling appropriate paid backup/password-security tiers (e.g., Supabase Pro PITR, Vercel Pro/Enterprise for commercial use).
 
 ---
 
@@ -126,7 +126,9 @@ flowchart TB
 
 | Route | Purpose | Access |
 |---|---|---|
-| `/`, `/signup`, `/login`, `/forgot-password`, `/update-password`, `/onboarding` | Auth (`/` redirects to `/login`) & 4-step clinic/specialty setup | Public / Authenticated |
+| `/` | Public multi-specialty landing page (authenticated users route to workspace) | Public |
+| `/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide` | Legal policies, security overview, user guide & support | Public |
+| `/signup`, `/login`, `/forgot-password`, `/update-password`, `/onboarding` | Authentication & 4-step hospital/specialty setup | Public / Authenticated |
 | `/setup` | Initial setup (404 in production unless `ALLOW_PUBLIC_SETUP=true`) | Dev / Flag-gated |
 | `/dashboard` | Clean operational overview (no revenue cards) | Clinic members |
 | `/queue` | Live OP waiting room & token board | Clinical & Reception |
@@ -145,11 +147,11 @@ flowchart TB
 ## 6. Verification Baseline (v1.0.0)
 
 - **TypeScript:** `npx tsc --noEmit` — 0 errors
-- **Tests:** `npm test` — 58/58 passed (20 suites, including `tests/hardening-fixes.test.ts`)
+- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 117/117 passed (34 suites across 9 test files)
 - **Lint:** `npm run lint` — 0 errors
-- **Build:** `npm run build` — passed (exit 0; 53 `page.tsx`/`route.ts` files under `src/app/`)
-- **Database:** 20 ordered migrations (`20260101` → `20261237_add_delete_test_clinic_and_owner_rpc`), 45 RLS tables, and 16 granted RPCs
-- **CI:** `.github/workflows/db-integration.yml` runs all 20 migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
+- **Build:** `npm run build` — passed (exit 0; 60 `page.tsx`/`route.ts` files under `src/app/`)
+- **Database:** 22 ordered migrations (`20260101` → `20261239_backfill_missing_hardening.sql`), 45 RLS tables, and 16 granted RPCs
+- **CI:** `.github/workflows/db-integration.yml` runs all 22 migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
 
 ---
 

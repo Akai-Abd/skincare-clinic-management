@@ -172,3 +172,43 @@ describe('Phase 1 patient clinical records UI contract', () => {
         assert.equal(clinicScopes.length, fromCalls.length)
     })
 })
+
+describe('Phase 1 encounter ICD-10 search & workspace wiring', () => {
+    it('should implement IcdCodeSearch with debouncing (>= 200ms), stale-response guard, and disabled state', () => {
+        const src = read('src/components/encounters/IcdCodeSearch.tsx')
+
+        assert.match(src, /export\s+function\s+IcdCodeSearch\b/)
+        assert.match(src, /from\s+['"]@\/actions\/clinical['"]/)
+        assert.match(src, /\bsearchCodeCatalog\b/)
+        assert.match(src, /\baddCondition\b/)
+
+        // Debounce >= 200ms with cleanup
+        const timeoutMatch = src.match(/(?:DEBOUNCE_MS\s*=\s*|setTimeout\([\s\S]*?,\s*)(\d+)/)
+        assert.ok(timeoutMatch, 'Expected debounce timeout >= 200ms in IcdCodeSearch.tsx')
+        assert.ok(Number(timeoutMatch[1]) >= 200, `Expected debounce >= 200ms, got ${timeoutMatch[1]}`)
+        assert.match(src, /setTimeout\(/)
+        assert.match(src, /clearTimeout\(/)
+
+        // Stale-response guard (request counter ref + cancelled flag)
+        assert.match(src, /useRef(?:<number>)?\(0\)/)
+        assert.match(src, /\.current/)
+        assert.match(src, /cancelled/)
+
+        // ICD-10 condition payload & disabled propagation
+        assert.match(src, /code_system:\s*['"]ICD-10['"]/)
+        assert.match(src, /patient_id:\s*patientId/)
+        assert.match(src, /encounter_id:\s*encounterId\s*\|\|\s*null/)
+        assert.match(src, /disabled=\{/)
+    })
+
+    it('should mount IcdCodeSearch and quick patient certificate/referral links in EncounterWorkspaceClient.tsx', () => {
+        const src = read('src/components/encounters/EncounterWorkspaceClient.tsx')
+
+        assert.match(src, /import\s+\{\s*IcdCodeSearch\s*\}\s+from\s+['"]@\/components\/encounters\/IcdCodeSearch['"]/)
+        assert.match(src, /<IcdCodeSearch\b/)
+        assert.match(src, /patientId=\{patientId\}/)
+        assert.match(src, /specialtyKey=\{specialtyKey\}/)
+        assert.match(src, /disabled=\{isLocked\}/)
+        assert.match(src, /\/patients\/\$\{patientId\}/)
+    })
+})
