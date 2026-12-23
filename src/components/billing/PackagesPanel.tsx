@@ -51,6 +51,8 @@ interface PackagesPanelProps {
     locale: string
     canWriteBilling: boolean
     canManageCatalog: boolean
+    catalogLoadError?: string | null
+    assignmentsLoadError?: string | null
 }
 
 function formatDate(value: string | null | undefined): string {
@@ -70,6 +72,8 @@ export function PackagesPanel({
     locale,
     canWriteBilling,
     canManageCatalog,
+    catalogLoadError,
+    assignmentsLoadError,
 }: PackagesPanelProps) {
     const router = useRouter()
     const [createOpen, setCreateOpen] = useState(false)
@@ -238,8 +242,20 @@ export function PackagesPanel({
                         </Button>
                     )}
                 </CardHeader>
-                <CardContent>
-                    {packages.length === 0 ? (
+                <CardContent className="space-y-4">
+                    {catalogLoadError && (
+                        <div
+                            role="alert"
+                            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                        >
+                            {catalogLoadError}
+                        </div>
+                    )}
+                    {catalogLoadError ? (
+                        <p className="py-8 text-center text-sm text-destructive">
+                            Unable to display package catalog. Please refresh the page.
+                        </p>
+                    ) : packages.length === 0 ? (
                         <p className="py-8 text-center text-sm text-muted-foreground">
                             No treatment packages created yet.
                         </p>
@@ -308,7 +324,11 @@ export function PackagesPanel({
                             type="button"
                             size="sm"
                             className="w-full sm:w-auto"
-                            disabled={activePackages.length === 0}
+                            disabled={
+                                activePackages.length === 0 ||
+                                Boolean(catalogLoadError) ||
+                                Boolean(assignmentsLoadError)
+                            }
                             onClick={openAssignDialog}
                         >
                             <UserPlus className="mr-2 h-4 w-4" />
@@ -316,7 +336,15 @@ export function PackagesPanel({
                         </Button>
                     )}
                 </CardHeader>
-                <CardContent>
+                <CardContent className="space-y-4">
+                    {assignmentsLoadError && (
+                        <div
+                            role="alert"
+                            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                        >
+                            {assignmentsLoadError}
+                        </div>
+                    )}
                     <div className="rounded-md border overflow-x-auto">
                         <Table>
                             <TableHeader>
@@ -333,7 +361,17 @@ export function PackagesPanel({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {patientPackages.length === 0 ? (
+                                {assignmentsLoadError ? (
+                                    <TableRow>
+                                        <TableCell
+                                            colSpan={canWriteBilling ? 7 : 6}
+                                            className="h-20 text-center text-destructive"
+                                        >
+                                            Unable to display assigned packages. Please refresh the
+                                            page.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : patientPackages.length === 0 ? (
                                     <TableRow>
                                         <TableCell
                                             colSpan={canWriteBilling ? 7 : 6}

@@ -2,6 +2,18 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import {
+    CLAIM_STATUS_TRANSITIONS,
+    MAX_MONETARY_AMOUNT,
+    assignPatientPackageSchema,
+    consumePatientPackageSessionSchema,
+    createInsuranceClaimSchema,
+    createPackageSchema,
+    isValidClaimTransition,
+    recordInvoicePaymentSchema,
+    updateInsuranceClaimStatusSchema,
+    validateApprovedAmount,
+} from '../src/lib/billing/revenue-ops-schema.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -285,20 +297,228 @@ describe('Task 7: revenue-ops Server Actions RBAC, Zod bounds, and state transit
         }
     })
 
-    it('should strictly validate finite positive monetary amounts and bounded integer sessions/deltas', () => {
-        const src = readRepoFile(ACTION_PATH)
-        assert.match(src, /Number\.isFinite\(/)
-        assert.match(src, /\.positive\(/)
-        assert.match(src, /\.int\(\)/)
-        assert.doesNotMatch(src, /z\.coerce\.number\(/)
+    it('should validate revenue-ops schemas and transitions via real executable unit tests', () => {
+        const VALID_UUID = '11111111-1111-4111-8111-111111111111'
+        const VALID_UUID_2 = '22222222-2222-4222-8222-222222222222'
 
-        // Validate claim status enum and transitions map
-        assert.match(src, /draft:\s*\['submitted',\s*'pre_auth'\]/)
-        assert.match(src, /pre_auth:\s*\['approved',\s*'rejected'\]/)
-        assert.match(src, /submitted:\s*\['approved',\s*'rejected'\]/)
-        assert.match(src, /approved:\s*\['settled'\]/)
-        assert.match(src, /rejected:\s*\[\]/)
-        assert.match(src, /settled:\s*\[\]/)
+        // recordInvoicePaymentSchema
+        assert.equal(
+            recordInvoicePaymentSchema.safeParse({
+                invoice_id: VALID_UUID,
+                amount: 500.25,
+                method: 'upi',
+                is_refund: false,
+            }).success,
+            true
+        )
+        for (const badAmount of [0, -1, -0.01, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0.001, 0.004, MAX_MONETARY_AMOUNT + 1]) {
+            assert.equal(
+                recordInvoicePaymentSchema.safeParse({
+                    invoice_id: VALID_UUID,
+                    amount: badAmount,
+                    method: 'upi',
+                }).success,
+                false,
+                `Expected payment amount ${String(badAmount)} to be rejected`
+            )
+        }
+        assert.equal(
+            recordInvoicePaymentSchema.safeParse({
+                invoice_id: VALID_UUID,
+                amount: 100,
+                method: 'crypto',
+            }).success,
+            false
+        )
+        assert.equal(
+            recordInvoicePaymentSchema.safeParse({
+                invoice_id: 'not-a-uuid',
+                amount: 100,
+                method: 'cash',
+            }).success,
+            false
+        )
+
+        // createPackageSchema
+        assert.equal(
+            createPackageSchema.safeParse({
+                name: 'Laser Pack',
+                total_sessions: 6,
+                price: 12000,
+                validity_days: 180,
+            }).success,
+            true
+        )
+        for (const badPrice of [0, -50, Number.NaN, Number.POSITIVE_INFINITY, 0.001, MAX_MONETARY_AMOUNT + 1]) {
+            assert.equal(
+                createPackageSchema.safeParse({
+                    name: 'Laser Pack',
+                    total_sessions: 6,
+                    price: badPrice,
+                }).success,
+                false,
+                `Expected package price ${String(badPrice)} to be rejected`
+            )
+        }
+        for (const badSessions of [0, -1, 1.5, Number.NaN, 1001]) {
+            assert.equal(
+                createPackageSchema.safeParse({
+                    name: 'Laser Pack',
+                    total_sessions: badSessions,
+                    price: 500,
+                }).success,
+                false,
+                `Expected total_sessions ${String(badSessions)} to be rejected`
+            )
+        }
+        for (const badValidity of [0, -10, 30.5, 3651]) {
+            assert.equal(
+                createPackageSchema.safeParse({
+                    name: 'Laser Pack',
+                    total_sessions: 5,
+                    price: 500,
+                    validity_days: badValidity,
+                }).success,
+                false,
+                `Expected validity_days ${String(badValidity)} to be rejected`
+            )
+        }
+
+        // assignPatientPackageSchema
+        assert.equal(
+            assignPatientPackageSchema.safeParse({
+                patient_id: VALID_UUID,
+                package_id: VALID_UUID_2,
+                amount_paid: 0,
+            }).success,
+            true
+        )
+        for (const badPaid of [-1, Number.NaN, Number.POSITIVE_INFINITY, MAX_MONETARY_AMOUNT + 1]) {
+            assert.equal(
+                assignPatientPackageSchema.safeParse({
+                    patient_id: VALID_UUID,
+                    package_id: VALID_UUID_2,
+                    amount_paid: badPaid,
+                }).success,
+                false,
+                `Expected amount_paid ${String(badPaid)} to be rejected`
+            )
+        }
+
+        // consumePatientPackageSessionSchema
+        assert.equal(
+            consumePatientPackageSessionSchema.safeParse({
+                patient_package_id: VALID_UUID,
+                delta: 1,
+            }).success,
+            true
+        )
+        assert.equal(
+            consumePatientPackageSessionSchema.safeParse({
+                patient_package_id: VALID_UUID,
+                delta: -1,
+            }).success,
+            true
+        )
+        for (const badDelta of [0, 1.5, Number.NaN, Number.POSITIVE_INFINITY, -101, 101]) {
+            assert.equal(
+                consumePatientPackageSessionSchema.safeParse({
+                    patient_package_id: VALID_UUID,
+                    delta: badDelta,
+                }).success,
+                false,
+                `Expected session delta ${String(badDelta)} to be rejected`
+            )
+        }
+
+        // createInsuranceClaimSchema
+        assert.equal(
+            createInsuranceClaimSchema.safeParse({
+                patient_id: VALID_UUID,
+                invoice_id: VALID_UUID_2,
+                insurer_name: 'Star Health',
+                claimed_amount: 4500.5,
+                status: 'pre_auth',
+            }).success,
+            true
+        )
+        for (const badClaimed of [0, -10, Number.NaN, Number.POSITIVE_INFINITY, 0.001, MAX_MONETARY_AMOUNT + 1]) {
+            assert.equal(
+                createInsuranceClaimSchema.safeParse({
+                    patient_id: VALID_UUID,
+                    insurer_name: 'Star Health',
+                    claimed_amount: badClaimed,
+                }).success,
+                false,
+                `Expected claimed_amount ${String(badClaimed)} to be rejected`
+            )
+        }
+        assert.equal(
+            createInsuranceClaimSchema.safeParse({
+                patient_id: VALID_UUID,
+                insurer_name: 'Star Health',
+                claimed_amount: 1000,
+                status: 'approved',
+            }).success,
+            false
+        )
+
+        // updateInsuranceClaimStatusSchema
+        assert.equal(
+            updateInsuranceClaimStatusSchema.safeParse({
+                claim_id: VALID_UUID,
+                status: 'settled',
+                approved_amount: 2500,
+            }).success,
+            true
+        )
+        for (const badApproved of [-1, Number.NaN, Number.NEGATIVE_INFINITY, MAX_MONETARY_AMOUNT + 1]) {
+            assert.equal(
+                updateInsuranceClaimStatusSchema.safeParse({
+                    claim_id: VALID_UUID,
+                    status: 'approved',
+                    approved_amount: badApproved,
+                }).success,
+                false,
+                `Expected approved_amount ${String(badApproved)} to be rejected`
+            )
+        }
+
+        // Claim status transition table
+        assert.deepEqual(CLAIM_STATUS_TRANSITIONS, {
+            draft: ['submitted', 'pre_auth'],
+            pre_auth: ['approved', 'rejected'],
+            submitted: ['approved', 'rejected'],
+            approved: ['settled'],
+            rejected: [],
+            settled: [],
+        })
+        assert.equal(isValidClaimTransition('draft', 'submitted'), true)
+        assert.equal(isValidClaimTransition('draft', 'pre_auth'), true)
+        assert.equal(isValidClaimTransition('pre_auth', 'approved'), true)
+        assert.equal(isValidClaimTransition('pre_auth', 'rejected'), true)
+        assert.equal(isValidClaimTransition('submitted', 'approved'), true)
+        assert.equal(isValidClaimTransition('submitted', 'rejected'), true)
+        assert.equal(isValidClaimTransition('approved', 'settled'), true)
+        assert.equal(isValidClaimTransition('draft', 'settled'), false)
+        assert.equal(isValidClaimTransition('draft', 'approved'), false)
+        assert.equal(isValidClaimTransition('submitted', 'settled'), false)
+        assert.equal(isValidClaimTransition('rejected', 'approved'), false)
+        assert.equal(isValidClaimTransition('settled', 'approved'), false)
+
+        // validateApprovedAmount
+        assert.deepEqual(validateApprovedAmount(2500.126, 3000), { ok: true, value: 2500.13 })
+        assert.deepEqual(validateApprovedAmount(3000, 3000), { ok: true, value: 3000 })
+        assert.equal(validateApprovedAmount(3000.01, 3000).ok, false)
+        assert.equal(validateApprovedAmount(-1, 3000).ok, false)
+        assert.equal(validateApprovedAmount(Number.NaN, 3000).ok, false)
+        assert.equal(validateApprovedAmount(Number.POSITIVE_INFINITY, 3000).ok, false)
+
+        // Ensure Server Actions reuse shared schema module
+        const src = readRepoFile(ACTION_PATH)
+        assert.match(src, /from '@\/lib\/billing\/revenue-ops-schema'/)
+        assert.match(src, /isValidClaimTransition\(/)
+        assert.match(src, /validateApprovedAmount\(/)
     })
 
     it('should scope foreign-key checks and updates by clinic_id, sanitize DB errors, and audit-log every mutation', () => {
@@ -324,7 +544,8 @@ describe('Task 7: revenue-ops Server Actions RBAC, Zod bounds, and state transit
             (updateClaimBlock.match(/\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/g) ?? []).length >= 2,
             true
         )
-        assert.match(updateClaimBlock, /CLAIM_STATUS_TRANSITIONS/)
+        assert.match(updateClaimBlock, /isValidClaimTransition\(/)
+        assert.match(updateClaimBlock, /validateApprovedAmount\(/)
         assert.match(updateClaimBlock, /logAuditEvent\(/)
 
         for (const fn of [
@@ -365,13 +586,12 @@ describe('Task 7: Billing UI panels and route wiring', () => {
         assert.match(claims, /updateInsuranceClaimStatus/)
         assert.match(claims, /canWriteBilling/)
         assert.match(claims, /overflow-x-auto/)
-        assert.match(claims, /draft:\s*\['submitted',\s*'pre_auth'\]/)
-        assert.match(claims, /pre_auth:\s*\['approved',\s*'rejected'\]/)
-        assert.match(claims, /submitted:\s*\['approved',\s*'rejected'\]/)
-        assert.match(claims, /approved:\s*\['settled'\]/)
+        assert.match(claims, /import\s*\{[\s\S]*CLAIM_STATUS_TRANSITIONS[\s\S]*\}\s*from\s*["']@\/lib\/billing\/revenue-ops-schema["']/)
+        assert.doesNotMatch(claims, /const\s+CLAIM_STATUS_TRANSITIONS\s*=/)
+        assert.match(claims, /loadError/)
     })
 
-    it('should wire Packages and Insurance Claims tabs into /billing and PaymentsPanel into /billing/[id]', () => {
+    it('should wire Packages and Insurance Claims tabs into /billing, PaymentsPanel into /billing/[id], and surface query errors', () => {
         const billingPage = readRepoFile('src/app/(dashboard)/billing/page.tsx')
         assert.match(billingPage, /permissions\.has\('billing:read'\)/)
         assert.match(billingPage, /permissions\.has\('billing:write'\)/)
@@ -381,6 +601,11 @@ describe('Task 7: Billing UI panels and route wiring', () => {
         assert.match(billingPage, /InvoicesTable/)
         assert.match(billingPage, /sm:justify-start/)
         assert.match(billingPage, /defaultValue="invoices"/)
+        assert.match(billingPage, /invoicesRes\.error/)
+        assert.match(billingPage, /packagesRes\.error/)
+        assert.match(billingPage, /patientPackagesRes\.error/)
+        assert.match(billingPage, /claimsRes\.error/)
+        assert.doesNotMatch(billingPage, /\.error\.message/)
 
         const invoiceDetailPage = readRepoFile('src/app/(dashboard)/billing/[id]/page.tsx')
         assert.match(invoiceDetailPage, /permissions\.has\('billing:read'\)/)
@@ -388,6 +613,9 @@ describe('Task 7: Billing UI panels and route wiring', () => {
         assert.match(invoiceDetailPage, /\.eq\('clinic_id',\s*ctx\.clinicId\)/)
         assert.match(invoiceDetailPage, /PaymentsPanel/)
         assert.match(invoiceDetailPage, /\/print/)
+        assert.match(invoiceDetailPage, /paymentsRes\.error/)
+        assert.match(invoiceDetailPage, /loadError=\{paymentsLoadError\}/)
+        assert.doesNotMatch(invoiceDetailPage, /\.error\.message/)
 
         const invoicesTable = readRepoFile('src/components/billing/InvoicesTable.tsx')
         assert.match(invoicesTable, /\/billing\/\$\{invoice\.id\}`/)

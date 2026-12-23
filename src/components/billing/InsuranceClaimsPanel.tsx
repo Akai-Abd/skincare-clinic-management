@@ -8,9 +8,9 @@ import { Loader2, ShieldPlus } from "lucide-react"
 import {
     createInsuranceClaim,
     updateInsuranceClaimStatus,
-    type ClaimStatus,
     type InsuranceClaimRecord,
 } from "@/actions/revenue-ops"
+import { CLAIM_STATUS_TRANSITIONS, type ClaimStatus } from "@/lib/billing/revenue-ops-schema"
 import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import { formatCurrency } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
@@ -56,15 +56,7 @@ interface InsuranceClaimsPanelProps {
     currency: string
     locale: string
     canWriteBilling: boolean
-}
-
-const CLAIM_STATUS_TRANSITIONS: Record<ClaimStatus, readonly ClaimStatus[]> = {
-    draft: ['submitted', 'pre_auth'],
-    pre_auth: ['approved', 'rejected'],
-    submitted: ['approved', 'rejected'],
-    approved: ['settled'],
-    rejected: [],
-    settled: [],
+    loadError?: string | null
 }
 
 const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
@@ -103,6 +95,7 @@ export function InsuranceClaimsPanel({
     currency,
     locale,
     canWriteBilling,
+    loadError,
 }: InsuranceClaimsPanelProps) {
     const router = useRouter()
 
@@ -270,6 +263,7 @@ export function InsuranceClaimsPanel({
                             type="button"
                             size="sm"
                             className="w-full sm:w-auto"
+                            disabled={Boolean(loadError)}
                             onClick={openCreateDialog}
                         >
                             <ShieldPlus className="mr-2 h-4 w-4" />
@@ -277,7 +271,15 @@ export function InsuranceClaimsPanel({
                         </Button>
                     )}
                 </CardHeader>
-                <CardContent>
+                <CardContent className="space-y-4">
+                    {loadError && (
+                        <div
+                            role="alert"
+                            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                        >
+                            {loadError}
+                        </div>
+                    )}
                     <div className="rounded-md border overflow-x-auto">
                         <Table>
                             <TableHeader>
@@ -295,7 +297,17 @@ export function InsuranceClaimsPanel({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {claims.length === 0 ? (
+                                {loadError ? (
+                                    <TableRow>
+                                        <TableCell
+                                            colSpan={canWriteBilling ? 8 : 7}
+                                            className="h-20 text-center text-destructive"
+                                        >
+                                            Unable to display insurance claims. Please refresh the
+                                            page.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : claims.length === 0 ? (
                                     <TableRow>
                                         <TableCell
                                             colSpan={canWriteBilling ? 8 : 7}

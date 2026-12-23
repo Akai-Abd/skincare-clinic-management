@@ -51,6 +51,7 @@ interface PaymentsPanelProps {
     locale: string
     initialPayments: PaymentRecord[]
     canWriteBilling: boolean
+    loadError?: string | null
 }
 
 const PAYMENT_METHOD_OPTIONS: { value: PaymentMethod; label: string }[] = [
@@ -88,6 +89,7 @@ export function PaymentsPanel({
     locale,
     initialPayments,
     canWriteBilling,
+    loadError,
 }: PaymentsPanelProps) {
     const router = useRouter()
     const [dialogOpen, setDialogOpen] = useState(false)
@@ -205,7 +207,7 @@ export function PaymentsPanel({
                                 variant="outline"
                                 size="sm"
                                 className="w-full sm:w-auto"
-                                disabled={safePaid <= 0}
+                                disabled={safePaid <= 0 || Boolean(loadError)}
                                 onClick={() => openDialog(true)}
                             >
                                 <RotateCcw className="mr-2 h-4 w-4" />
@@ -215,7 +217,7 @@ export function PaymentsPanel({
                                 type="button"
                                 size="sm"
                                 className="w-full sm:w-auto"
-                                disabled={balanceDue <= 0}
+                                disabled={balanceDue <= 0 || Boolean(loadError)}
                                 onClick={() => openDialog(false)}
                             >
                                 <CreditCard className="mr-2 h-4 w-4" />
@@ -224,7 +226,15 @@ export function PaymentsPanel({
                         </div>
                     )}
                 </CardHeader>
-                <CardContent>
+                <CardContent className="space-y-4">
+                    {loadError && (
+                        <div
+                            role="alert"
+                            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                        >
+                            {loadError}
+                        </div>
+                    )}
                     <div className="rounded-md border overflow-x-auto">
                         <Table>
                             <TableHeader>
@@ -238,7 +248,17 @@ export function PaymentsPanel({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {initialPayments.length === 0 ? (
+                                {loadError ? (
+                                    <TableRow>
+                                        <TableCell
+                                            colSpan={6}
+                                            className="h-20 text-center text-destructive"
+                                        >
+                                            Unable to display payment history. Please refresh the
+                                            page before recording a payment.
+                                        </TableCell>
+                                    </TableRow>
+                                ) : initialPayments.length === 0 ? (
                                     <TableRow>
                                         <TableCell
                                             colSpan={6}

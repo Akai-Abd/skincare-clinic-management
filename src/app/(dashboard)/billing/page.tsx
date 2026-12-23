@@ -78,10 +78,46 @@ export default async function InvoicesPage() {
             .limit(200),
     ])
 
-    const typedInvoices = (invoicesRes.data as unknown as InvoiceWithPatient[]) || []
-    const packages = (packagesRes.data ?? []) as PackageRecord[]
-    const patientPackages = (patientPackagesRes.data ?? []) as unknown as PatientPackageRecord[]
-    const claims = (claimsRes.data ?? []) as unknown as InsuranceClaimRecord[]
+    const logQueryError = (event: string, code?: string | null) => {
+        console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
+    }
+
+    if (invoicesRes.error) {
+        logQueryError('billing_invoices_page_fetch_failed', invoicesRes.error.code)
+    }
+    if (packagesRes.error) {
+        logQueryError('billing_packages_page_fetch_failed', packagesRes.error.code)
+    }
+    if (patientPackagesRes.error) {
+        logQueryError('billing_patient_packages_page_fetch_failed', patientPackagesRes.error.code)
+    }
+    if (claimsRes.error) {
+        logQueryError('billing_claims_page_fetch_failed', claimsRes.error.code)
+    }
+
+    const invoicesLoadError = invoicesRes.error
+        ? 'Failed to load invoices. Please refresh the page.'
+        : null
+    const packagesCatalogLoadError = packagesRes.error
+        ? 'Failed to load package catalog. Please refresh the page.'
+        : null
+    const patientPackagesLoadError = patientPackagesRes.error
+        ? 'Failed to load assigned patient packages. Please refresh the page.'
+        : null
+    const claimsLoadError = claimsRes.error
+        ? 'Failed to load insurance claims. Please refresh the page.'
+        : null
+
+    const typedInvoices = invoicesRes.error
+        ? []
+        : ((invoicesRes.data as unknown as InvoiceWithPatient[]) || [])
+    const packages = packagesRes.error ? [] : ((packagesRes.data ?? []) as PackageRecord[])
+    const patientPackages = patientPackagesRes.error
+        ? []
+        : ((patientPackagesRes.data ?? []) as unknown as PatientPackageRecord[])
+    const claims = claimsRes.error
+        ? []
+        : ((claimsRes.data ?? []) as unknown as InsuranceClaimRecord[])
     const claimInvoiceOptions = typedInvoices.map((inv) => ({
         id: inv.id,
         invoice_number: inv.invoice_number,
@@ -148,14 +184,22 @@ export default async function InvoicesPage() {
                 <TabsList className="w-full justify-start sm:justify-start overflow-x-auto">
                     <TabsTrigger value="invoices">Invoices</TabsTrigger>
                     <TabsTrigger value="packages">
-                        Packages ({patientPackages.length})
+                        Packages ({patientPackagesLoadError ? '—' : patientPackages.length})
                     </TabsTrigger>
                     <TabsTrigger value="claims">
-                        Insurance Claims ({claims.length})
+                        Insurance Claims ({claimsLoadError ? '—' : claims.length})
                     </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="invoices" className="space-y-4">
+                    {invoicesLoadError && (
+                        <div
+                            role="alert"
+                            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                        >
+                            {invoicesLoadError}
+                        </div>
+                    )}
                     <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
                         <div className="min-w-0 lg:col-span-4">
                             <RevenueChart data={chartData} />
@@ -166,11 +210,13 @@ export default async function InvoicesPage() {
                             </CardHeader>
                             <CardContent>
                                 <div className="text-2xl font-bold">
-                                    {formatCurrency(
-                                        chartData.reduce((acc, curr) => acc + curr.total, 0),
-                                        ctx.clinic.currency,
-                                        ctx.clinic.locale
-                                    )}
+                                    {invoicesLoadError
+                                        ? '—'
+                                        : formatCurrency(
+                                              chartData.reduce((acc, curr) => acc + curr.total, 0),
+                                              ctx.clinic.currency,
+                                              ctx.clinic.locale
+                                          )}
                                 </div>
                             </CardContent>
                         </Card>
@@ -181,7 +227,13 @@ export default async function InvoicesPage() {
                             <CardTitle>Recent Invoices</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <InvoicesTable invoices={typedInvoices} />
+                            {invoicesLoadError ? (
+                                <p className="py-8 text-center text-sm text-destructive">
+                                    Unable to display invoices. Please refresh the page.
+                                </p>
+                            ) : (
+                                <InvoicesTable invoices={typedInvoices} />
+                            )}
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -194,6 +246,8 @@ export default async function InvoicesPage() {
                         locale={ctx.clinic.locale}
                         canWriteBilling={canWriteBilling}
                         canManageCatalog={canManageCatalog}
+                        catalogLoadError={packagesCatalogLoadError}
+                        assignmentsLoadError={patientPackagesLoadError}
                     />
                 </TabsContent>
 
@@ -204,6 +258,7 @@ export default async function InvoicesPage() {
                         currency={ctx.clinic.currency}
                         locale={ctx.clinic.locale}
                         canWriteBilling={canWriteBilling}
+                        loadError={claimsLoadError}
                     />
                 </TabsContent>
             </Tabs>

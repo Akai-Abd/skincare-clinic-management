@@ -84,6 +84,19 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
         notFound()
     }
 
+    if (paymentsRes.error) {
+        console.error(
+            JSON.stringify({
+                level: 'error',
+                event: 'invoice_payments_page_fetch_failed',
+                code: paymentsRes.error.code ?? null,
+            })
+        )
+    }
+
+    const paymentsLoadError = paymentsRes.error
+        ? 'Failed to load payment history. Refresh the page before recording a payment or refund.'
+        : null
     const invoice = invoiceRes.data
     const patient = invoice.patient as {
         id: string
@@ -92,7 +105,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
         phone?: string | null
     } | null
     const items = (invoice.items ?? []) as InvoiceItem[]
-    const payments = (paymentsRes.data ?? []) as PaymentRecord[]
+    const payments = paymentsRes.error ? [] : ((paymentsRes.data ?? []) as PaymentRecord[])
     const currency = invoice.currency || ctx.clinic.currency
     const locale = ctx.clinic.locale
     const canWriteBilling = ctx.permissions.has('billing:write')
@@ -157,6 +170,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                 locale={locale}
                 initialPayments={payments}
                 canWriteBilling={canWriteBilling}
+                loadError={paymentsLoadError}
             />
 
             <Card>

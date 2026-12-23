@@ -4,26 +4,22 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import {
+    assignPatientPackageSchema,
+    consumePatientPackageSessionSchema,
+    createInsuranceClaimSchema,
+    createPackageSchema,
+    isValidClaimTransition,
+    recordInvoicePaymentSchema,
+    roundMoney,
+    updateInsuranceClaimStatusSchema,
+    validateApprovedAmount,
+    type ClaimStatus,
+    type PatientPackageStatus,
+    type PaymentMethod,
+} from '@/lib/billing/revenue-ops-schema'
 
-export type PaymentMethod =
-    | 'cash'
-    | 'card'
-    | 'upi'
-    | 'bank_transfer'
-    | 'insurance'
-    | 'cheque'
-    | 'wallet'
-    | 'other'
-
-export type ClaimStatus =
-    | 'draft'
-    | 'submitted'
-    | 'pre_auth'
-    | 'approved'
-    | 'rejected'
-    | 'settled'
-
-export type PatientPackageStatus = 'active' | 'completed' | 'expired' | 'cancelled'
+export type { ClaimStatus, PatientPackageStatus, PaymentMethod }
 
 export interface PaymentRecord {
     id: string
@@ -88,37 +84,6 @@ export interface InsuranceClaimRecord {
     invoice?: { invoice_number: string; total: number } | null
 }
 
-const MAX_MONETARY_AMOUNT = 100_000_000
-
-const PAYMENT_METHODS = [
-    'cash',
-    'card',
-    'upi',
-    'bank_transfer',
-    'insurance',
-    'cheque',
-    'wallet',
-    'other',
-] as const
-
-const CLAIM_STATUSES = [
-    'draft',
-    'submitted',
-    'pre_auth',
-    'approved',
-    'rejected',
-    'settled',
-] as const
-
-const CLAIM_STATUS_TRANSITIONS: Record<ClaimStatus, readonly ClaimStatus[]> = {
-    draft: ['submitted', 'pre_auth'],
-    pre_auth: ['approved', 'rejected'],
-    submitted: ['approved', 'rejected'],
-    approved: ['settled'],
-    rejected: [],
-    settled: [],
-}
-
 const SAFE_RPC_ERROR_MESSAGES = new Set<string>([
     'Insufficient permissions to record payments',
     'Payment amount must be greater than zero',
@@ -135,88 +100,6 @@ const SAFE_RPC_ERROR_MESSAGES = new Set<string>([
     'Used sessions cannot be negative',
     'Insufficient remaining package sessions',
 ])
-
-const finitePositiveMoney = (label: string) =>
-    z
-        .number()
-        .refine((n) => Number.isFinite(n), `${label} must be a finite number`)
-        .positive(`${label} must be greater than zero`)
-        .max(MAX_MONETARY_AMOUNT, `${label} exceeds maximum allowed limit`)
-
-const finiteNonNegativeMoney = (label: string) =>
-    z
-        .number()
-        .refine((n) => Number.isFinite(n), `${label} must be a finite number`)
-        .min(0, `${label} must be zero or greater`)
-        .max(MAX_MONETARY_AMOUNT, `${label} exceeds maximum allowed limit`)
-
-const recordInvoicePaymentSchema = z.object({
-    invoice_id: z.string().uuid('Invalid invoice ID'),
-    amount: finitePositiveMoney('Payment amount'),
-    method: z.enum(PAYMENT_METHODS),
-    reference: z.string().trim().max(120).optional().nullable(),
-    is_refund: z.boolean().default(false),
-    notes: z.string().trim().max(500).optional().nullable(),
-})
-
-const createPackageSchema = z.object({
-    name: z.string().trim().min(1, 'Package name is required').max(160),
-    description: z.string().trim().max(1000).optional().nullable(),
-    specialty_key: z.string().trim().max(80).optional().nullable(),
-    total_sessions: z
-        .number()
-        .refine((n) => Number.isFinite(n), 'Total sessions must be a finite number')
-        .int()
-        .min(1, 'Total sessions must be at least 1')
-        .max(1000, 'Total sessions cannot exceed 1000'),
-    price: finitePositiveMoney('Package price'),
-    validity_days: z
-        .number()
-        .refine((n) => Number.isFinite(n), 'Validity days must be a finite number')
-        .int()
-        .min(1, 'Validity days must be at least 1')
-        .max(3650, 'Validity days cannot exceed 3650')
-        .optional()
-        .nullable()
-        .default(365),
-})
-
-const assignPatientPackageSchema = z.object({
-    patient_id: z.string().uuid('Please select a valid patient'),
-    package_id: z.string().uuid('Please select a valid package'),
-    amount_paid: finiteNonNegativeMoney('Amount paid').default(0),
-})
-
-const consumePatientPackageSessionSchema = z.object({
-    patient_package_id: z.string().uuid('Invalid patient package ID'),
-    delta: z
-        .number()
-        .refine((n) => Number.isFinite(n), 'Session delta must be a finite number')
-        .int()
-        .min(-100, 'Session delta is out of range')
-        .max(100, 'Session delta is out of range')
-        .refine((n) => n !== 0, 'Session delta must be non-zero')
-        .default(1),
-})
-
-const createInsuranceClaimSchema = z.object({
-    patient_id: z.string().uuid('Please select a valid patient'),
-    invoice_id: z.string().uuid('Invalid invoice ID').optional().nullable(),
-    insurer_name: z.string().trim().min(1, 'Insurer name is required').max(160),
-    policy_number: z.string().trim().max(100).optional().nullable(),
-    claim_reference: z.string().trim().max(100).optional().nullable(),
-    claimed_amount: finitePositiveMoney('Claimed amount'),
-    status: z.enum(['draft', 'submitted', 'pre_auth']).default('draft'),
-    notes: z.string().trim().max(1000).optional().nullable(),
-})
-
-const updateInsuranceClaimStatusSchema = z.object({
-    claim_id: z.string().uuid('Invalid claim ID'),
-    status: z.enum(CLAIM_STATUSES),
-    approved_amount: finiteNonNegativeMoney('Approved amount').optional(),
-    claim_reference: z.string().trim().max(100).optional().nullable(),
-    notes: z.string().trim().max(1000).optional().nullable(),
-})
 
 function logDbError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
@@ -316,7 +199,7 @@ export async function recordInvoicePayment(raw: z.input<typeof recordInvoicePaym
     }
 
     const data = parsed.data
-    const roundedAmount = Number(data.amount.toFixed(2))
+    const roundedAmount = roundMoney(data.amount)
     if (!Number.isFinite(roundedAmount) || roundedAmount <= 0) {
         return { success: false as const, error: 'Payment amount must be greater than zero' }
     }
@@ -403,7 +286,7 @@ export async function createPackage(raw: z.input<typeof createPackageSchema>) {
     }
 
     const data = parsed.data
-    const roundedPrice = Number(data.price.toFixed(2))
+    const roundedPrice = roundMoney(data.price)
     if (!Number.isFinite(roundedPrice) || roundedPrice <= 0) {
         return { success: false as const, error: 'Package price must be greater than zero' }
     }
@@ -457,7 +340,7 @@ export async function assignPatientPackage(raw: z.input<typeof assignPatientPack
     }
 
     const data = parsed.data
-    const roundedPaid = Number(data.amount_paid.toFixed(2))
+    const roundedPaid = roundMoney(data.amount_paid)
     if (!Number.isFinite(roundedPaid) || roundedPaid < 0) {
         return { success: false as const, error: 'Amount paid must be zero or greater' }
     }
@@ -621,7 +504,7 @@ export async function createInsuranceClaim(raw: z.input<typeof createInsuranceCl
     }
 
     const data = parsed.data
-    const roundedClaimed = Number(data.claimed_amount.toFixed(2))
+    const roundedClaimed = roundMoney(data.claimed_amount)
     if (!Number.isFinite(roundedClaimed) || roundedClaimed <= 0) {
         return { success: false as const, error: 'Claimed amount must be greater than zero' }
     }
@@ -734,21 +617,18 @@ export async function updateInsuranceClaimStatus(
     }
 
     const currentStatus = existing.status as ClaimStatus
-    const allowedNext = CLAIM_STATUS_TRANSITIONS[currentStatus] ?? []
-    if (!allowedNext.includes(data.status)) {
+    if (!isValidClaimTransition(currentStatus, data.status)) {
         return { success: false as const, error: 'Invalid insurance claim status transition' }
     }
 
     const claimedAmount = Number(existing.claimed_amount ?? 0)
     let roundedApproved: number | undefined
     if (data.approved_amount !== undefined) {
-        roundedApproved = Number(data.approved_amount.toFixed(2))
-        if (!Number.isFinite(roundedApproved) || roundedApproved < 0) {
-            return { success: false as const, error: 'Approved amount must be zero or greater' }
+        const approvedCheck = validateApprovedAmount(data.approved_amount, claimedAmount)
+        if (!approvedCheck.ok) {
+            return { success: false as const, error: approvedCheck.error }
         }
-        if (roundedApproved > claimedAmount) {
-            return { success: false as const, error: 'Approved amount cannot exceed claimed amount' }
-        }
+        roundedApproved = approvedCheck.value
     }
 
     const nowIso = new Date().toISOString()
