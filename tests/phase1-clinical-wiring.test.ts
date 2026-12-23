@@ -95,3 +95,67 @@ describe('Phase 1 clinical actions contract', () => {
         assert.doesNotMatch(block, /\.message/)
     })
 })
+
+describe('Phase 1 patient clinical records UI contract', () => {
+    it('should import and invoke all clinical record actions in PatientClinicalRecords.tsx', () => {
+        const src = read('src/components/patients/PatientClinicalRecords.tsx')
+        assert.match(src, /export\s+function\s+PatientClinicalRecords\b/)
+        assert.match(src, /from\s+['"]@\/actions\/clinical['"]/)
+
+        for (const fn of [
+            'saveDentalChartEntry',
+            'saveImmunization',
+            'savePregnancy',
+            'issueMedicalCertificate',
+            'createReferral',
+            'updateReferralStatus',
+            'getPatientClinicalRecords',
+        ]) {
+            assert.match(src, new RegExp(`\\b${fn}\\b`))
+            assert.match(src, new RegExp(`\\b${fn}\\(`))
+        }
+    })
+
+    it('should gate creation and status controls behind encounters:write, vitals:write, and encounters:sign', () => {
+        const src = read('src/components/patients/PatientClinicalRecords.tsx')
+
+        assert.match(src, /encounters:write/)
+        assert.match(src, /vitals:write/)
+        assert.match(src, /encounters:sign/)
+
+        assert.match(src, /const\s+canWriteEncounters\s*=/)
+        assert.match(src, /const\s+canWriteVitals\s*=/)
+        assert.match(src, /const\s+canSignEncounters\s*=/)
+
+        // Ensure forms/triggers are conditionally rendered on permission flags
+        assert.match(src, /\{canWriteEncounters\s*&&/)
+        assert.match(src, /\{canWriteVitals\s*&&/)
+        assert.match(src, /\{canSignEncounters\s*&&/)
+    })
+
+    it('should render a safe printable certificate view with verification_code and no raw HTML injection', () => {
+        const src = read('src/components/patients/PatientClinicalRecords.tsx')
+
+        assert.match(src, /verification_code/)
+        assert.match(src, /window\.print\(\)/)
+        assert.doesNotMatch(src, /dangerouslySetInnerHTML/)
+        assert.doesNotMatch(src, /innerHTML/)
+        assert.match(src, /from\s+['"]sonner['"]/)
+        assert.match(src, /grid-cols-1\s+md:grid-cols-2/)
+    })
+
+    it('should mount the clinical tab in patients/[id]/page.tsx with clinic_id scoped reads and encounters:read gating', () => {
+        const src = read('src/app/(dashboard)/patients/[id]/page.tsx')
+
+        assert.match(src, /PatientClinicalRecords/)
+        assert.match(src, /getPatientClinicalRecords\(id\)/)
+        assert.match(src, /value="clinical"/)
+        assert.match(src, /Array\.from\(ctx\.permissions\)/)
+        assert.match(src, /ctx\.permissions\.has\('encounters:read'\)/)
+
+        const fromCalls = src.match(/supabase\.from\(/g) ?? []
+        const clinicScopes = src.match(/\.eq\('clinic_id',\s*ctx\.clinicId\)/g) ?? []
+        assert.equal(fromCalls.length, 6)
+        assert.equal(clinicScopes.length, fromCalls.length)
+    })
+})

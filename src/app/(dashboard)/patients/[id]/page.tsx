@@ -16,6 +16,8 @@ import { PatientPrescriptionsList } from "@/components/patients/PatientPrescript
 import { PatientAppointmentsList } from "@/components/patients/PatientAppointmentsList"
 import { PatientCommunicationLog } from "@/components/patients/PatientCommunicationLog"
 import { PatientConsentForms } from "@/components/patients/PatientConsentForms"
+import { PatientClinicalRecords } from "@/components/patients/PatientClinicalRecords"
+import { getPatientClinicalRecords } from "@/actions/clinical"
 
 interface PageProps {
     params: Promise<{
@@ -44,20 +46,23 @@ export default async function PatientProfilePage({ params }: PageProps) {
         notFound()
     }
 
+    const canReadClinical = ctx.permissions.has('encounters:read')
     const [
         { data: patient, error: patientError },
         { data: appointments },
         { data: treatments },
         { data: prescriptions },
         { data: communicationLogs },
-        { data: consentForms }
+        { data: consentForms },
+        clinicalResult,
     ] = await Promise.all([
         supabase.from('patients').select('*').eq('id', id).eq('clinic_id', ctx.clinicId).single(),
         supabase.from('appointments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('appointment_date', { ascending: false }),
         supabase.from('treatments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('treatment_date', { ascending: false }),
         supabase.from('prescriptions').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }),
         supabase.from('communication_logs').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('log_date', { ascending: false }),
-        supabase.from('consent_forms').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false })
+        supabase.from('consent_forms').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }),
+        canReadClinical ? getPatientClinicalRecords(id) : Promise.resolve(null),
     ])
 
     if (patientError || !patient) {
@@ -175,7 +180,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                     </Card>
                 </div>
 
-                <div className="space-y-6">
+                <div className="space-y-6 min-w-0">
                     <Tabs defaultValue="overview">
                         <TabsList>
                             <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -184,6 +189,9 @@ export default async function PatientProfilePage({ params }: PageProps) {
                             <TabsTrigger value="appointments">Appointments</TabsTrigger>
                             <TabsTrigger value="communications">Communications</TabsTrigger>
                             <TabsTrigger value="consent">Consent</TabsTrigger>
+                            {canReadClinical && (
+                                <TabsTrigger value="clinical">Clinical Records</TabsTrigger>
+                            )}
                         </TabsList>
                         <TabsContent value="overview" className="space-y-4">
                             <Card>
@@ -272,6 +280,37 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardContent>
                             </Card>
                         </TabsContent>
+                        {canReadClinical && (
+                            <TabsContent value="clinical">
+                                <PatientClinicalRecords
+                                    patientId={id}
+                                    patientName={patient.full_name}
+                                    permissions={Array.from(ctx.permissions)}
+                                    initialData={
+                                        clinicalResult && clinicalResult.success
+                                            ? {
+                                                  dentalChart: clinicalResult.dentalChart,
+                                                  immunizations: clinicalResult.immunizations,
+                                                  pregnancies: clinicalResult.pregnancies,
+                                                  certificates: clinicalResult.certificates,
+                                                  referrals: clinicalResult.referrals,
+                                              }
+                                            : {
+                                                  dentalChart: [],
+                                                  immunizations: [],
+                                                  pregnancies: [],
+                                                  certificates: [],
+                                                  referrals: [],
+                                              }
+                                    }
+                                    initialError={
+                                        clinicalResult && !clinicalResult.success
+                                            ? clinicalResult.error
+                                            : undefined
+                                    }
+                                />
+                            </TabsContent>
+                        )}
                     </Tabs>
                 </div>
             </div>
