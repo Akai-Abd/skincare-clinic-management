@@ -1,0 +1,31 @@
+import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
+import { listAdminPlans } from '@/actions/saas-admin'
+import { PlansAdminClient } from '@/components/admin/PlansAdminClient'
+
+export const dynamic = 'force-dynamic'
+
+export const metadata = {
+    title: 'Plans & Pricing · SaaS Admin',
+}
+
+export default async function AdminPlansPage() {
+    await requirePlatformAdminPage()
+    const result = await listAdminPlans()
+
+    return (
+        <div className="space-y-6">
+            <div>
+                <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                    Plans &amp; Pricing
+                </h1>
+                <p className="text-sm text-slate-600">
+                    Configure public subscription tiers, GST rates, durations, quotas, and feature lists.
+                </p>
+            </div>
+            <PlansAdminClient
+                initialPlans={result.success ? result.data : []}
+                initialError={result.success ? null : result.error}
+            />
+        </div>
+    )
+}

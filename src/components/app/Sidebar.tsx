@@ -75,6 +75,7 @@ const navGroups: { label: string; items: NavItemDef[] }[] = [
             { icon: ShieldCheck, label: 'Consents', href: '/consent-forms', requiredPermission: 'consents:read', color: 'text-rose-400', glow: 'shadow-[0_0_12px_rgba(251,113,133,0.6)]', bg: 'bg-rose-500/10' },
             { icon: UsersRound, label: 'Team', href: '/team', requiredPermission: 'staff:manage', color: 'text-blue-400', glow: 'shadow-[0_0_12px_rgba(59,130,246,0.6)]', bg: 'bg-blue-500/10' },
             { icon: Settings, label: 'Settings', href: '/settings', color: 'text-slate-400', glow: 'shadow-[0_0_12px_rgba(148,163,184,0.6)]', bg: 'bg-slate-500/10' },
+            { icon: ShieldCheck, label: 'SaaS Admin Console', href: '/admin', requiresPlatformAdmin: true, color: 'text-emerald-400', glow: 'shadow-[0_0_12px_rgba(52,211,153,0.6)]', bg: 'bg-emerald-500/10' },
             { icon: KeyRound, label: 'License Issuer Console', href: '/admin/subscriptions', requiresPlatformAdmin: true, color: 'text-teal-400', glow: 'shadow-[0_0_12px_rgba(45,212,191,0.6)]', bg: 'bg-teal-500/10' },
         ],
     },

@@ -70,6 +70,7 @@ function getPublicPaths() {
         '/portal',
         '/api/health',
         '/api/cron/reminders',
+        '/admin/login',
         ...PUBLIC_INFO_PATHS,
     ]
     if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_SETUP === 'true') {
@@ -94,7 +95,11 @@ export async function updateSession(request: NextRequest) {
     // Fail closed if Supabase environment variables are missing
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
         if (!isPublic) {
-            return applySecurityHeaders(NextResponse.redirect(new URL('/login', request.url)))
+            const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/')
+            const loginPath = isAdminPath
+                ? `/admin/login?next=${encodeURIComponent(`${pathname}${request.nextUrl.search}`)}`
+                : '/login'
+            return applySecurityHeaders(NextResponse.redirect(new URL(loginPath, request.url)))
         }
         return applySecurityHeaders(response)
     }
@@ -127,7 +132,11 @@ export async function updateSession(request: NextRequest) {
     const user = await supabase.auth.getUser()
 
     if (!isPublic && !user.data.user) {
-        return applySecurityHeaders(NextResponse.redirect(new URL('/login', request.url)))
+        const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/')
+        const loginPath = isAdminPath
+            ? `/admin/login?next=${encodeURIComponent(`${pathname}${request.nextUrl.search}`)}`
+            : '/login'
+        return applySecurityHeaders(NextResponse.redirect(new URL(loginPath, request.url)))
     }
 
     return applySecurityHeaders(response)
