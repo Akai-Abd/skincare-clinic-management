@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState, useTransition, type FormEvent } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import {
     AlertCircle,
@@ -479,33 +480,50 @@ export function SubscriptionManager({ initialSummary }: SubscriptionManagerProps
                                     <div className="rounded-md border bg-background p-4 space-y-3">
                                         <p className="text-sm font-medium">Step 1: Complete Direct UPI Payment</p>
                                         {upiConfig.configured && upiConfig.vpa ? (
-                                            <div className="space-y-3 text-sm">
-                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                                    <div>
-                                                        <p className="text-xs text-muted-foreground">UPI ID</p>
-                                                        <div className="flex items-center gap-1.5">
-                                                            <span className="font-mono font-medium break-all">
-                                                                {upiConfig.vpa}
-                                                            </span>
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-6 w-6 shrink-0"
-                                                                onClick={() => handleCopyText(upiConfig.vpa!, 'UPI ID')}
-                                                                aria-label="Copy UPI ID"
-                                                            >
-                                                                <Copy className="h-3.5 w-3.5" />
-                                                            </Button>
+                                            <div className="space-y-4 text-sm">
+                                                <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                                                    <div className="shrink-0 overflow-hidden rounded-lg border bg-white p-2 shadow-sm">
+                                                        <Image
+                                                            src="/images/upi-qr.jpg"
+                                                            alt="Scan to pay with any UPI app"
+                                                            width={192}
+                                                            height={192}
+                                                            className="h-44 w-44 object-contain sm:h-48 sm:w-48"
+                                                        />
+                                                    </div>
+                                                    <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
+                                                        <div>
+                                                            <p className="text-xs text-muted-foreground">UPI ID</p>
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className="font-mono font-medium break-all">
+                                                                    {upiConfig.vpa}
+                                                                </span>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="h-6 w-6 shrink-0"
+                                                                    onClick={() => handleCopyText(upiConfig.vpa!, 'UPI ID')}
+                                                                    aria-label="Copy UPI ID"
+                                                                >
+                                                                    <Copy className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </div>
                                                         </div>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-xs text-muted-foreground">Payee Name</p>
-                                                        <p className="font-medium">{upiConfig.payeeName || "Doctor's Pro"}</p>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-xs text-muted-foreground">Reference / Note</p>
-                                                        <p className="font-mono font-medium">{order.orderNumber}</p>
+                                                        <div>
+                                                            <p className="text-xs text-muted-foreground">Payee Name</p>
+                                                            <p className="font-medium">{upiConfig.payeeName || "Doctor's Pro"}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-xs text-muted-foreground">Reference / Note</p>
+                                                            <p className="font-mono font-medium">{order.orderNumber}</p>
+                                                        </div>
+                                                        <div>
+                                                            <p className="text-xs text-muted-foreground">Amount</p>
+                                                            <p className="font-semibold">
+                                                                {formatMoney(order.totalAmount, order.currency)}
+                                                            </p>
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div className="flex flex-wrap gap-2">
