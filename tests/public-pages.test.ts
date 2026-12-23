@@ -104,6 +104,26 @@ describe('shared public shell & auth footer links', () => {
         assert.match(signup, /<PublicLinksFooter/)
         assert.match(signup, /min-h-screen/)
     })
+
+    it('should support optional hrefs and ariaLabel props in PublicLinksFooter', () => {
+        const footer = readRepoFile('src/components/public/PublicLinksFooter.tsx')
+        assert.match(footer, /hrefs\?:\s*readonly string\[\]/)
+        assert.match(footer, /ariaLabel\?:\s*string/)
+        assert.match(footer, /PUBLIC_INFO_PAGES\.filter/)
+    })
+
+    it('should wire minimal legal PublicLinksFooter into admin login page', () => {
+        const adminLogin = readRepoFile('src/components/admin/AdminLoginClient.tsx')
+        assert.match(adminLogin, /PublicLinksFooter/)
+        assert.match(adminLogin, /<PublicLinksFooter/)
+        assert.match(adminLogin, /hrefs=\{/)
+        for (const href of ['/privacy', '/terms', '/security', '/cookies']) {
+            assert.ok(adminLogin.includes(`'${href}'`), `Expected admin login footer to include ${href}`)
+        }
+        for (const excluded of ['/pricing', '/faq', '/guide', '/disclaimer', '/support']) {
+            assert.ok(!adminLogin.includes(`'${excluded}'`), `Expected admin login footer to exclude ${excluded}`)
+        }
+    })
 })
 
 describe('legal & governance public pages', () => {

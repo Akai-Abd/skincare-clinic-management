@@ -8,10 +8,13 @@ import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { verifyPlatformAdminAccess } from '@/actions/saas-admin'
 import { buildSafeAdminNextPath } from '@/lib/licensing/saas-admin-schema'
+import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+
+const ADMIN_LOGIN_FOOTER_HREFS = ['/privacy', '/terms', '/security', '/cookies'] as const
 
 interface AdminLoginClientProps {
     nextPath: string
@@ -155,6 +158,12 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
                     </p>
                 </CardContent>
             </Card>
+
+            <PublicLinksFooter
+                hrefs={ADMIN_LOGIN_FOOTER_HREFS}
+                ariaLabel="Legal and security links"
+                className="relative z-10 mt-6 w-full max-w-md"
+            />
         </div>
     )
 }

@@ -5,14 +5,24 @@ import { cn } from '@/lib/utils'
 
 interface PublicLinksFooterProps {
     className?: string
+    hrefs?: readonly string[]
+    ariaLabel?: string
 }
 
-export function PublicLinksFooter({ className }: PublicLinksFooterProps) {
+export function PublicLinksFooter({
+    className,
+    hrefs,
+    ariaLabel = 'Legal, security, and user guide links',
+}: PublicLinksFooterProps) {
+    const pages = hrefs
+        ? PUBLIC_INFO_PAGES.filter((page) => hrefs.includes(page.href))
+        : PUBLIC_INFO_PAGES
+
     return (
         <footer className={cn('text-center space-y-2 px-2', className)}>
-            <nav aria-label="Legal, security, and user guide links">
+            <nav aria-label={ariaLabel}>
                 <ul className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs text-gray-400">
-                    {PUBLIC_INFO_PAGES.map((page, index) => (
+                    {pages.map((page, index) => (
                         <li key={page.href} className="inline-flex items-center gap-3">
                             {index > 0 && (
                                 <span aria-hidden="true" className="text-gray-700">
