@@ -33,6 +33,7 @@ import {
     type ReferralRecord,
 } from "@/actions/clinical"
 import { calculatePregnancyDates } from "@/lib/clinical/safety"
+import { AncVisitsPanel } from "@/components/patients/AncVisitsPanel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -1032,6 +1033,11 @@ export function PatientClinicalRecords({
                                                             {pregnancy.notes}
                                                         </p>
                                                     )}
+                                                    <AncVisitsPanel
+                                                        pregnancyId={pregnancy.id}
+                                                        patientId={patientId}
+                                                        canWriteEncounters={canWriteEncounters}
+                                                    />
                                                 </CardContent>
                                             </Card>
                                         )

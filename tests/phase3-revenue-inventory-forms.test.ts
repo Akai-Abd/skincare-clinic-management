@@ -24,6 +24,20 @@ import {
     normalizeMovementDelta,
     recordInventoryMovementSchema,
 } from '../src/lib/inventory/ledger-schema.ts'
+import {
+    ANC_VISITS_LIMIT,
+    FETAL_HEART_RATE_MAX,
+    FETAL_HEART_RATE_MIN,
+    FUNDAL_HEIGHT_CM_MAX,
+    FUNDAL_HEIGHT_CM_MIN,
+    GESTATIONAL_WEEKS_MAX,
+    GESTATIONAL_WEEKS_MIN,
+    WEIGHT_KG_MAX,
+    WEIGHT_KG_MIN,
+    isValidIsoDate,
+    pregnancyIdSchema,
+    saveAncVisitSchema,
+} from '../src/lib/clinical/anc-schema.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -845,5 +859,267 @@ describe('Task 8: InventoryLedgerPanel and /medicines route wiring', () => {
         assert.match(page, /movementsRes\.error/)
         assert.match(page, /role="alert"/)
         assert.doesNotMatch(page, /\.error\.message/)
+    })
+})
+
+describe('Task 9: OB/GYN ANC visits schema, clinic scoping, RBAC, and lazy UI panel', () => {
+    const ANC_ACTION_PATH = 'src/actions/anc-visits.ts'
+    const ANC_PANEL_PATH = 'src/components/patients/AncVisitsPanel.tsx'
+    const CLINICAL_RECORDS_PATH = 'src/components/patients/PatientClinicalRecords.tsx'
+
+    it('should validate ANC visit bounds, dates, optional fields, and pregnancyIdSchema via real executable tests', () => {
+        const VALID_UUID = '11111111-1111-4111-8111-111111111111'
+        const VALID_UUID_2 = '22222222-2222-4222-8222-222222222222'
+
+        assert.equal(ANC_VISITS_LIMIT, 100)
+        assert.equal(FETAL_HEART_RATE_MIN, 60)
+        assert.equal(FETAL_HEART_RATE_MAX, 240)
+        assert.equal(GESTATIONAL_WEEKS_MIN, 0)
+        assert.equal(GESTATIONAL_WEEKS_MAX, 45)
+        assert.equal(FUNDAL_HEIGHT_CM_MIN, 0)
+        assert.equal(FUNDAL_HEIGHT_CM_MAX, 60)
+        assert.equal(WEIGHT_KG_MIN, 20)
+        assert.equal(WEIGHT_KG_MAX, 300)
+
+        // isValidIsoDate
+        assert.equal(isValidIsoDate('2026-12-23'), true)
+        assert.equal(isValidIsoDate('2024-02-29'), true)
+        assert.equal(isValidIsoDate('2026-02-29'), false)
+        assert.equal(isValidIsoDate('2026-13-01'), false)
+        assert.equal(isValidIsoDate('2026-00-10'), false)
+        assert.equal(isValidIsoDate('2026-04-31'), false)
+        assert.equal(isValidIsoDate('23-12-2026'), false)
+        assert.equal(isValidIsoDate('2026-12-23T00:00:00Z'), false)
+
+        // pregnancyIdSchema
+        assert.equal(pregnancyIdSchema.safeParse(VALID_UUID).success, true)
+        assert.equal(pregnancyIdSchema.safeParse('not-a-uuid').success, false)
+
+        // Valid full payload
+        const parsedFull = saveAncVisitSchema.safeParse({
+            pregnancy_id: VALID_UUID,
+            patient_id: VALID_UUID_2,
+            visit_date: '2026-12-23',
+            gestational_weeks: 28.5,
+            weight_kg: 62.4,
+            bp: ' 120/80 ',
+            fundal_height_cm: 28,
+            fetal_heart_rate: 142,
+            presentation: ' Cephalic ',
+            urine_protein: ' Nil ',
+            notes: ' Routine follow-up ',
+            next_visit_date: '2027-01-06',
+        })
+        assert.equal(parsedFull.success, true)
+        if (parsedFull.success) {
+            assert.equal(parsedFull.data.bp, '120/80')
+            assert.equal(parsedFull.data.presentation, 'Cephalic')
+            assert.equal(parsedFull.data.urine_protein, 'Nil')
+            assert.equal(parsedFull.data.notes, 'Routine follow-up')
+        }
+
+        // Valid minimal payload (all optional clinical fields omitted or null)
+        const parsedMin = saveAncVisitSchema.safeParse({
+            pregnancy_id: VALID_UUID,
+            patient_id: VALID_UUID_2,
+            visit_date: '2026-12-23',
+            gestational_weeks: null,
+            weight_kg: undefined,
+            bp: '   ',
+            fundal_height_cm: null,
+            fetal_heart_rate: null,
+            presentation: '',
+            urine_protein: '',
+            notes: '   ',
+            next_visit_date: null,
+        })
+        assert.equal(parsedMin.success, true)
+        if (parsedMin.success) {
+            assert.equal(parsedMin.data.bp, null)
+            assert.equal(parsedMin.data.presentation, null)
+            assert.equal(parsedMin.data.urine_protein, null)
+            assert.equal(parsedMin.data.notes, null)
+            assert.equal(parsedMin.data.next_visit_date, null)
+        }
+
+        // Boundary valid values
+        assert.equal(
+            saveAncVisitSchema.safeParse({
+                pregnancy_id: VALID_UUID,
+                patient_id: VALID_UUID_2,
+                visit_date: '2026-12-23',
+                gestational_weeks: 0,
+                weight_kg: 20,
+                fundal_height_cm: 0,
+                fetal_heart_rate: 60,
+            }).success,
+            true
+        )
+        assert.equal(
+            saveAncVisitSchema.safeParse({
+                pregnancy_id: VALID_UUID,
+                patient_id: VALID_UUID_2,
+                visit_date: '2026-12-23',
+                gestational_weeks: 45,
+                weight_kg: 300,
+                fundal_height_cm: 60,
+                fetal_heart_rate: 240,
+            }).success,
+            true
+        )
+
+        // Invalid fetal_heart_rate (must be integer 60..240)
+        for (const badFhr of [59, 241, 140.5, 0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+            assert.equal(
+                saveAncVisitSchema.safeParse({
+                    pregnancy_id: VALID_UUID,
+                    patient_id: VALID_UUID_2,
+                    visit_date: '2026-12-23',
+                    fetal_heart_rate: badFhr,
+                }).success,
+                false,
+                `Expected fetal_heart_rate ${String(badFhr)} to be rejected`
+            )
+        }
+
+        // Invalid gestational_weeks (must be finite 0..45)
+        for (const badWeeks of [-0.1, 45.1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+            assert.equal(
+                saveAncVisitSchema.safeParse({
+                    pregnancy_id: VALID_UUID,
+                    patient_id: VALID_UUID_2,
+                    visit_date: '2026-12-23',
+                    gestational_weeks: badWeeks,
+                }).success,
+                false,
+                `Expected gestational_weeks ${String(badWeeks)} to be rejected`
+            )
+        }
+
+        // Invalid fundal_height_cm (must be finite 0..60)
+        for (const badFh of [-1, 60.1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+            assert.equal(
+                saveAncVisitSchema.safeParse({
+                    pregnancy_id: VALID_UUID,
+                    patient_id: VALID_UUID_2,
+                    visit_date: '2026-12-23',
+                    fundal_height_cm: badFh,
+                }).success,
+                false,
+                `Expected fundal_height_cm ${String(badFh)} to be rejected`
+            )
+        }
+
+        // Invalid weight_kg (must be finite 20..300)
+        for (const badWeight of [19.9, 300.1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+            assert.equal(
+                saveAncVisitSchema.safeParse({
+                    pregnancy_id: VALID_UUID,
+                    patient_id: VALID_UUID_2,
+                    visit_date: '2026-12-23',
+                    weight_kg: badWeight,
+                }).success,
+                false,
+                `Expected weight_kg ${String(badWeight)} to be rejected`
+            )
+        }
+
+        // Invalid dates & IDs
+        for (const badDate of ['', '2026-02-30', 'not-a-date', '2026/12/23']) {
+            assert.equal(
+                saveAncVisitSchema.safeParse({
+                    pregnancy_id: VALID_UUID,
+                    patient_id: VALID_UUID_2,
+                    visit_date: badDate,
+                }).success,
+                false,
+                `Expected visit_date "${badDate}" to be rejected`
+            )
+        }
+        assert.equal(
+            saveAncVisitSchema.safeParse({
+                pregnancy_id: VALID_UUID,
+                patient_id: VALID_UUID_2,
+                visit_date: '2026-12-23',
+                next_visit_date: '2026-02-30',
+            }).success,
+            false
+        )
+        assert.equal(
+            saveAncVisitSchema.safeParse({
+                pregnancy_id: 'bad-id',
+                patient_id: VALID_UUID_2,
+                visit_date: '2026-12-23',
+            }).success,
+            false
+        )
+        assert.equal(
+            saveAncVisitSchema.safeParse({
+                pregnancy_id: VALID_UUID,
+                patient_id: 'bad-id',
+                visit_date: '2026-12-23',
+            }).success,
+            false
+        )
+    })
+
+    it('should enforce RBAC, pregnancy clinic+patient ownership check, error sanitization, audit logging, and revalidation', () => {
+        const src = readRepoFile(ANC_ACTION_PATH)
+        assert.match(src, /^['"]use server['"]/m)
+        assert.match(src, /from '@\/lib\/clinical\/anc-schema'/)
+        assert.doesNotMatch(src, /(?:error|pregnancyError|insertError|fetchError)\??\.message\b/)
+
+        const saveBlock = extractActionBlock(src, 'saveAncVisit')
+        assert.match(saveBlock, /requireClinicContext\('encounters:write'\)/)
+        assert.match(saveBlock, /saveAncVisitSchema\.safeParse/)
+        assert.match(
+            saveBlock,
+            /\.from\('pregnancies'\)[\s\S]*?\.eq\('id',\s*data\.pregnancy_id\)[\s\S]*?\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)[\s\S]*?\.eq\('patient_id',\s*data\.patient_id\)/
+        )
+        const verifyIdx = saveBlock.indexOf(".from('pregnancies')")
+        const insertIdx = saveBlock.indexOf(".from('anc_visits')")
+        assert.notEqual(verifyIdx, -1)
+        assert.notEqual(insertIdx, -1)
+        assert.ok(verifyIdx < insertIdx, 'Pregnancy ownership check must happen before anc_visits insert')
+        assert.match(saveBlock, /logAuditEvent\(/)
+        assert.match(saveBlock, /revalidatePath\(`\/patients\/\$\{data\.patient_id\}`\)/)
+
+        // Audit metadata must not include PHI fields
+        const auditStart = saveBlock.indexOf('logAuditEvent(')
+        const auditEnd = saveBlock.indexOf('revalidatePath(', auditStart)
+        const auditSlice = saveBlock.slice(auditStart, auditEnd)
+        for (const phiKey of ['notes', 'bp', 'weight', 'fetalHeartRate', 'urineProtein', 'presentation']) {
+            assert.ok(!auditSlice.includes(phiKey), `Audit log must not include PHI field ${phiKey}`)
+        }
+
+        const getBlock = extractActionBlock(src, 'getPregnancyAncVisits')
+        assert.match(getBlock, /requireClinicContext\('encounters:read'\)/)
+        assert.match(getBlock, /pregnancyIdSchema\.safeParse/)
+        assert.match(getBlock, /\.from\('anc_visits'\)/)
+        assert.match(getBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(getBlock, /\.eq\('pregnancy_id',\s*parsed\.data\)/)
+        assert.match(getBlock, /\.order\('visit_date',\s*\{\s*ascending:\s*false\s*\}\)/)
+        assert.match(getBlock, /\.limit\(ANC_VISITS_LIMIT\)/)
+    })
+
+    it('should build lazy-loading AncVisitsPanel with error alert, RBAC gating, and embed it in PatientClinicalRecords', () => {
+        const panel = readRepoFile(ANC_PANEL_PATH)
+        assert.match(panel, /^['"]use client['"]/m)
+        assert.match(panel, /export\s+function\s+AncVisitsPanel\b/)
+        assert.match(panel, /getPregnancyAncVisits/)
+        assert.match(panel, /saveAncVisit/)
+        assert.match(panel, /canWriteEncounters/)
+        assert.match(panel, /role="alert"/)
+        assert.match(panel, /loadError/)
+        assert.match(panel, /overflow-x-auto/)
+        // Must lazy-load on expand, never inside a mount useEffect
+        assert.doesNotMatch(panel, /useEffect\(\s*\(\)\s*=>\s*\{[\s\S]*?getPregnancyAncVisits/)
+
+        const records = readRepoFile(CLINICAL_RECORDS_PATH)
+        assert.match(records, /import\s*\{\s*AncVisitsPanel\s*\}\s*from\s*["']@\/components\/patients\/AncVisitsPanel["']/)
+        assert.match(
+            records,
+            /<AncVisitsPanel[\s\S]*?pregnancyId=\{pregnancy\.id\}[\s\S]*?patientId=\{patientId\}[\s\S]*?canWriteEncounters=\{canWriteEncounters\}/
+        )
     })
 })
