@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close Doctor's Pro's wired-gap across three independently shippable phases: (1) core clinical UI wiring & doc sync, (2) production cron automation, PHI-scrubbed error tracking & smoke tests, and (3) atomic billing/packages/claims, inventory ledger, ANC visits & custom form builder.
+**Goal:** Close Doctor's Pro's wired-gap and launch SaaS growth across four independently shippable phases: (1) core clinical UI wiring & doc sync, (2) production cron automation, PHI-scrubbed error tracking & smoke tests, (3) atomic billing/packages/claims, inventory ledger, ANC visits & custom form builder, and (4) public `/#pricing`, `/pricing`, `/faq`, direct UPI/UTR payments, ECDSA-signed license/subscription activation, operator approval console & expiry reminders.
 
-**Architecture:** Reuse the existing Next.js 16 App Router + Server Actions + Supabase PostgreSQL 17 architecture (`requireClinicContext`, Zod, `logAuditEvent`, forward-only migrations). Each phase is an independent vertical slice ending with unit/contract tests (`node --test`), typecheck, lint, and production build. Because the three phases are independent subsystems, execute one phase at a time (or split a phase into its own PR/branch).
+**Architecture:** Reuse the existing Next.js 16 App Router + Server Actions + Supabase PostgreSQL 17 architecture (`requireClinicContext`, Zod, `logAuditEvent`, `PublicInfoShell`, `src/lib/public-pages.ts`, `src/lib/whatsapp.ts`, native `node:crypto`, forward-only migrations). Each phase is an independent vertical slice ending with unit/contract tests (`node --test`), typecheck, lint, and production build. Because the four phases are independent subsystems, execute one phase at a time (or split a phase into its own PR/branch).
 
 **Tech Stack:** Next.js `16.1.6`, React `19.2.3`, TypeScript `5.x` strict, Tailwind CSS `4.x`, shadcn/ui, Supabase PostgreSQL 17, Zod `4.3.6`, Node `>= 24.15.0` (`node:test`), plus `@sentry/nextjs` (Phase 2) and `@playwright/test` devDependency (Phase 2).
 
@@ -27,6 +27,8 @@
 3. **Cron endpoint missing/wrong `CRON_SECRET` or double-run same day** — `POST /api/cron/reminders` with unset `CRON_SECRET` returns `503`; wrong/missing bearer token returns `401`; repeating the call on the same day does not re-remind already-reminded rows or leak patient names/phones in the response (pinned in Task 4).
 4. **Concurrent or negative split payments / package session over-consumption / negative stock** — Overpaying past invoice balance (without `is_refund`), consuming a session when `sessions_used >= sessions_total` or `status !== 'active'`, or dispensing more stock than available must fail atomically with zero partial writes (pinned in Tasks 6, 7, 8).
 5. **Custom form definition XSS / invalid field schema** — Creating a custom form with unsupported field types, duplicate keys, empty options for `select`, or prototype-polluting keys (`__proto__`, `constructor`, `prototype`) must be rejected by Zod validation before save and safely rendered as React text (pinned in Task 10).
+6. **SaaS pricing/coupon tampering & duplicate UTR replay** — Submitting modified client prices, expired/maxed coupons, or an already-used `utr_number` must be rejected server-side / by unique constraint in PostgreSQL (pinned in Tasks 11, 13, 14).
+7. **Clinic owner self-approval / forged license key / hard lockout** — A `clinic_owner` must never be able to approve their own `subscription_orders` row, insert `clinic_licenses`, or tamper with an ECDSA-signed key payload; an expired clinic must degrade to read-only grace mode keeping clinical reads and CSV exports intact (pinned in Tasks 11, 12, 14, 15).
 
 ---
 
@@ -63,6 +65,21 @@
   - Create: `src/components/settings/CustomFormsBuilder.tsx`
   - Modify: `src/app/(dashboard)/settings/page.tsx` and `src/components/encounters/EncounterWorkspaceClient.tsx` (render active `custom_form_definitions` via existing `DynamicFieldRenderer`)
   - Test: `tests/phase3-revenue-inventory-forms.test.ts`
+- **Phase 4 (SaaS Growth, Direct UPI/UTR Payments, Subscription Activation & `/faq`):**
+  - Create: `supabase/migrations/20261241_phase4_saas_subscriptions_and_licenses.sql` (`subscription_plans`, `subscription_coupons`, `clinic_subscriptions`, `subscription_orders`, `clinic_licenses`, RLS, atomic approval & activation RPCs)
+  - Modify: `tests/db-security-integration.sql` (assert SaaS RLS & anti-self-approval invariants)
+  - Create: `src/lib/licensing/ecdsa-license.ts` (native `node:crypto` ECDSA P-256 + SHA-256 sign/verify + `LicenseVerifier` interface for optional future ARS adapter)
+  - Create: `src/lib/licensing/subscription-policy.ts` (pure plan math with 18% GST, coupon calculation, expiry/grace-mode state evaluator)
+  - Create: `src/lib/faq-data.ts` (structured FAQ items & `FAQPage` JSON-LD generator)
+  - Create: `src/components/landing/PricingSection.tsx` (filter tabs, coupon bar, GST transparency, 3-tier grid, WhatsApp-linked order modal)
+  - Modify: `src/lib/public-pages.ts` (register `/pricing` and `/faq`), `src/components/landing/LandingNavbar.tsx`, `src/app/page.tsx` (mount `#pricing`)
+  - Create: `src/app/pricing/page.tsx`, `src/app/faq/page.tsx`
+  - Create: `src/actions/subscriptions.ts` (public plan listing/coupon check, clinic owner order & UTR submission, manual key activation, transfer request)
+  - Create: `src/actions/platform-admin.ts` (`PLATFORM_ADMIN_EMAILS`-gated list/approve/reject/revoke/transfer actions using `SUPABASE_SERVICE_ROLE_KEY`)
+  - Create: `src/components/settings/SubscriptionManager.tsx`, `src/app/(dashboard)/settings/subscription/page.tsx`, `src/components/app/SubscriptionBanner.tsx`
+  - Create: `src/components/admin/SubscriptionAdminClient.tsx`, `src/app/admin/subscriptions/page.tsx`
+  - Modify: `src/app/(dashboard)/layout.tsx` (render renewal/grace banner), `src/lib/notifications/reminder-dispatcher.ts` & `src/app/api/cron/reminders/route.ts` (add `7/3/1`-day expiry reminder scan), `.env.example`
+  - Test: `tests/phase4-saas-licensing-and-faq.test.ts`
 
 ---
 
@@ -371,4 +388,188 @@
   ```bash
   git add src/actions/custom-forms.ts src/components/settings/CustomFormsBuilder.tsx "src/app/(dashboard)/settings/page.tsx" src/components/encounters/EncounterWorkspaceClient.tsx tests/phase3-revenue-inventory-forms.test.ts
   git commit -m "Add custom form builder and encounter runtime rendering"
+  ```
+
+---
+
+## Phase 4 — SaaS Growth, Direct UPI/UTR Payments, Subscription Activation & `/faq`
+
+> **References:** Payment UX mirrors `https://akai-school-management-system.onrender.com/#pricing` (zero-gateway direct UPI QR/VPA + UTR, `All`/`Monthly`/`6-Month`/`Yearly`, coupon bar, `+ 18% GST`, WhatsApp delivery, `7/3/1`-day reminders). Because `https://arslicence.pages.dev/` sits behind Cloudflare Access, licensing is built self-contained in Supabase with a pluggable `LicenseVerifier` interface ready for an external ARS adapter later.
+
+### Task 11: Migration `20261241_phase4_saas_subscriptions_and_licenses.sql` & DB Security Assertions
+
+**Files:**
+- Create: `supabase/migrations/20261241_phase4_saas_subscriptions_and_licenses.sql`
+- Modify: `tests/db-security-integration.sql`
+- Test: `tests/phase4-saas-licensing-and-faq.test.ts`
+
+**Interfaces:**
+- Produces:
+  - Tables: `subscription_plans` (public `SELECT` where `is_active = true`), `subscription_coupons` (no public/authenticated `SELECT`, `service_role` only), `clinic_subscriptions` (`clinic_owner`/`clinic_admin` `SELECT` own clinic; writes `service_role`/RPC only), `subscription_orders` (`clinic_owner`/`clinic_admin` `SELECT` own clinic; unique normalized `utr_number` partial index; status transitions & approvals `service_role` only), `clinic_licenses` (`clinic_owner`/`clinic_admin` `SELECT` own clinic; inserts/revocations `service_role` only).
+  - Starter seed rows in `subscription_plans` (`starter-monthly` 30d, `growth-6-month` 183d, `clinic-annual` 365d; `gst_percent = 18`; configurable quotas).
+  - RPC `approve_subscription_order_atomic(p_order_id UUID, p_actor_email TEXT, p_key_id TEXT, p_payload JSONB, p_signature_b64 TEXT) RETURNS JSONB` (`service_role`-only: locks order `FOR UPDATE`, rejects non-`utr_submitted`, increments coupon redemptions safely, extends `clinic_subscriptions.expires_at` from `GREATEST(now(), expires_at)`, inserts `clinic_licenses`).
+  - `REVOKE EXECUTE` on approval RPC from `PUBLIC, anon, authenticated`.
+
+- [ ] **Step 1: Write failing static migration contract tests in `tests/phase4-saas-licensing-and-faq.test.ts` and SQL checks in `tests/db-security-integration.sql`**
+  Verify: RLS enabled on all 5 tables; `subscription_coupons` has no `anon`/`authenticated` `SELECT` policy; `clinic_licenses` and `approve_subscription_order_atomic` cannot be written/executed by `anon` or `authenticated`; partial unique index protects `utr_number` from replay.
+- [ ] **Step 2: Run test to verify it fails**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: FAIL.
+- [ ] **Step 3: Write `supabase/migrations/20261241_phase4_saas_subscriptions_and_licenses.sql`**
+- [ ] **Step 4: Run contract test**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: PASS.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add supabase/migrations/20261241_phase4_saas_subscriptions_and_licenses.sql tests/db-security-integration.sql tests/phase4-saas-licensing-and-faq.test.ts
+  git commit -m "Add phase 4 SaaS subscription, order, coupon, and license schema"
+  ```
+
+### Task 12: ECDSA P-256 License Engine, GST/Coupon Math & Read-Only Grace Policy
+
+**Files:**
+- Create: `src/lib/licensing/ecdsa-license.ts`
+- Create: `src/lib/licensing/subscription-policy.ts`
+- Test: `tests/phase4-saas-licensing-and-faq.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `LicensePayload`, `LicenseVerifier` interface (`verify(token: string, expectedInstallationId: string): Promise<LicenseVerifyResult>`)
+  - `canonicalizeLicensePayload(payload: LicensePayload): string`
+  - `signLicensePayload(payload: LicensePayload, privateKeyPem: string): string` (Node `node:crypto` ECDSA P-256 + SHA-256)
+  - `verifyLocalLicense(token: string, expectedInstallationId: string, publicKeyPem: string, nowIso?: string): LicenseVerifyResult` (fails closed on missing key, invalid base64/JSON, bad signature, `installationId` mismatch, or expired `expiresAt`)
+  - `generateInstallationId(): string` (`DPRO-INST-XXXX-XXXX-XXXX`)
+  - `calculateOrderPricing(basePrice: number, gstPercent: number, coupon?: CouponRule | null): { baseAmount: number; discountAmount: number; taxableAmount: number; gstAmount: number; totalAmount: number }`
+  - `evaluateSubscriptionAccess(sub: SubscriptionSnapshot | null, nowIso?: string): { state: 'trial' | 'active' | 'grace_read_only' | 'expired' | 'suspended'; canWrite: boolean; canRead: boolean; daysRemaining: number | null; shouldPromptRenewal: boolean }` (7-day grace window; `canRead` stays `true` on `grace_read_only` and `expired`)
+
+- [ ] **Step 1: Add failing unit tests using ephemeral `crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' })`**
+  Test valid round-trip sign/verify, tampered payload rejection, wrong `installationId` rejection, expired key rejection, missing public key fail-closed, GST rounding (`₹999 + 18% GST = ₹1,178.82`), flat/percent coupon clamping (`taxableAmount >= 0`), and grace/expired read-only access rules.
+- [ ] **Step 2: Run test to verify it fails**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: FAIL.
+- [ ] **Step 3: Implement `src/lib/licensing/ecdsa-license.ts` and `src/lib/licensing/subscription-policy.ts`**
+- [ ] **Step 4: Run tests and typecheck**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts && npx tsc --noEmit`
+  Expected: PASS.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/lib/licensing/ecdsa-license.ts src/lib/licensing/subscription-policy.ts tests/phase4-saas-licensing-and-faq.test.ts
+  git commit -m "Add ECDSA P-256 license engine, GST pricing math, and grace policy"
+  ```
+
+### Task 13: Public `#pricing` Section, Standalone `/pricing` Page & Public `/faq` Page
+
+**Files:**
+- Create: `src/lib/faq-data.ts`
+- Create: `src/components/landing/PricingSection.tsx`
+- Create: `src/app/pricing/page.tsx`
+- Create: `src/app/faq/page.tsx`
+- Modify: `src/lib/public-pages.ts` (add `/pricing` and `/faq` entries)
+- Modify: `src/components/landing/LandingNavbar.tsx` (add Pricing & FAQ links desktop + mobile)
+- Modify: `src/app/page.tsx` (render `<PricingSection />` before `<FinalCtaBand />`)
+- Test: `tests/phase4-saas-licensing-and-faq.test.ts`
+
+**Interfaces:**
+- Consumes: `PUBLIC_INFO_PAGES` (`src/lib/public-pages.ts`), `PublicInfoShell` (`src/components/public/PublicInfoShell.tsx`), `buildWhatsAppLink` (`src/lib/whatsapp.ts`), `calculateOrderPricing` (`src/lib/licensing/subscription-policy.ts`), active plans loaded server-side from `subscription_plans` (with clean empty-state fallback if DB is unreachable during build).
+- Produces: public `/pricing` (and `/#pricing`) with `All`/`Monthly`/`6-Month`/`Yearly` segmented filter, coupon code input + server validation action call, `+ 18% GST` transparency, highlighted middle tier, and WhatsApp-friendly signup/order modal; public `/faq` grouped into 6 categories with accessible `<details>`/`<summary>` items and `FAQPage` JSON-LD metadata.
+
+- [ ] **Step 1: Add failing contract tests for `/pricing`, `/faq`, `PUBLIC_INFO_PAGES`, and `LandingNavbar`**
+  Verify: `/pricing` and `/faq` are registered in `PUBLIC_INFO_PAGES` (therefore allowlisted in `middleware.ts` and linked in `PublicLinksFooter.tsx`); `FAQ_CATEGORIES` covers Getting Started, Plans & UPI Payments, Subscription Activation & Transfers, Clinical EHR & Specialties, Security & Data Privacy, and Patient Portal & Support; `PricingSection.tsx` contains no hardcoded UPI VPA or private signing key; `faq/page.tsx` escapes JSON-LD safely (`<` replaced with `\u003c`).
+- [ ] **Step 2: Run test to verify it fails**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: FAIL.
+- [ ] **Step 3: Implement `faq-data.ts`, `PricingSection.tsx`, `/pricing`, `/faq`, and update `public-pages.ts`, `LandingNavbar.tsx`, and `src/app/page.tsx`**
+- [ ] **Step 4: Run tests, typecheck, and lint**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts tests/public-pages.test.ts tests/landing-page.test.ts && npx tsc --noEmit && npm run lint`
+  Expected: PASS.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/lib/faq-data.ts src/components/landing/PricingSection.tsx src/app/pricing/page.tsx src/app/faq/page.tsx src/lib/public-pages.ts src/components/landing/LandingNavbar.tsx src/app/page.tsx tests/phase4-saas-licensing-and-faq.test.ts
+  git commit -m "Add public SaaS pricing section, /pricing page, and /faq page"
+  ```
+
+### Task 14: Clinic Subscription Server Actions & `/settings/subscription` Activation UI
+
+**Files:**
+- Create: `src/actions/subscriptions.ts`
+- Create: `src/components/settings/SubscriptionManager.tsx`
+- Create: `src/app/(dashboard)/settings/subscription/page.tsx`
+- Create: `src/components/app/SubscriptionBanner.tsx`
+- Modify: `src/app/(dashboard)/layout.tsx` (display non-blocking renewal/grace banner when `shouldPromptRenewal` is true)
+- Modify: `.env.example` (add optional `SAAS_UPI_VPA`, `SAAS_UPI_PAYEE_NAME`, `SAAS_SUPPORT_WHATSAPP`, `LICENSE_SIGNING_PRIVATE_KEY_PEM`, `LICENSE_SIGNING_PUBLIC_KEY_PEM`, `LICENSE_KEY_ID`, `PLATFORM_ADMIN_EMAILS`, `LICENSE_VERIFIER_MODE`)
+- Test: `tests/phase4-saas-licensing-and-faq.test.ts`
+
+**Interfaces:**
+- Consumes: `requireClinicContext('clinic:manage')`, `calculateOrderPricing`, `verifyLocalLicense`, `buildWhatsAppLink`, `normalizeDialCode`.
+- Produces: `validateCouponPublic`, `createSubscriptionOrder`, `submitOrderUtr`, `activateLicenseKey`, `requestLicenseTransfer`, `getClinicSubscriptionSummary`.
+
+- [ ] **Step 1: Add failing tests for UTR normalization, server-side pricing, and `clinic:manage` guards**
+  Assert: `submitOrderUtr` validates UTR format (`^[A-Z0-9]{8,22}$`), handles unique-violation errors with a sanitized `"This UTR has already been submitted"` message, never trusts client-supplied `total_amount` or `discount_amount`, guards mutations with `requireClinicContext('clinic:manage')`, and `activateLicenseKey` delegates through the `LicenseVerifier` interface and rejects mismatched `installation_id`.
+- [ ] **Step 2: Run test to verify it fails**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: FAIL.
+- [ ] **Step 3: Implement `src/actions/subscriptions.ts`, `SubscriptionManager.tsx`, `/settings/subscription`, `SubscriptionBanner.tsx`, and env docs**
+  Render UPI `upi://pay?pa=...&pn=...&am=...&cu=INR&tn=...` payment details (only when `SAAS_UPI_VPA` is configured; clean fallback instructions otherwise), UTR submission form, WhatsApp click-to-chat button with Installation ID (`DPRO-INST-...`), license key activation input, and transfer/deactivation request box.
+- [ ] **Step 4: Run tests, typecheck, and lint**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts && npx tsc --noEmit && npm run lint`
+  Expected: PASS.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/actions/subscriptions.ts src/components/settings/SubscriptionManager.tsx "src/app/(dashboard)/settings/subscription/page.tsx" src/components/app/SubscriptionBanner.tsx "src/app/(dashboard)/layout.tsx" .env.example tests/phase4-saas-licensing-and-faq.test.ts
+  git commit -m "Add clinic subscription order, UTR submission, and license activation UI"
+  ```
+
+### Task 15: Platform Operator Approval Console (`/admin/subscriptions`)
+
+**Files:**
+- Create: `src/actions/platform-admin.ts`
+- Create: `src/components/admin/SubscriptionAdminClient.tsx`
+- Create: `src/app/admin/subscriptions/page.tsx`
+- Test: `tests/phase4-saas-licensing-and-faq.test.ts`
+
+**Interfaces:**
+- Consumes: `approve_subscription_order_atomic` RPC (Task 11), `signLicensePayload` (Task 12), `SUPABASE_SERVICE_ROLE_KEY`, `PLATFORM_ADMIN_EMAILS`.
+- Produces: `isPlatformAdminEmail(email: string | null | undefined, allowlistEnv: string | undefined): boolean`, `listPendingSubscriptionOrders`, `approveSubscriptionOrder`, `rejectSubscriptionOrder`, `revokeClinicLicense`.
+
+- [ ] **Step 1: Add failing tests for operator allowlist fail-closed behavior**
+  Assert: `isPlatformAdminEmail` returns `false` when `PLATFORM_ADMIN_EMAILS` is unset/empty, performs case-insensitive trimmed exact-match checks, rejects non-allowlisted `clinic_owner` accounts, and `approveSubscriptionOrder` fails closed when `LICENSE_SIGNING_PRIVATE_KEY_PEM` or `SUPABASE_SERVICE_ROLE_KEY` is missing.
+- [ ] **Step 2: Run test to verify it fails**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: FAIL.
+- [ ] **Step 3: Implement `src/actions/platform-admin.ts`, `SubscriptionAdminClient.tsx`, and `/admin/subscriptions/page.tsx`**
+  Return `notFound()` when caller is not an allowlisted platform operator. Log audit events without leaking private keys or raw secrets.
+- [ ] **Step 4: Run tests, typecheck, and lint**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts && npx tsc --noEmit && npm run lint`
+  Expected: PASS.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/actions/platform-admin.ts src/components/admin/SubscriptionAdminClient.tsx src/app/admin/subscriptions/page.tsx tests/phase4-saas-licensing-and-faq.test.ts
+  git commit -m "Add platform operator subscription UTR approval console"
+  ```
+
+### Task 16: Subscription Expiry Reminders (`7/3/1` Days) & Final Docs Sync
+
+**Files:**
+- Modify: `src/lib/notifications/reminder-dispatcher.ts`
+- Modify: `src/app/api/cron/reminders/route.ts`
+- Modify: `DoctorsPro.md`, `README.md`, `CHANGELOG.md`
+- Test: `tests/phase4-saas-licensing-and-faq.test.ts`
+
+**Interfaces:**
+- Consumes: `clinic_subscriptions` (`expires_at`, `status`), Phase 2 `POST /api/cron/reminders`.
+- Produces: `findExpiringSubscriptions(subs, nowIso)` matching exact `7`, `3`, and `1`-day remaining buckets; `POST /api/cron/reminders` response includes `expiringSubscriptionsFound: number` (zero PHI / zero clinic emails).
+
+- [ ] **Step 1: Add failing unit tests for `7/3/1`-day expiry bucket matching**
+  Verify: matches subscriptions expiring in 7, 3, and 1 days; excludes suspended/expired or 10-day-remaining subscriptions; cron JSON response stays aggregate-only.
+- [ ] **Step 2: Run test to verify it fails**
+  Run: `node --test tests/phase4-saas-licensing-and-faq.test.ts`
+  Expected: FAIL.
+- [ ] **Step 3: Extend reminder dispatcher & cron route, then sync `DoctorsPro.md`, `README.md`, and `CHANGELOG.md`**
+- [ ] **Step 4: Run full verification suite**
+  Run: `npm test && npx tsc --noEmit && npm run lint && npm run build`
+  Expected: All pass with 0 errors.
+- [ ] **Step 5: Commit**
+  ```bash
+  git add src/lib/notifications/reminder-dispatcher.ts src/app/api/cron/reminders/route.ts DoctorsPro.md README.md CHANGELOG.md tests/phase4-saas-licensing-and-faq.test.ts
+  git commit -m "Add 7/3/1-day subscription expiry reminders and sync SaaS docs"
   ```
