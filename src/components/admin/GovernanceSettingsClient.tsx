@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import {
     AlertTriangle,
     Check,
@@ -172,6 +172,19 @@ export function GovernanceSettingsClient({
     const [keyToRetire, setKeyToRetire] = useState<LicenseSigningKeyDTO | null>(null)
     const [copiedChecklist, setCopiedChecklist] = useState(false)
     const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null)
+    const checklistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const fingerprintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    useEffect(() => {
+        return () => {
+            if (checklistTimerRef.current) {
+                clearTimeout(checklistTimerRef.current)
+            }
+            if (fingerprintTimerRef.current) {
+                clearTimeout(fingerprintTimerRef.current)
+            }
+        }
+    }, [])
 
     const currentAal = adminsOverview.currentOperator.aal?.trim().toLowerCase() ?? null
     const isCurrentAal2 = currentAal === 'aal2'
@@ -251,6 +264,9 @@ export function GovernanceSettingsClient({
             if (refreshed.success) {
                 setAdminsOverview(refreshed.data)
                 setAdminsError(null)
+            } else {
+                setAdminsError(refreshed.error)
+                toast.warning(`Saved, but unable to refresh operator roster: ${refreshed.error}`)
             }
         })
     }
@@ -270,6 +286,9 @@ export function GovernanceSettingsClient({
             if (refreshed.success) {
                 setAdminsOverview(refreshed.data)
                 setAdminsError(null)
+            } else {
+                setAdminsError(refreshed.error)
+                toast.warning(`Removed, but unable to refresh operator roster: ${refreshed.error}`)
             }
         })
     }
@@ -306,6 +325,9 @@ export function GovernanceSettingsClient({
             if (refreshed.success) {
                 setKeysOverview(refreshed.data)
                 setKeysError(null)
+            } else {
+                setKeysError(refreshed.error)
+                toast.warning(`Registered, but unable to refresh keyring: ${refreshed.error}`)
             }
         })
     }
@@ -325,6 +347,9 @@ export function GovernanceSettingsClient({
             if (refreshed.success) {
                 setKeysOverview(refreshed.data)
                 setKeysError(null)
+            } else {
+                setKeysError(refreshed.error)
+                toast.warning(`Updated, but unable to refresh keyring: ${refreshed.error}`)
             }
         })
     }
@@ -341,7 +366,10 @@ export function GovernanceSettingsClient({
             await navigator.clipboard.writeText(ROLLOVER_CHECKLIST)
             setCopiedChecklist(true)
             toast.success('Rollover checklist copied')
-            setTimeout(() => setCopiedChecklist(false), 2000)
+            if (checklistTimerRef.current) {
+                clearTimeout(checklistTimerRef.current)
+            }
+            checklistTimerRef.current = setTimeout(() => setCopiedChecklist(false), 2000)
         } catch {
             toast.error('Unable to copy checklist')
         }
@@ -353,7 +381,13 @@ export function GovernanceSettingsClient({
             await navigator.clipboard.writeText(fingerprint)
             setCopiedKeyId(keyId)
             toast.success('Fingerprint copied')
-            setTimeout(() => setCopiedKeyId((prev) => (prev === keyId ? null : prev)), 2000)
+            if (fingerprintTimerRef.current) {
+                clearTimeout(fingerprintTimerRef.current)
+            }
+            fingerprintTimerRef.current = setTimeout(
+                () => setCopiedKeyId((prev) => (prev === keyId ? null : prev)),
+                2000,
+            )
         } catch {
             toast.error('Unable to copy fingerprint')
         }
@@ -453,7 +487,7 @@ export function GovernanceSettingsClient({
                     </div>
                 )}
 
-                {!adminsOverview.tableAvailable && (
+                {!adminsOverview.tableAvailable && !adminsError && (
                     <div
                         role="alert"
                         className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"
@@ -593,6 +627,7 @@ export function GovernanceSettingsClient({
                                                             type="button"
                                                             variant="ghost"
                                                             size="sm"
+                                                            disabled={isPending}
                                                             aria-label={`Edit operator ${row.email}`}
                                                             onClick={() => openEditAdminDialog(row)}
                                                         >
@@ -602,6 +637,7 @@ export function GovernanceSettingsClient({
                                                             type="button"
                                                             variant="ghost"
                                                             size="sm"
+                                                            disabled={isPending}
                                                             aria-label={`Remove operator ${row.email}`}
                                                             className="text-destructive hover:text-destructive"
                                                             onClick={() => setAdminToRemove(row)}
@@ -758,7 +794,7 @@ export function GovernanceSettingsClient({
                     </div>
                 )}
 
-                {!keysOverview.tableAvailable && (
+                {!keysOverview.tableAvailable && !keysError && (
                     <div
                         role="alert"
                         className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200"

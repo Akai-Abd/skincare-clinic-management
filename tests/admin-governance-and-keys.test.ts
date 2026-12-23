@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPublicKey, generateKeyPairSync } from 'node:crypto'
+import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
@@ -11,7 +11,12 @@ import {
     type LicensePayload,
     type LicenseVerificationKeyEntry,
 } from '../src/lib/licensing/ecdsa-license.ts'
-import { checkEcdsaKeyPairMatch } from '../src/lib/licensing/key-pair-check.ts'
+import {
+    buildMergedVerificationKeyring,
+    checkEcdsaKeyPairMatch,
+    loadKeyringVerifier,
+    parseAndNormalizeEcdsaP256PublicKey,
+} from '../src/lib/licensing/key-pair-check.ts'
 import {
     registerPublicKeySchema,
     updateKeyStatusSchema,
@@ -87,14 +92,19 @@ describe('Task 7: admin-governance.ts server action contracts', () => {
         assert.match(src, /You cannot deactivate or demote your own super_admin account\./)
         assert.match(src, /You cannot remove your own active super_admin account\./)
 
-        // Real ECDSA P-256 public key validation via node:crypto + terminal retired guard
-        assert.match(src, /createPublicKey\(normalized\)/)
-        assert.match(src, /asymmetricKeyType !== 'ec'/)
-        assert.match(src, /namedCurve !== 'prime256v1'/)
+        // Real ECDSA P-256 public key validation via shared node:crypto helper + terminal retired guard
+        assert.match(src, /parseAndNormalizeEcdsaP256PublicKey\(/)
+        assert.match(src, /deriveSpkiDerFromPrivatePem\(/)
+        assert.match(src, /deriveSpkiDerFromPublicPem\(/)
         assert.match(src, /timingSafeEqual\(/)
         assert.match(src, /checkEcdsaKeyPairMatch\(/)
         assert.match(src, /Retired keys cannot be reactivated/)
         assert.match(src, /\.neq\('status',\s*'retired'\)/)
+
+        // Uses insert (not silent upsert overwrite) when id is omitted and rejects duplicate email
+        assert.match(src, /\.from\('platform_admins'\)\.insert\(/)
+        assert.doesNotMatch(src, /\.upsert\(/)
+        assert.match(src, /An operator with that email already exists\./)
 
         // Missing-relation graceful fallback, audit events, and revalidation
         assert.match(src, /isMissingRelationError\(/)
@@ -163,7 +173,7 @@ describe('Task 7: admin-governance.ts server action contracts', () => {
         assert.equal(updateKeyStatusSchema.safeParse({ keyId: 'dpro-key-1', status: 'deleted' }).success, false)
     })
 
-    it('should match P-256 key pairs accurately and reject P-384 and RSA keys', () => {
+    it('should validate P-256 public keys and reject P-384, RSA, private keys, and malformed PEMs', () => {
         const p256 = generateKeyPairSync('ec', {
             namedCurve: 'prime256v1',
             publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -180,6 +190,7 @@ describe('Task 7: admin-governance.ts server action contracts', () => {
             privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
         })
 
+        // checkEcdsaKeyPairMatch checks
         assert.deepEqual(checkEcdsaKeyPairMatch(p256.privateKey, p256.publicKey), {
             configured: true,
             matches: true,
@@ -193,13 +204,27 @@ describe('Task 7: admin-governance.ts server action contracts', () => {
             matches: false,
         })
 
-        const p256Obj = createPublicKey(p256.publicKey)
-        const p384Obj = createPublicKey(p384.publicKey)
-        const rsaObj = createPublicKey(rsa.publicKey)
-        assert.equal(p256Obj.asymmetricKeyType, 'ec')
-        assert.equal(p256Obj.asymmetricKeyDetails?.namedCurve, 'prime256v1')
-        assert.notEqual(p384Obj.asymmetricKeyDetails?.namedCurve, 'prime256v1')
-        assert.notEqual(rsaObj.asymmetricKeyType, 'ec')
+        // parseAndNormalizeEcdsaP256PublicKey accepts valid P-256 (including escaped \n)
+        const escapedPem = p256.publicKey.replace(/\n/g, '\\n')
+        const parsedValid = parseAndNormalizeEcdsaP256PublicKey(escapedPem)
+        assert.equal(parsedValid.ok, true)
+        if (parsedValid.ok) {
+            assert.match(parsedValid.spkiPem, /^-----BEGIN PUBLIC KEY-----\n/)
+            assert.match(parsedValid.fingerprintSha256, /^[0-9A-F]{64}$/)
+            assert.ok(parsedValid.spkiDer.length > 0)
+        }
+
+        // Rejects P-384, RSA, private keys, empty, and malformed PEMs
+        assert.equal(parseAndNormalizeEcdsaP256PublicKey(p384.publicKey).ok, false)
+        assert.equal(parseAndNormalizeEcdsaP256PublicKey(rsa.publicKey).ok, false)
+        assert.equal(parseAndNormalizeEcdsaP256PublicKey(p256.privateKey).ok, false)
+        assert.equal(parseAndNormalizeEcdsaP256PublicKey('').ok, false)
+        assert.equal(
+            parseAndNormalizeEcdsaP256PublicKey(
+                '-----BEGIN PUBLIC KEY-----\nnot-valid-base64\n-----END PUBLIC KEY-----',
+            ).ok,
+            false,
+        )
     })
 })
 
@@ -261,7 +286,100 @@ describe('Task 7: keyring verification and subscriptions.ts wiring', () => {
         )
     })
 
-    it('should wire resolveLicenseVerifierWithKeyring into src/actions/subscriptions.ts cleanly', () => {
+    it('should fail closed on DB errors/exceptions and only fall back to env key when table is missing', async () => {
+        const key1 = generateKeyPairSync('ec', {
+            namedCurve: 'prime256v1',
+            publicKeyEncoding: { type: 'spki', format: 'pem' },
+            privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        })
+        const key2 = generateKeyPairSync('ec', {
+            namedCurve: 'prime256v1',
+            publicKeyEncoding: { type: 'spki', format: 'pem' },
+            privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        })
+        const payload1 = buildSamplePayload('dpro-key-1')
+        const token1 = formatLicenseToken(payload1, signLicensePayload(payload1, key1.privateKey))
+        const payload2 = buildSamplePayload('dpro-key-2')
+        const token2 = formatLicenseToken(payload2, signLicensePayload(payload2, key2.privateKey))
+
+        // (a) Missing table (42P01 & PGRST205) falls back cleanly to env key
+        for (const code of ['42P01', 'PGRST205']) {
+            const missingRes = await loadKeyringVerifier({
+                fetchKeys: async () => ({ data: null, error: { code, message: 'missing table' } }),
+                envKeyId: 'dpro-key-1',
+                envPublicKeyPem: key1.publicKey,
+            })
+            assert.equal(missingRes.ok, true, `Expected fallback for ${code}`)
+            if (missingRes.ok) {
+                assert.equal((await missingRes.verifier.verify(token1, payload1.installationId)).ok, true)
+            }
+        }
+
+        // (b) Non-missing-relation DB error fails closed (never resurrects env key)
+        const loggedEvents: Array<{ event: string; code?: string | null }> = []
+        const dbErrRes = await loadKeyringVerifier({
+            fetchKeys: async () => ({ data: null, error: { code: '57014', message: 'statement timeout' } }),
+            envKeyId: 'dpro-key-1',
+            envPublicKeyPem: key1.publicKey,
+            onError: (event, code) => loggedEvents.push({ event, code }),
+        })
+        assert.deepEqual(dbErrRes, {
+            ok: false,
+            error: 'License verification keyring is temporarily unavailable',
+        })
+        assert.equal(loggedEvents.length, 1)
+        assert.equal(loggedEvents[0]?.event, 'license_keyring_load_failed')
+        assert.equal(loggedEvents[0]?.code, '57014')
+
+        // (b2) Thrown exception fails closed
+        const thrownRes = await loadKeyringVerifier({
+            fetchKeys: async () => {
+                throw new Error('network outage')
+            },
+            envKeyId: 'dpro-key-1',
+            envPublicKeyPem: key1.publicKey,
+            onError: (event, code) => loggedEvents.push({ event, code }),
+        })
+        assert.deepEqual(thrownRes, {
+            ok: false,
+            error: 'License verification keyring is temporarily unavailable',
+        })
+        assert.equal(loggedEvents[1]?.event, 'license_keyring_load_exception')
+
+        // (c) DB retired row blocks env fallback for the same keyId even with matching PEM
+        const merged = buildMergedVerificationKeyring({
+            dbRows: [
+                { key_id: 'dpro-key-1', public_key_pem: key1.publicKey, status: 'retired' },
+                { key_id: 'dpro-key-2', public_key_pem: key2.publicKey, status: 'active' },
+            ],
+            envKeyId: 'dpro-key-1',
+            envPublicKeyPem: key1.publicKey,
+        })
+        assert.equal(merged.filter((entry) => entry.keyId === 'dpro-key-1').length, 1)
+        assert.equal(merged.find((entry) => entry.keyId === 'dpro-key-1')?.status, 'retired')
+
+        const retiredLoaded = await loadKeyringVerifier({
+            fetchKeys: async () => ({
+                data: [
+                    { key_id: 'dpro-key-1', public_key_pem: key1.publicKey, status: 'retired' },
+                    { key_id: 'dpro-key-2', public_key_pem: key2.publicKey, status: 'active' },
+                ],
+                error: null,
+            }),
+            envKeyId: 'dpro-key-1',
+            envPublicKeyPem: key1.publicKey,
+        })
+        assert.equal(retiredLoaded.ok, true)
+        if (retiredLoaded.ok) {
+            assert.deepEqual(await retiredLoaded.verifier.verify(token1, payload1.installationId), {
+                ok: false,
+                reason: 'invalid_signature',
+            })
+            assert.equal((await retiredLoaded.verifier.verify(token2, payload2.installationId)).ok, true)
+        }
+    })
+
+    it('should wire loadKeyringVerifier into src/actions/subscriptions.ts cleanly', () => {
         const src = readRepoFile('src/actions/subscriptions.ts')
         assert.doesNotMatch(src, /export function /)
         assert.doesNotMatch(src, /export const /)
@@ -271,14 +389,14 @@ describe('Task 7: keyring verification and subscriptions.ts wiring', () => {
         assert.match(src, /LICENSE_SIGNING_PUBLIC_KEY_PEM/)
         assert.match(src, /createLocalLicenseVerifier\(/)
 
-        // Adds rotation-aware keyring loader
+        // Single keyring loader call inside activateLicenseKey (no redundant pre-check)
         assert.match(src, /async function resolveLicenseVerifierWithKeyring\(/)
+        assert.match(src, /return loadKeyringVerifier\(/)
         assert.match(src, /await resolveLicenseVerifierWithKeyring\(serviceSupabase\)/)
         assert.match(src, /\.from\('license_signing_keys'\)/)
         assert.match(src, /\.in\('status',\s*\['active',\s*'retiring',\s*'retired'\]\)/)
-        assert.match(src, /isMissingRelationError\(error\)/)
-        assert.match(src, /envPublicKeyPem && !seenKeyIds\.has\(envKeyId\)/)
-        assert.match(src, /createKeyringLicenseVerifier\(keyring\)/)
+        const resolveCalls = src.match(/=\s*resolveLicenseVerifier\(\)/g) ?? []
+        assert.equal(resolveCalls.length, 1, 'Expected single resolveLicenseVerifier() call inside resolveLicenseVerifierWithKeyring')
     })
 })
 
@@ -308,9 +426,14 @@ describe('Task 7: /admin/settings page and GovernanceSettingsClient UI contracts
         assert.doesNotMatch(client, /Date\.now\(\)/)
         assert.doesNotMatch(client, /new Date\(\)/)
 
-        // Two tabs + key controls
+        // Two tabs + key controls + minor hygiene fixes
         assert.match(client, /Admin Roles &amp; MFA/)
         assert.match(client, /License Key Rotation/)
+        assert.match(client, /!adminsOverview\.tableAvailable && !adminsError/)
+        assert.match(client, /!keysOverview\.tableAvailable && !keysError/)
+        assert.match(client, /toast\.warning\(/)
+        assert.match(client, /clearTimeout\(checklistTimerRef\.current\)/)
+        assert.match(client, /clearTimeout\(fingerprintTimerRef\.current\)/)
         assert.match(client, /AlertDialog/)
         assert.match(client, /overflow-x-auto/)
         assert.match(client, /aria-label=/)

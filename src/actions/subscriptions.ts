@@ -7,14 +7,12 @@ import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
 import {
-    createKeyringLicenseVerifier,
     createLocalLicenseVerifier,
     generateInstallationId,
     parseLicenseToken,
-    type LicenseVerificationKeyEntry,
     type LicenseVerifier,
 } from '@/lib/licensing/ecdsa-license'
-import { isMissingRelationError } from '@/lib/auth/admin-query-helpers'
+import { loadKeyringVerifier, normalizePemEnv } from '@/lib/licensing/key-pair-check'
 import {
     calculateOrderPricing,
     evaluateSubscriptionAccess,
@@ -66,11 +64,6 @@ function logSubError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
 
-function normalizePemEnv(raw: string | undefined): string {
-    if (!raw) return ''
-    return raw.trim().replace(/\\n/g, '\n')
-}
-
 function resolveLicenseVerifier():
     | { ok: true; verifier: LicenseVerifier }
     | { ok: false; error: string } {
@@ -85,15 +78,10 @@ function resolveLicenseVerifier():
     return { ok: true, verifier: createLocalLicenseVerifier(publicKeyPem) }
 }
 
-function isValidKeyStatus(value: unknown): value is 'active' | 'retiring' | 'retired' {
-    return value === 'active' || value === 'retiring' || value === 'retired'
-}
-
 /**
- * Loads the DB `license_signing_keys` keyring (including explicitly `retired` entries
- * so env fallback can never resurrect a retired key_id), merges env
- * `LICENSE_SIGNING_PUBLIC_KEY_PEM` when its key_id is absent from DB, and returns a
- * rotation-aware verifier. Gracefully skips when the table is not yet migrated.
+ * Loads the DB `license_signing_keys` keyring and merges env
+ * `LICENSE_SIGNING_PUBLIC_KEY_PEM` only when the table is missing or its `key_id`
+ * is absent from DB. Fails closed on DB errors/exceptions.
  */
 async function resolveLicenseVerifierWithKeyring(
     serviceSupabase: SupabaseClient,
@@ -106,53 +94,16 @@ async function resolveLicenseVerifierWithKeyring(
     const envPublicKeyPem = normalizePemEnv(process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM)
     const envKeyId = process.env.LICENSE_KEY_ID?.trim() || DEFAULT_LICENSE_KEY_ID
 
-    const keyring: LicenseVerificationKeyEntry[] = []
-    const seenKeyIds = new Set<string>()
-    let dbReadSucceeded = false
-
-    try {
-        const { data, error } = await serviceSupabase
-            .from('license_signing_keys')
-            .select('key_id, public_key_pem, status')
-            .in('status', ['active', 'retiring', 'retired'])
-
-        if (error) {
-            if (!isMissingRelationError(error)) {
-                logSubError('license_keyring_load_failed', error.code)
-            }
-        } else {
-            dbReadSucceeded = true
-            for (const row of data ?? []) {
-                const keyId = typeof row.key_id === 'string' ? row.key_id.trim() : ''
-                const publicKeyPem =
-                    typeof row.public_key_pem === 'string' ? normalizePemEnv(row.public_key_pem) : ''
-                const status = isValidKeyStatus(row.status) ? row.status : null
-                if (!keyId || !status) continue
-                seenKeyIds.add(keyId)
-                keyring.push({
-                    keyId,
-                    publicKeyPem,
-                    status,
-                })
-            }
-        }
-    } catch {
-        logSubError('license_keyring_load_exception')
-    }
-
-    if (envPublicKeyPem && !seenKeyIds.has(envKeyId)) {
-        keyring.push({
-            keyId: envKeyId,
-            publicKeyPem: envPublicKeyPem,
-            status: 'active',
-        })
-    }
-
-    if (keyring.length === 0 && !dbReadSucceeded) {
-        return base
-    }
-
-    return { ok: true, verifier: createKeyringLicenseVerifier(keyring) }
+    return loadKeyringVerifier({
+        fetchKeys: () =>
+            serviceSupabase
+                .from('license_signing_keys')
+                .select('key_id, public_key_pem, status')
+                .in('status', ['active', 'retiring', 'retired']),
+        envKeyId,
+        envPublicKeyPem,
+        onError: logSubError,
+    })
 }
 
 function getUpiConfig(): UpiConfigDTO {
@@ -789,11 +740,6 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
             success: false as const,
             error: parsed.error.issues[0]?.message || 'Enter a valid license key',
         }
-    }
-
-    const baseVerifierResolution = resolveLicenseVerifier()
-    if (!baseVerifierResolution.ok) {
-        return { success: false as const, error: baseVerifierResolution.error }
     }
 
     const serviceSupabase = getServiceSupabase()

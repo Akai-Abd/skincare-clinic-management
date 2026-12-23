@@ -1,6 +1,6 @@
 'use server'
 
-import { createHash, createPrivateKey, createPublicKey, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
@@ -8,7 +8,13 @@ import { isMissingRelationError } from '@/lib/auth/admin-query-helpers'
 import { evaluateAal2Requirement, type PlatformAdminRole } from '@/lib/auth/admin-rbac'
 import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
 import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
-import { checkEcdsaKeyPairMatch } from '@/lib/licensing/key-pair-check'
+import {
+    checkEcdsaKeyPairMatch,
+    deriveSpkiDerFromPrivatePem,
+    deriveSpkiDerFromPublicPem,
+    normalizePemEnv,
+    parseAndNormalizeEcdsaP256PublicKey,
+} from '@/lib/licensing/key-pair-check'
 import {
     registerPublicKeySchema,
     updateKeyStatusSchema,
@@ -80,11 +86,6 @@ function logGovernanceError(event: string, code?: string | null): void {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
 
-function normalizePemEnv(raw: string | undefined): string {
-    if (!raw) return ''
-    return raw.trim().replace(/\\n/g, '\n')
-}
-
 function countEnvAdminEmails(rawAllowlist: string | undefined): number {
     if (typeof rawAllowlist !== 'string') return 0
     return new Set(
@@ -117,98 +118,11 @@ function mapPlatformAdminRow(row: Record<string, unknown>): PlatformAdminRowDTO 
     }
 }
 
-function deriveSpkiDerFromPublicPem(rawPem: string): Buffer | null {
-    const normalized = normalizePemEnv(rawPem)
-    if (!normalized || /private\s+key/i.test(normalized)) {
-        return null
-    }
-    try {
-        const keyObject = createPublicKey(normalized)
-        if (
-            keyObject.type !== 'public' ||
-            keyObject.asymmetricKeyType !== 'ec' ||
-            keyObject.asymmetricKeyDetails?.namedCurve !== 'prime256v1'
-        ) {
-            return null
-        }
-        return keyObject.export({ type: 'spki', format: 'der' })
-    } catch {
-        return null
-    }
-}
-
-function deriveSpkiDerFromPrivatePem(rawPem: string): Buffer | null {
-    const normalized = normalizePemEnv(rawPem)
-    if (!normalized) {
-        return null
-    }
-    try {
-        const privateKey = createPrivateKey(normalized)
-        if (
-            privateKey.asymmetricKeyType !== 'ec' ||
-            privateKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1'
-        ) {
-            return null
-        }
-        const derivedPublic = createPublicKey(privateKey)
-        return derivedPublic.export({ type: 'spki', format: 'der' })
-    } catch {
-        return null
-    }
-}
-
 function buffersEqualSafe(left: Buffer | null, right: Buffer | null): boolean {
     if (!left || !right || left.length !== right.length) {
         return false
     }
     return timingSafeEqual(left, right)
-}
-
-function parseAndNormalizeEcdsaP256PublicKey(
-    rawPem: string,
-):
-    | { ok: true; spkiPem: string; spkiDer: Buffer; fingerprintSha256: string }
-    | { ok: false; error: string } {
-    const normalized = normalizePemEnv(rawPem)
-    if (!normalized) {
-        return { ok: false, error: 'Public key PEM is required' }
-    }
-    if (/private\s+key/i.test(normalized)) {
-        return {
-            ok: false,
-            error: 'Private keys are not allowed; provide a public key PEM only',
-        }
-    }
-    if (
-        !normalized.includes('-----BEGIN PUBLIC KEY-----') ||
-        !normalized.includes('-----END PUBLIC KEY-----')
-    ) {
-        return { ok: false, error: 'Provide a valid PEM-encoded SPKI public key' }
-    }
-    try {
-        const keyObject = createPublicKey(normalized)
-        if (keyObject.type !== 'public') {
-            return { ok: false, error: 'Only SPKI public keys are allowed' }
-        }
-        if (keyObject.asymmetricKeyType !== 'ec') {
-            return {
-                ok: false,
-                error: 'Public key must be an ECDSA key on curve P-256 (prime256v1)',
-            }
-        }
-        if (keyObject.asymmetricKeyDetails?.namedCurve !== 'prime256v1') {
-            return {
-                ok: false,
-                error: 'Public key must use curve P-256 (prime256v1)',
-            }
-        }
-        const spkiDer = keyObject.export({ type: 'spki', format: 'der' })
-        const spkiPem = keyObject.export({ type: 'spki', format: 'pem' }).toString().trim()
-        const fingerprintSha256 = createHash('sha256').update(spkiDer).digest('hex').toUpperCase()
-        return { ok: true, spkiPem, spkiDer, fingerprintSha256 }
-    } catch {
-        return { ok: false, error: 'Invalid or malformed ECDSA P-256 public key PEM' }
-    }
 }
 
 function mapLicenseSigningKeyRow(
@@ -380,17 +294,14 @@ export async function upsertPlatformAdmin(
                   notes: notesValue,
               })
               .eq('id', input.id)
-        : context.serviceSupabase.from('platform_admins').upsert(
-              {
-                  email: input.email,
-                  role: input.role,
-                  require_aal2: input.requireAal2,
-                  is_active: input.isActive,
-                  notes: notesValue,
-                  created_by_email: context.email,
-              },
-              { onConflict: 'email' },
-          )
+        : context.serviceSupabase.from('platform_admins').insert({
+              email: input.email,
+              role: input.role,
+              require_aal2: input.requireAal2,
+              is_active: input.isActive,
+              notes: notesValue,
+              created_by_email: context.email,
+          })
 
     const { data: saved, error: saveError } = await mutation
         .select('id, email, role, require_aal2, is_active, notes, created_by_email, created_at, updated_at')
@@ -404,7 +315,7 @@ export async function upsertPlatformAdmin(
             }
         }
         if (saveError?.code === '23505') {
-            return { success: false, error: 'An admin record already exists for that email address' }
+            return { success: false, error: 'An operator with that email already exists.' }
         }
         logGovernanceError('platform_admin_upsert_failed', saveError?.code)
         return { success: false, error: 'Unable to save platform admin record' }
