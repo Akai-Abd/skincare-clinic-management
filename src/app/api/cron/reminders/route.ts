@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import {
     buildDueReminderBatch,
+    chunkIds,
     noopReminderDispatcher,
     verifyCronBearerToken,
 } from '@/lib/notifications/reminder-dispatcher'
@@ -9,6 +10,7 @@ import {
 export const dynamic = 'force-dynamic'
 
 const MAX_ROWS_PER_RUN = 500
+const UPDATE_CHUNK_SIZE = 50
 const MS_PER_DAY = 86_400_000
 
 export async function POST(request: Request) {
@@ -85,36 +87,39 @@ export async function POST(request: Request) {
 
         const batch = buildDueReminderBatch(recallRows, appointmentRows, nowIso)
 
-        let claimedRecallIds = new Set<string>()
+        const claimedRecallIds = new Set<string>()
+        let failedChunks = 0
         if (batch.recallIds.length > 0) {
             const startOfUtcDay = `${todayUtc}T00:00:00.000Z`
-            const { data: updatedRecalls, error: updateError } = await supabase
-                .from('follow_up_recalls')
-                .update({
-                    status: 'reminded',
-                    reminded_at: nowIso,
-                })
-                .in('id', batch.recallIds)
-                .eq('status', 'pending')
-                .or(`reminded_at.is.null,reminded_at.lt.${startOfUtcDay}`)
-                .select('id')
-
-            if (updateError) {
-                console.error(
-                    JSON.stringify({
-                        level: 'error',
-                        event: 'cron_reminders_update_failed',
-                        date: todayUtc,
-                        code: updateError.code ?? null,
+            for (const idChunk of chunkIds(batch.recallIds, UPDATE_CHUNK_SIZE)) {
+                const { data: updatedRecalls, error: updateError } = await supabase
+                    .from('follow_up_recalls')
+                    .update({
+                        status: 'reminded',
+                        reminded_at: nowIso,
                     })
-                )
-                return NextResponse.json(
-                    { ok: false, error: 'Failed to mark reminders' },
-                    { status: 500 }
-                )
-            }
+                    .in('id', idChunk)
+                    .eq('status', 'pending')
+                    .or(`reminded_at.is.null,reminded_at.lt.${startOfUtcDay}`)
+                    .select('id')
 
-            claimedRecallIds = new Set((updatedRecalls ?? []).map(row => row.id))
+                if (updateError) {
+                    failedChunks += 1
+                    console.error(
+                        JSON.stringify({
+                            level: 'error',
+                            event: 'cron_reminders_update_failed',
+                            date: todayUtc,
+                            code: updateError.code ?? null,
+                        })
+                    )
+                    continue
+                }
+
+                for (const row of updatedRecalls ?? []) {
+                    claimedRecallIds.add(row.id)
+                }
+            }
         }
 
         const claimedBatch = {
@@ -125,6 +130,24 @@ export async function POST(request: Request) {
         const { dispatched } = await noopReminderDispatcher.dispatch(claimedBatch)
         const recallsMarked = claimedRecallIds.size
         const appointmentsFound = batch.appointmentIds.length
+
+        if (failedChunks > 0) {
+            console.error(
+                JSON.stringify({
+                    level: 'error',
+                    event: 'cron_reminders_completed_with_errors',
+                    date: todayUtc,
+                    recallsMarked,
+                    failedChunks,
+                    appointmentsFound,
+                    dispatched,
+                })
+            )
+            return NextResponse.json(
+                { ok: false, error: 'Failed to mark reminders' },
+                { status: 500 }
+            )
+        }
 
         console.info(
             JSON.stringify({
@@ -158,3 +181,5 @@ export async function POST(request: Request) {
         )
     }
 }
+
+export const GET = POST

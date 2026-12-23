@@ -112,6 +112,18 @@ export function buildDueReminderBatch(
     }
 }
 
+/** Split an array into fixed-size chunks to keep PostgREST query strings bounded. */
+export function chunkIds<T>(items: readonly T[], size: number): T[][] {
+    if (!Number.isInteger(size) || size <= 0) {
+        throw new RangeError('Chunk size must be a positive integer')
+    }
+    const chunks: T[][] = []
+    for (let i = 0; i < items.length; i += size) {
+        chunks.push(items.slice(i, i + size))
+    }
+    return chunks
+}
+
 /** Default no-op dispatcher until an outbound WhatsApp/SMS/email provider is configured. */
 export const noopReminderDispatcher: ReminderDispatcher = {
     async dispatch(): Promise<ReminderDispatchResult> {

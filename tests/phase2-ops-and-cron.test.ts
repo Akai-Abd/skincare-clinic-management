@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
     buildDueReminderBatch,
+    chunkIds,
     noopReminderDispatcher,
     verifyCronBearerToken,
 } from '../src/lib/notifications/reminder-dispatcher.ts'
@@ -97,6 +98,25 @@ describe('noopReminderDispatcher', () => {
     })
 })
 
+describe('chunkIds', () => {
+    it('should split IDs into chunks of the requested size without dropping items', () => {
+        const ids = Array.from({ length: 120 }, (_, i) => `id-${i}`)
+        const chunks = chunkIds(ids, 50)
+        assert.deepEqual(
+            chunks.map(chunk => chunk.length),
+            [50, 50, 20]
+        )
+        assert.deepEqual(chunks.flat(), ids)
+        assert.deepEqual(chunkIds([], 50), [])
+    })
+
+    it('should reject non-positive or non-integer chunk sizes', () => {
+        assert.throws(() => chunkIds(['a'], 0), RangeError)
+        assert.throws(() => chunkIds(['a'], -5), RangeError)
+        assert.throws(() => chunkIds(['a'], 1.5), RangeError)
+    })
+})
+
 describe('cron reminder route, middleware, vercel.json, and env contracts', () => {
     it('should use constant-time SHA-256 comparison in reminder-dispatcher.ts', () => {
         const src = read('src/lib/notifications/reminder-dispatcher.ts')
@@ -106,15 +126,19 @@ describe('cron reminder route, middleware, vercel.json, and env contracts', () =
         assert.match(src, /export\s+const\s+noopReminderDispatcher\b/)
     })
 
-    it('should authenticate, use server-only service role key, mark idempotently, and avoid PHI in route.ts', () => {
+    it('should authenticate, use server-only service role key, mark idempotently in chunks, export GET and POST, and avoid PHI in route.ts', () => {
         const src = read('src/app/api/cron/reminders/route.ts')
         assert.match(src, /export\s+async\s+function\s+POST\b/)
+        assert.match(src, /export\s+(?:const\s+GET\s*=\s*POST|async\s+function\s+GET)\b/)
         assert.match(src, /verifyCronBearerToken\(/)
         assert.match(src, /process\.env\.CRON_SECRET/)
         assert.match(src, /process\.env\.SUPABASE_SERVICE_ROLE_KEY/)
         assert.match(src, /persistSession:\s*false/)
         assert.match(src, /autoRefreshToken:\s*false/)
         assert.match(src, /status:\s*503/)
+        assert.match(src, /const\s+UPDATE_CHUNK_SIZE\s*=\s*50\b/)
+        assert.match(src, /chunkIds\(batch\.recallIds,\s*UPDATE_CHUNK_SIZE\)/)
+        assert.match(src, /\.in\('id',\s*idChunk\)/)
         assert.match(src, /\.from\('follow_up_recalls'\)/)
         assert.match(src, /\.eq\('status',\s*'pending'\)/)
         assert.match(src, /\.or\(/)
@@ -142,8 +166,13 @@ describe('cron reminder route, middleware, vercel.json, and env contracts', () =
         assert.ok(entry.schedule && entry.schedule.trim().length > 0)
     })
 
-    it('should document optional SUPABASE_SERVICE_ROLE_KEY in .env.example', () => {
-        const envExample = read('.env.example')
+    it('should document optional SUPABASE_SERVICE_ROLE_KEY in .env.example when present', t => {
+        const envExamplePath = path.join(root, '.env.example')
+        if (!fs.existsSync(envExamplePath)) {
+            t.skip('.env.example is gitignored and absent in this checkout')
+            return
+        }
+        const envExample = fs.readFileSync(envExamplePath, 'utf8')
         assert.match(envExample, /SUPABASE_SERVICE_ROLE_KEY=/)
     })
 })
