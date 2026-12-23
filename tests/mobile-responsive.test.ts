@@ -116,7 +116,7 @@ describe('adaptive clinical, billing, and print views', () => {
         assert.match(patientConsents, /sm:opacity-0 sm:group-hover:opacity-100/)
     })
 
-    it('should provide a Back to Home link on login and signup pages', () => {
+    it('should provide a Back to Home link on login, signup, and portal pages', () => {
         const login = readRepoFile('src/app/login/page.tsx')
         assert.match(login, /href="\/"/)
         assert.match(login, /Back to Home/)
@@ -124,5 +124,10 @@ describe('adaptive clinical, billing, and print views', () => {
         const signup = readRepoFile('src/app/signup/page.tsx')
         assert.match(signup, /href="\/"/)
         assert.match(signup, /Back to Home/)
+
+        const portal = readRepoFile('src/components/portal/PatientPortalClient.tsx')
+        assert.match(portal, /href="\/"/)
+        assert.match(portal, /Back to Home/)
+        assert.equal((portal.match(/\{backHomeLink\}/g) ?? []).length, 2)
     })
 })

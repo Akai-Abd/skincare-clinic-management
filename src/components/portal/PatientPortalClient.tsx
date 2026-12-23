@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
-import { Calendar, FileCheck2, FileText, FlaskConical, Loader2, LogOut, Mail, Pill, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Calendar, FileCheck2, FileText, FlaskConical, Loader2, LogOut, Mail, Pill, ShieldCheck } from 'lucide-react'
 import { APP_BRAND } from '@/lib/brand'
 import { formatCurrency } from '@/lib/utils'
 
@@ -140,9 +140,22 @@ export function PatientPortalClient() {
         )
     }
 
+    const backHomeLink = (
+        <Link
+            href="/"
+            className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to Home
+        </Link>
+    )
+
     if (!userEmail) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center p-4">
+            <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 p-4">
+                <div className="w-full max-w-md flex items-center">
+                    {backHomeLink}
+                </div>
                 <Card className="w-full max-w-md">
                     <CardHeader className="text-center">
                         <Mail className="w-10 h-10 text-teal-500 mx-auto mb-2" />
@@ -192,6 +205,7 @@ export function PatientPortalClient() {
     return (
         <div className="min-h-dvh bg-background px-3 py-5 sm:p-6">
             <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
+                <div>{backHomeLink}</div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{APP_BRAND.name} Patient Portal</h1>
