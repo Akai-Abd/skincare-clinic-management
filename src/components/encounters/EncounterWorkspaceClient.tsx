@@ -376,6 +376,7 @@ export function EncounterWorkspaceClient({
                     </Card>
 
                     <IcdCodeSearch
+                        key={patientId}
                         patientId={patientId}
                         encounterId={existingEncounter?.id ?? ''}
                         specialtyKey={specialtyKey}

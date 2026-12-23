@@ -138,12 +138,13 @@ SAAS_SUPPORT_WHATSAPP=
 22. `20261239_backfill_missing_hardening.sql` — Forward-only backfill of missing security & integrity hardening (`20261233`–`20261235`) for privilege field protection, cross-tenant FK triggers, encounter immutability, and `confidential_notes` isolation
 23. `20261240_phase3_ops_rpcs_and_rls.sql` — Align `payments`, `patient_packages`, `insurance_claims`, and `inventory_movements` RLS with `20261238`, attach cross-tenant FK triggers, and add atomic RPCs (`record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, `record_inventory_movement_atomic`)
 24. `20261241_phase4_saas_subscriptions_and_licenses.sql` — Add `subscription_plans` (3 seeded tiers), `subscription_coupons` (`service_role`-only), `clinic_subscriptions`, `subscription_orders` (normalized unique UTR partial index), `clinic_licenses`, and `service_role`-only `approve_subscription_order_atomic` RPC
+25. `20261242_phase4_followups_rls_and_rpc.sql` — Split `public.packages` write RLS to `clinic_owner`/`clinic_admin` only and harden `approve_subscription_order_atomic` (`FOR SHARE` plan lock + atomic `ON CONFLICT` expiry stacking)
 
 ### 4. Scripts
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (192 tests, 55 suites via node --test)
+npm test         # Run Node test suite (194 tests, 55 suites via node --test)
 npm run test:e2e # Run Playwright smoke suite (e2e/smoke.spec.ts)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
@@ -151,7 +152,7 @@ npm run build    # Production Next.js build
 ```
 
 CI workflows in `.github/workflows/`:
-- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 24 migrations in order, and runs `tests/db-security-integration.sql`.
+- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 25 migrations in order, and runs `tests/db-security-integration.sql`.
 - `deploy.yml` — Deploys to Vercel.
 
 ---

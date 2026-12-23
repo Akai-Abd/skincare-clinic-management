@@ -38,6 +38,16 @@ export function IcdCodeSearch({
     const isDisabled = Boolean(disabled) || !patientId
 
     useEffect(() => {
+        requestCounterRef.current += 1
+        setQuery('')
+        setResults([])
+        setAddedItems([])
+        setSearchError(null)
+        setAddingId(null)
+        setSearching(false)
+    }, [patientId])
+
+    useEffect(() => {
         let cancelled = false
         requestCounterRef.current += 1
 
@@ -86,7 +96,7 @@ export function IcdCodeSearch({
     }, [query, filterBySpecialty, specialtyKey, isDisabled])
 
     async function handleSelect(item: CodeCatalogItem) {
-        if (isDisabled || addingId !== null) return
+        if (isDisabled || addingId !== null || addedItems.some(added => added.id === item.id)) return
         setAddingId(item.id)
         try {
             const res = await addCondition({
@@ -200,7 +210,7 @@ export function IcdCodeSearch({
                                         type="button"
                                         size="sm"
                                         variant={alreadyAdded ? 'secondary' : 'outline'}
-                                        disabled={isDisabled || addingId !== null}
+                                        disabled={isDisabled || addingId !== null || alreadyAdded}
                                         onClick={() => handleSelect(item)}
                                     >
                                         {isAdding ? (

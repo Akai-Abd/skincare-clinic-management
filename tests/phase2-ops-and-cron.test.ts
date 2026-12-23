@@ -214,13 +214,21 @@ describe('Sentry PHI-scrubbed configuration and Playwright smoke contracts', () 
         assert.doesNotMatch(src, /\bas\s+any\b|:\s*any\b/)
     })
 
-    it('should conditionally import sentry.server.config only on nodejs runtime when DSN is set in src/instrumentation.ts', () => {
+    it('should conditionally import sentry.server.config and guard onRequestError on DSN in src/instrumentation.ts', () => {
         const src = read('src/instrumentation.ts')
         assert.match(src, /export\s+async\s+function\s+register\s*\(\)/)
         assert.match(src, /process\.env\.NEXT_RUNTIME\s*===\s*['"]nodejs['"]/)
         assert.match(src, /process\.env\.SENTRY_DSN/)
         assert.match(src, /process\.env\.NEXT_PUBLIC_SENTRY_DSN/)
         assert.match(src, /import\(['"]\.\.\/sentry\.server\.config['"]\)/)
+        assert.match(src, /export\s+const\s+onRequestError\b/)
+        assert.match(src, /captureRequestError/)
+        assert.match(src, /import\(['"]@sentry\/nextjs['"]\)/)
+    })
+
+    it('should wire browser Sentry initialization through src/instrumentation-client.ts', () => {
+        const src = read('src/instrumentation-client.ts')
+        assert.match(src, /import\s+['"]\.\.\/sentry\.client\.config['"]/)
     })
 
     it('should safely parse NEXT_PUBLIC_SENTRY_DSN origin in middleware CSP without adding wildcard origins', () => {

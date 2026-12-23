@@ -814,6 +814,7 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
         })
         .eq('clinic_id', guard.ctx.clinicId)
         .neq('status', 'suspended')
+        .or(`expires_at.is.null,expires_at.lte.${result.payload.expiresAt}`)
         .select('id')
         .maybeSingle()
 
@@ -824,7 +825,7 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
     if (!updatedSub) {
         return {
             success: false as const,
-            error: 'This subscription is suspended. Please contact support to reactivate.',
+            error: 'Unable to activate license: subscription is suspended or a newer license is already active.',
         }
     }
 

@@ -37,6 +37,8 @@ export async function POST(request: Request) {
     }
 
     const nowIso = new Date().toISOString()
+    const nowMs = Date.parse(nowIso)
+    const sevenDaysLaterIso = new Date(nowMs + 7 * MS_PER_DAY).toISOString()
     const todayUtc = nowIso.slice(0, 10)
     const tomorrowUtc = new Date(Date.parse(`${todayUtc}T00:00:00.000Z`) + MS_PER_DAY)
         .toISOString()
@@ -75,6 +77,9 @@ export async function POST(request: Request) {
                 .select('id, status, expires_at, last_reminded_bucket')
                 .in('status', ['active', 'trial'])
                 .not('expires_at', 'is', null)
+                .gt('expires_at', nowIso)
+                .lte('expires_at', sevenDaysLaterIso)
+                .order('expires_at', { ascending: true })
                 .limit(MAX_ROWS_PER_RUN),
         ])
 
@@ -163,6 +168,9 @@ export async function POST(request: Request) {
                 const ids = bucketGroups.get(bucket)
                 if (!ids || ids.length === 0) continue
 
+                const bucketStartIso = new Date(nowMs + (bucket - 1) * MS_PER_DAY).toISOString()
+                const bucketEndIso = new Date(nowMs + bucket * MS_PER_DAY).toISOString()
+
                 for (const idChunk of chunkIds(ids, UPDATE_CHUNK_SIZE)) {
                     const { data: updatedSubs, error: subUpdateError } = await supabase
                         .from('clinic_subscriptions')
@@ -172,6 +180,8 @@ export async function POST(request: Request) {
                         })
                         .in('id', idChunk)
                         .in('status', ['active', 'trial'])
+                        .gt('expires_at', bucketStartIso)
+                        .lte('expires_at', bucketEndIso)
                         .or(`last_reminded_bucket.is.null,last_reminded_bucket.neq.${bucket}`)
                         .select('id')
 

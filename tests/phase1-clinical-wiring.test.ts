@@ -194,11 +194,13 @@ describe('Phase 1 encounter ICD-10 search & workspace wiring', () => {
         assert.match(src, /\.current/)
         assert.match(src, /cancelled/)
 
-        // ICD-10 condition payload & disabled propagation
+        // ICD-10 condition payload, patient-switch reset, duplicate guard & disabled propagation
         assert.match(src, /code_system:\s*['"]ICD-10['"]/)
         assert.match(src, /patient_id:\s*patientId/)
         assert.match(src, /encounter_id:\s*encounterId\s*\|\|\s*null/)
-        assert.match(src, /disabled=\{/)
+        assert.match(src, /useEffect\(\(\)\s*=>\s*\{[\s\S]*?setQuery\(''\)[\s\S]*?setResults\(\[\]\)[\s\S]*?setAddedItems\(\[\]\)[\s\S]*?setSearchError\(null\)[\s\S]*?setAddingId\(null\)[\s\S]*?\},\s*\[patientId\]\)/)
+        assert.match(src, /addedItems\.some\(added\s*=>\s*added\.id\s*===\s*item\.id\)/)
+        assert.match(src, /disabled=\{isDisabled \|\| addingId !== null \|\| alreadyAdded\}/)
     })
 
     it('should mount IcdCodeSearch and quick patient certificate/referral links in EncounterWorkspaceClient.tsx', () => {
@@ -206,6 +208,7 @@ describe('Phase 1 encounter ICD-10 search & workspace wiring', () => {
 
         assert.match(src, /import\s+\{\s*IcdCodeSearch\s*\}\s+from\s+['"]@\/components\/encounters\/IcdCodeSearch['"]/)
         assert.match(src, /<IcdCodeSearch\b/)
+        assert.match(src, /key=\{patientId\}/)
         assert.match(src, /patientId=\{patientId\}/)
         assert.match(src, /specialtyKey=\{specialtyKey\}/)
         assert.match(src, /disabled=\{isLocked\}/)

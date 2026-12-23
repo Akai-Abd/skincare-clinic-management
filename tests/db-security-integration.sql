@@ -1436,4 +1436,21 @@ BEGIN
     IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: clinic_admin executed approve_subscription_order_atomic'; END IF;
 END $$;
 
+-- 15. Phase 4 follow-up: split RLS on public.packages blocks doctor INSERT while clinic_admin/owner allowed
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000006","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_blocked BOOLEAN;
+BEGIN
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.packages (clinic_id, name, total_sessions, price)
+        VALUES ('10000000-0000-0000-0000-000000000001', 'Doctor Unauthorized Pkg', 3, 1500);
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: doctor inserted into public.packages'; END IF;
+END $$;
+
 ROLLBACK;

@@ -96,7 +96,7 @@ flowchart TB
 
 ## 4. Security, Privacy & Compliance Readiness
 
-- **Row Level Security:** Enabled on **50/50** unique tables across the 24 migrations in Supabase (`ap-south-1`, Mumbai).
+- **Row Level Security:** Enabled on **50/50** unique tables across the 25 migrations in Supabase (`ap-south-1`, Mumbai).
 - **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`) with patient clinic ownership checks, `upsert: false`, and upload audit logging.
 - **Immutable & Append-Only Records:** Append-only `audit_logs` (mutation trigger blocked; `20261236` permits only the `auth.users` `ON DELETE SET NULL` FK cascade to anonymize `actor_user_id` after user deletion), signed `encounters` (corrections only via append-only `encounter_addenda`), append-only `inventory_movements`, and immutable signed `consent_forms`.
 - **Hardened Access Control & Anti-Escalation:**
@@ -148,10 +148,10 @@ flowchart TB
 ## 6. Verification Baseline (Phase 4 Complete)
 
 - **TypeScript:** `npx tsc --noEmit` — 0 errors
-- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 192/192 passed (55 suites across 12 test files)
+- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 194/194 passed (55 suites across 12 test files)
 - **Lint:** `npm run lint` — 0 errors
 - **Build:** `npm run build` — passed (exit 0; 66 `page.tsx`/`route.ts` files under `src/app/`)
-- **Database:** 24 ordered migrations (`20260101` → `20261241_phase4_saas_subscriptions_and_licenses.sql`), 50 RLS tables, and 20 granted RPCs
+- **Database:** 25 ordered migrations (`20260101` → `20261242_phase4_followups_rls_and_rpc.sql`), 50 RLS tables, and 20 granted RPCs
 - **CI:** `.github/workflows/db-integration.yml` runs all migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
 
 ---

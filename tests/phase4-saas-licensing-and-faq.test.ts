@@ -839,6 +839,8 @@ describe('Task 14: clinic subscription schema, actions, and activation UI', () =
         assert.match(actions, /subscription\.status === 'suspended'/)
         assert.match(actions, /This subscription is suspended\. Please contact support to reactivate\./)
         assert.match(actions, /\.neq\('status',\s*'suspended'\)/)
+        assert.match(actions, /\.or\(`expires_at\.is\.null,expires_at\.lte\.\$\{result\.payload\.expiresAt\}`\)/)
+        assert.match(actions, /Unable to activate license: subscription is suspended or a newer license is already active\./)
         assert.match(actions, /newExpiresMs < existingExpiresMs/)
         assert.match(actions, /A newer active license is already applied for this hospital\./)
         assert.match(actions, /Failed to initialize hospital subscription\. Please retry\./)
@@ -1053,6 +1055,13 @@ describe('Task 16: subscription expiry reminders (7/3/1 days)', () => {
         assert.match(route, /\.from\('clinic_subscriptions'\)/)
         assert.match(route, /\.in\('status',\s*\['active',\s*'trial'\]\)/)
         assert.match(route, /\.not\('expires_at',\s*'is',\s*null\)/)
+        assert.match(route, /\.gt\('expires_at',\s*nowIso\)/)
+        assert.match(route, /\.lte\('expires_at',\s*sevenDaysLaterIso\)/)
+        assert.match(route, /\.order\('expires_at',\s*\{\s*ascending:\s*true\s*\}\)/)
+        assert.match(route, /const\s+bucketStartIso\s*=/)
+        assert.match(route, /const\s+bucketEndIso\s*=/)
+        assert.match(route, /\.gt\('expires_at',\s*bucketStartIso\)/)
+        assert.match(route, /\.lte\('expires_at',\s*bucketEndIso\)/)
         assert.match(route, /last_reminded_bucket/)
         assert.match(route, /last_reminded_at/)
         assert.match(route, /last_reminded_bucket\.is\.null,last_reminded_bucket\.neq\.\$\{bucket\}/)
@@ -1066,5 +1075,35 @@ describe('Task 16: subscription expiry reminders (7/3/1 days)', () => {
         assert.doesNotMatch(route, /\bemail\b/)
         assert.doesNotMatch(route, /\.message\b/)
         assert.doesNotMatch(route, /clinic_name|contact_whatsapp/)
+    })
+
+    it('should enforce packages split RLS and concurrent-safe approve_subscription_order_atomic in migration 20261242', () => {
+        const sql = readRepoFile('supabase/migrations/20261242_phase4_followups_rls_and_rpc.sql')
+        assert.match(sql, /DROP POLICY IF EXISTS "Admins manage packages" ON public\.packages;/)
+        for (const [policy, verb] of [
+            ['Admins insert packages', 'INSERT'],
+            ['Admins update packages', 'UPDATE'],
+            ['Admins delete packages', 'DELETE'],
+        ] as const) {
+            const block = extractPolicyBlock(sql, policy)
+            assert.match(block, new RegExp(`ON public\\.packages FOR ${verb}`))
+            assert.ok(block.includes(`public.has_clinic_role(clinic_id, ${ADMIN_READ_ARRAY})`))
+        }
+        assert.doesNotMatch(sql, /DROP POLICY IF EXISTS "Clinic members view packages"/)
+
+        const fn = extractFunctionBody(sql, 'approve_subscription_order_atomic')
+        assert.match(fn, /FROM public\.subscription_plans\s+WHERE id = v_order\.plan_id\s+FOR SHARE;/)
+        assert.doesNotMatch(fn, /FROM public\.subscription_plans\s+WHERE id = v_order\.plan_id\s+FOR UPDATE;/)
+        assert.match(fn, /ON CONFLICT \(clinic_id\) DO UPDATE SET[\s\S]*?expires_at = GREATEST\(v_now, COALESCE\(public\.clinic_subscriptions\.expires_at, v_now\)\) \+ make_interval\(days => v_plan\.duration_days\)/)
+        assert.match(fn, /RETURNING id, installation_id, expires_at INTO v_subscription_id, v_installation_id, v_new_expiry;/)
+        assert.doesNotMatch(fn, /v_existing\./)
+        assert.match(
+            sql,
+            /REVOKE EXECUTE ON FUNCTION public\.approve_subscription_order_atomic\(UUID, TEXT, TEXT, JSONB, TEXT\) FROM PUBLIC, anon, authenticated;/,
+        )
+        assert.match(
+            sql,
+            /GRANT EXECUTE ON FUNCTION public\.approve_subscription_order_atomic\(UUID, TEXT, TEXT, JSONB, TEXT\) TO service_role;/,
+        )
     })
 })
