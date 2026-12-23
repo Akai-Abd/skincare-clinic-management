@@ -41,6 +41,7 @@ interface TransferLicenseTabProps {
         contactWhatsapp: string | null
         licenseToken: string
         expiresAt: string
+        subscriptionWarning?: string | null
     }) => void
     onRefresh: () => void
 }
@@ -104,7 +105,11 @@ export function TransferLicenseTab({
                 return
             }
 
-            toast.success(`Transferred license to ${res.subscriptionId} and revoked the old key`)
+            if (res.subscriptionWarning) {
+                toast.warning('License transferred with a subscription sync warning — review the alert in the modal.')
+            } else {
+                toast.success(`Transferred license to ${res.subscriptionId} and revoked the old key`)
+            }
             onIssued({
                 orderNumber: 'TRANSFER',
                 clinicName: res.clinicName,
@@ -113,6 +118,7 @@ export function TransferLicenseTab({
                 contactWhatsapp: res.contactWhatsapp,
                 licenseToken: res.licenseToken,
                 expiresAt: res.expiresAt,
+                subscriptionWarning: res.subscriptionWarning,
             })
             setSourceLicenseId('')
             setSourceLicenseToken('')

@@ -53,7 +53,14 @@ export default async function AdminSubscriptionsPage() {
                     initialData={
                         result.success
                             ? result.data
-                            : { orders: [], licenses: [], clinics: [], plans: [] }
+                            : {
+                                  orders: [],
+                                  licenses: [],
+                                  clinics: [],
+                                  plans: [],
+                                  hasMoreOrders: false,
+                                  hasMoreLicenses: false,
+                              }
                     }
                     initialError={result.success ? null : result.error}
                     initialNowIso={renderedAtIso}

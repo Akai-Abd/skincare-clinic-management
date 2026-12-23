@@ -6,6 +6,9 @@ import { createClient as createSupabaseClient, type SupabaseClient } from '@supa
 import { z } from 'zod'
 import { getAuthUser } from '@/lib/supabase/server'
 import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
+import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
+import { fetchAllRows } from '@/lib/auth/admin-query-helpers'
+import { APP_BRAND } from '@/lib/brand'
 import { logAuditEvent } from '@/lib/audit'
 import {
     formatLicenseToken,
@@ -23,9 +26,14 @@ import {
     type LicenseRecordType,
     type TransferLicenseInput,
 } from '@/lib/licensing/admin-issuer-schema'
-import type { SubscriptionOrderStatus } from '@/lib/licensing/subscription-schema'
+import {
+    maskUtrLast4,
+    normalizeUtr,
+    type SubscriptionOrderStatus,
+} from '@/lib/licensing/subscription-schema'
 
-const QUEUE_LIMIT = 100
+const QUEUE_LIMIT = 250
+const UTR_SCAN_MAX_ROWS = 10_000
 const CLINIC_PICKER_LIMIT = 200
 const DEFAULT_LICENSE_KEY_ID = 'dpro-key-1'
 const EXPIRY_DRIFT_TOLERANCE_MS = 5_000
@@ -75,17 +83,58 @@ export interface AdminSubscriptionOrderDTO {
     planSlug: string | null
     planName: string | null
     planDurationDays: number | null
+    baseAmount: number
+    discountAmount: number
+    taxableAmount: number
+    gstPercent: number
+    gstAmount: number
     totalAmount: number
     currency: string
     status: SubscriptionOrderStatus
     utrNumber: string | null
     utrSubmittedAt: string | null
+    utrDuplicateCount: number
+    couponCode: string | null
     contactWhatsapp: string | null
     billingName: string
+    billingAddress: string
     reviewedByEmail: string | null
     reviewedAt: string | null
     rejectionReason: string | null
     createdAt: string
+}
+
+export interface AdminOrderInvoiceDTO {
+    orderId: string
+    orderNumber: string
+    clinicId: string
+    clinicName: string
+    clinicTaxNumber: string | null
+    billingName: string
+    billingAddress: string
+    contactWhatsapp: string | null
+    planName: string
+    planSlug: string | null
+    planDurationDays: number | null
+    couponCode: string | null
+    baseAmount: number
+    discountAmount: number
+    taxableAmount: number
+    gstPercent: number
+    gstAmount: number
+    cgstPercent: number
+    cgstAmount: number
+    sgstPercent: number
+    sgstAmount: number
+    totalAmount: number
+    currency: string
+    utrMasked: string | null
+    status: SubscriptionOrderStatus
+    createdAt: string
+    utrSubmittedAt: string | null
+    reviewedAt: string | null
+    reviewedByEmail: string | null
+    sellerName: string
 }
 
 export interface AdminClinicLicenseDTO {
@@ -113,6 +162,8 @@ export interface AdminSubscriptionQueueData {
     licenses: AdminClinicLicenseDTO[]
     clinics: AdminClinicOptionDTO[]
     plans: AdminPlanOptionDTO[]
+    hasMoreOrders: boolean
+    hasMoreLicenses: boolean
 }
 
 export type ApproveOrderResult =
@@ -155,6 +206,7 @@ export type TransferLicenseResult =
           licenseToken: string
           expiresAt: string
           contactWhatsapp: string | null
+          subscriptionWarning: string | null
       }
     | { success: false; error: string }
 
@@ -177,6 +229,33 @@ function normalizePemEnv(raw: string | undefined): string {
 
 function logPlatformAdminError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
+}
+
+function revalidateAdminSubscriptionPaths() {
+    revalidatePath('/admin')
+    revalidatePath('/admin/subscriptions')
+    revalidatePath('/admin/clinics')
+    revalidatePath('/admin/renewals')
+    revalidatePath('/admin/analytics')
+    revalidatePath('/admin/audit')
+    revalidatePath('/settings/subscription')
+}
+
+function toFiniteMoney(raw: unknown): number {
+    const value = Number(raw)
+    if (!Number.isFinite(value)) return 0
+    return Math.round(value * 100) / 100
+}
+
+function computeUtrOccurrences(rows: ReadonlyArray<{ utr_number?: unknown }>): Map<string, number> {
+    const counts = new Map<string, number>()
+    for (const row of rows) {
+        if (typeof row.utr_number !== 'string') continue
+        const normalized = normalizeUtr(row.utr_number)
+        if (!normalized) continue
+        counts.set(normalized, (counts.get(normalized) ?? 0) + 1)
+    }
+    return counts
 }
 
 let cachedPlatformServiceClient: SupabaseClient | null = null
@@ -330,11 +409,13 @@ export async function listPendingSubscriptionOrders(): Promise<
         clinicSubsRes,
         allClinicsRes,
         adminRecordsRes,
+        allUtrsRes,
     ] = await Promise.all([
         serviceSupabase
             .from('subscription_orders')
             .select(
-                'id, order_number, clinic_id, plan_id, total_amount, currency, status, utr_number, utr_submitted_at, contact_whatsapp, billing_name, reviewed_by_email, reviewed_at, rejection_reason, created_at',
+                'id, order_number, clinic_id, plan_id, coupon_id, base_amount, discount_amount, taxable_amount, gst_percent, gst_amount, total_amount, currency, status, utr_number, utr_submitted_at, contact_whatsapp, billing_name, billing_address, reviewed_by_email, reviewed_at, rejection_reason, created_at',
+                { count: 'exact' },
             )
             .eq('status', 'utr_submitted')
             .order('utr_submitted_at', { ascending: true })
@@ -342,14 +423,18 @@ export async function listPendingSubscriptionOrders(): Promise<
         serviceSupabase
             .from('subscription_orders')
             .select(
-                'id, order_number, clinic_id, plan_id, total_amount, currency, status, utr_number, utr_submitted_at, contact_whatsapp, billing_name, reviewed_by_email, reviewed_at, rejection_reason, created_at',
+                'id, order_number, clinic_id, plan_id, coupon_id, base_amount, discount_amount, taxable_amount, gst_percent, gst_amount, total_amount, currency, status, utr_number, utr_submitted_at, contact_whatsapp, billing_name, billing_address, reviewed_by_email, reviewed_at, rejection_reason, created_at',
+                { count: 'exact' },
             )
             .neq('status', 'utr_submitted')
             .order('created_at', { ascending: false })
             .limit(QUEUE_LIMIT),
         serviceSupabase
             .from('clinic_licenses')
-            .select('id, clinic_id, order_id, installation_id, key_id, payload, issued_at, expires_at, revoked_at, revoked_reason')
+            .select(
+                'id, clinic_id, order_id, installation_id, key_id, payload, issued_at, expires_at, revoked_at, revoked_reason',
+                { count: 'exact' },
+            )
             .order('issued_at', { ascending: false })
             .limit(QUEUE_LIMIT),
         serviceSupabase
@@ -369,6 +454,16 @@ export async function listPendingSubscriptionOrders(): Promise<
             .from('admin_license_records')
             .select('license_id, license_type, client_metadata, replaced_license_id')
             .limit(QUEUE_LIMIT * 2),
+        fetchAllRows<{ id: string; utr_number: string | null }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('subscription_orders')
+                    .select('id, utr_number')
+                    .not('utr_number', 'is', null)
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: 1000, maxRows: UTR_SCAN_MAX_ROWS },
+        ),
     ])
 
     if (
@@ -395,8 +490,30 @@ export async function listPendingSubscriptionOrders(): Promise<
         logPlatformAdminError('admin_license_records_load_failed', adminRecordsRes.error.code)
     }
 
+    if (allUtrsRes.error) {
+        logPlatformAdminError('admin_utr_duplicate_check_failed', allUtrsRes.error.code)
+    } else if (allUtrsRes.truncated) {
+        console.warn(JSON.stringify({ level: 'warn', event: 'admin_utr_duplicate_check_truncated' }))
+    }
+
     const rawOrders = [...(pendingOrdersRes.data ?? []), ...(recentOrdersRes.data ?? [])]
     const rawLicenses = licensesRes.data ?? []
+    const hasMoreOrders =
+        (pendingOrdersRes.count ?? 0) > (pendingOrdersRes.data?.length ?? 0) ||
+        (recentOrdersRes.count ?? 0) > (recentOrdersRes.data?.length ?? 0)
+    const hasMoreLicenses = (licensesRes.count ?? 0) > rawLicenses.length
+
+    const utrOccurrences = allUtrsRes.error
+        ? computeUtrOccurrences(rawOrders)
+        : computeUtrOccurrences(allUtrsRes.data)
+
+    const couponIds = Array.from(
+        new Set(
+            rawOrders
+                .map((row) => (row.coupon_id ? String(row.coupon_id) : ''))
+                .filter((id) => id.length > 0),
+        ),
+    )
 
     const missingClinicIds = new Set<string>()
     const knownClinicIds = new Set((allClinicsRes.data ?? []).map((row) => String(row.id)))
@@ -409,17 +526,32 @@ export async function listPendingSubscriptionOrders(): Promise<
         if (cid && !knownClinicIds.has(cid)) missingClinicIds.add(cid)
     }
 
-    const extraClinicsRes =
+    const [extraClinicsRes, couponsRes] = await Promise.all([
         missingClinicIds.size > 0
-            ? await serviceSupabase
+            ? serviceSupabase
                   .from('clinics')
                   .select('id, name, slug')
                   .in('id', Array.from(missingClinicIds))
-            : { data: [], error: null }
+            : Promise.resolve({ data: [], error: null }),
+        couponIds.length > 0
+            ? serviceSupabase.from('subscription_coupons').select('id, code').in('id', couponIds)
+            : Promise.resolve({ data: [], error: null }),
+    ])
 
     if (extraClinicsRes.error) {
         logPlatformAdminError('admin_subscription_refs_load_failed', extraClinicsRes.error.code)
         return { success: false, error: 'Unable to load clinic or plan details' }
+    }
+
+    const couponCodeById = new Map<string, string>()
+    if (couponsRes.error) {
+        logPlatformAdminError('admin_subscription_coupons_lookup_failed', couponsRes.error.code)
+    } else {
+        for (const row of couponsRes.data ?? []) {
+            if (typeof row.code === 'string' && row.code.trim().length > 0) {
+                couponCodeById.set(String(row.id), row.code.trim())
+            }
+        }
     }
 
     const clinicById = new Map<string, { name: string; slug: string | null }>()
@@ -463,6 +595,8 @@ export async function listPendingSubscriptionOrders(): Promise<
     const orders: AdminSubscriptionOrderDTO[] = rawOrders.map((row) => {
         const clinic = clinicById.get(String(row.clinic_id))
         const plan = planById.get(String(row.plan_id))
+        const normalizedUtr = typeof row.utr_number === 'string' ? normalizeUtr(row.utr_number) : ''
+        const utrCount = normalizedUtr ? (utrOccurrences.get(normalizedUtr) ?? 0) : 0
         const dto: AdminSubscriptionOrderDTO = {
             id: String(row.id),
             orderNumber: String(row.order_number),
@@ -473,13 +607,21 @@ export async function listPendingSubscriptionOrders(): Promise<
             planSlug: plan?.slug ?? null,
             planName: plan?.name ?? null,
             planDurationDays: plan ? plan.durationDays : null,
-            totalAmount: Number(row.total_amount),
+            baseAmount: toFiniteMoney(row.base_amount),
+            discountAmount: toFiniteMoney(row.discount_amount),
+            taxableAmount: toFiniteMoney(row.taxable_amount),
+            gstPercent: toFiniteMoney(row.gst_percent),
+            gstAmount: toFiniteMoney(row.gst_amount),
+            totalAmount: toFiniteMoney(row.total_amount),
             currency: typeof row.currency === 'string' ? row.currency : 'INR',
             status: row.status as SubscriptionOrderStatus,
             utrNumber: row.utr_number ? String(row.utr_number) : null,
             utrSubmittedAt: row.utr_submitted_at ? String(row.utr_submitted_at) : null,
+            utrDuplicateCount: Math.max(0, utrCount - 1),
+            couponCode: row.coupon_id ? (couponCodeById.get(String(row.coupon_id)) ?? null) : null,
             contactWhatsapp: row.contact_whatsapp ? String(row.contact_whatsapp) : null,
             billingName: typeof row.billing_name === 'string' ? row.billing_name : '',
+            billingAddress: typeof row.billing_address === 'string' ? row.billing_address : '',
             reviewedByEmail: row.reviewed_by_email ? String(row.reviewed_by_email) : null,
             reviewedAt: row.reviewed_at ? String(row.reviewed_at) : null,
             rejectionReason: row.rejection_reason ? String(row.rejection_reason) : null,
@@ -555,7 +697,10 @@ export async function listPendingSubscriptionOrders(): Promise<
         }
     })
 
-    return { success: true, data: { orders, licenses, clinics, plans } }
+    return {
+        success: true,
+        data: { orders, licenses, clinics, plans, hasMoreOrders, hasMoreLicenses },
+    }
 }
 
 /**
@@ -751,8 +896,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
         },
     })
 
-    revalidatePath('/admin/subscriptions')
-    revalidatePath('/settings/subscription')
+    revalidateAdminSubscriptionPaths()
 
     return {
         success: true,
@@ -827,10 +971,212 @@ export async function rejectSubscriptionOrder(
         },
     })
 
-    revalidatePath('/admin/subscriptions')
-    revalidatePath('/settings/subscription')
+    revalidateAdminSubscriptionPaths()
 
     return { success: true, orderId: parsedOrderId.data }
+}
+
+/**
+ * Cancels a `pending_payment` subscription order with a mandatory operator reason.
+ */
+export async function cancelPendingSubscriptionOrder(
+    orderId: string,
+    reason: string,
+): Promise<{ success: true; orderId: string } | { success: false; error: string }> {
+    const guard = await requirePlatformAdmin()
+    if (!guard.ok) {
+        return { success: false, error: guard.error }
+    }
+
+    const parsedOrderId = uuidSchema.safeParse(orderId)
+    if (!parsedOrderId.success) {
+        return { success: false, error: 'Invalid order ID' }
+    }
+    const parsedReason = reasonSchema.safeParse(reason)
+    if (!parsedReason.success) {
+        return {
+            success: false,
+            error: parsedReason.error.issues[0]?.message || 'Enter a valid cancellation reason',
+        }
+    }
+
+    const { serviceSupabase } = guard
+    const nowIso = new Date().toISOString()
+
+    const { data: updated, error: updateError } = await serviceSupabase
+        .from('subscription_orders')
+        .update({
+            status: 'cancelled',
+            rejection_reason: parsedReason.data,
+            reviewed_by_email: guard.email,
+            reviewed_at: nowIso,
+        })
+        .eq('id', parsedOrderId.data)
+        .eq('status', 'pending_payment')
+        .select('id, clinic_id, order_number')
+        .maybeSingle()
+
+    if (updateError) {
+        logPlatformAdminError('admin_cancel_order_failed', updateError.code)
+        return { success: false, error: 'Failed to cancel subscription order' }
+    }
+    if (!updated) {
+        return { success: false, error: 'Only pending payment orders can be cancelled' }
+    }
+
+    await logAuditEvent(serviceSupabase, {
+        clinicId: String(updated.clinic_id),
+        actorUserId: guard.userId,
+        action: 'update',
+        resourceType: 'subscription_order_cancellation',
+        resourceId: parsedOrderId.data,
+        metadata: {
+            order_number: String(updated.order_number),
+            actor_email: guard.email,
+            reason_length: parsedReason.data.length,
+        },
+    })
+
+    revalidateAdminSubscriptionPaths()
+
+    return { success: true, orderId: parsedOrderId.data }
+}
+
+/**
+ * Loads a print-ready GST Tax Invoice / Payment Receipt DTO for an approved subscription order.
+ */
+export async function getAdminOrderInvoice(
+    orderId: string,
+): Promise<{ success: true; data: AdminOrderInvoiceDTO } | { success: false; error: string }> {
+    const auth = await requirePlatformAdminAction('subscriptions:read')
+    if (!auth.ok) {
+        return { success: false, error: auth.error }
+    }
+
+    const parsedOrderId = uuidSchema.safeParse(orderId)
+    if (!parsedOrderId.success) {
+        return { success: false, error: 'Invalid order ID' }
+    }
+
+    const { serviceSupabase } = auth.context
+
+    const { data: order, error: orderError } = await serviceSupabase
+        .from('subscription_orders')
+        .select(
+            'id, order_number, clinic_id, plan_id, coupon_id, base_amount, discount_amount, taxable_amount, gst_percent, gst_amount, total_amount, currency, status, utr_number, utr_submitted_at, contact_whatsapp, billing_name, billing_address, reviewed_by_email, reviewed_at, created_at',
+        )
+        .eq('id', parsedOrderId.data)
+        .maybeSingle()
+
+    if (orderError) {
+        logPlatformAdminError('admin_order_invoice_lookup_failed', orderError.code)
+        return { success: false, error: 'Unable to load subscription order invoice' }
+    }
+    if (!order) {
+        return { success: false, error: 'Subscription order not found' }
+    }
+    if (order.status !== 'approved') {
+        return { success: false, error: 'Tax invoice is available only for approved orders' }
+    }
+
+    const [clinicRes, planRes, couponRes] = await Promise.all([
+        serviceSupabase
+            .from('clinics')
+            .select('id, name, tax_number')
+            .eq('id', order.clinic_id)
+            .maybeSingle(),
+        serviceSupabase
+            .from('subscription_plans')
+            .select('id, slug, name, duration_days')
+            .eq('id', order.plan_id)
+            .maybeSingle(),
+        order.coupon_id
+            ? serviceSupabase
+                  .from('subscription_coupons')
+                  .select('id, code')
+                  .eq('id', order.coupon_id)
+                  .maybeSingle()
+            : Promise.resolve({ data: null, error: null }),
+    ])
+
+    if (clinicRes.error || planRes.error) {
+        logPlatformAdminError(
+            'admin_order_invoice_refs_failed',
+            clinicRes.error?.code || planRes.error?.code,
+        )
+        return { success: false, error: 'Unable to load clinic or plan details for invoice' }
+    }
+    if (couponRes.error) {
+        logPlatformAdminError('admin_order_invoice_coupon_failed', couponRes.error.code)
+    }
+
+    const gstPercent = toFiniteMoney(order.gst_percent)
+    const gstAmount = toFiniteMoney(order.gst_amount)
+    const cgstPercent = Math.round((gstPercent / 2) * 100) / 100
+    const sgstPercent = Math.round((gstPercent - cgstPercent) * 100) / 100
+    const cgstAmount = Math.round((gstAmount / 2) * 100) / 100
+    const sgstAmount = Math.round((gstAmount - cgstAmount) * 100) / 100
+    const clinicTaxNumber =
+        typeof clinicRes.data?.tax_number === 'string' && clinicRes.data.tax_number.trim().length > 0
+            ? clinicRes.data.tax_number.trim()
+            : null
+    const couponCode =
+        typeof couponRes.data?.code === 'string' && couponRes.data.code.trim().length > 0
+            ? couponRes.data.code.trim()
+            : null
+
+    return {
+        success: true,
+        data: {
+            orderId: String(order.id),
+            orderNumber: String(order.order_number),
+            clinicId: String(order.clinic_id),
+            clinicName:
+                typeof clinicRes.data?.name === 'string' && clinicRes.data.name.trim().length > 0
+                    ? clinicRes.data.name.trim()
+                    : 'Unknown Clinic',
+            clinicTaxNumber,
+            billingName:
+                typeof order.billing_name === 'string' && order.billing_name.trim().length > 0
+                    ? order.billing_name.trim()
+                    : typeof clinicRes.data?.name === 'string' && clinicRes.data.name.trim().length > 0
+                      ? clinicRes.data.name.trim()
+                      : '',
+            billingAddress: typeof order.billing_address === 'string' ? order.billing_address.trim() : '',
+            contactWhatsapp:
+                typeof order.contact_whatsapp === 'string' && order.contact_whatsapp.trim().length > 0
+                    ? order.contact_whatsapp.trim()
+                    : null,
+            planName:
+                typeof planRes.data?.name === 'string' && planRes.data.name.trim().length > 0
+                    ? planRes.data.name.trim()
+                    : 'Subscription Plan',
+            planSlug: typeof planRes.data?.slug === 'string' ? planRes.data.slug : null,
+            planDurationDays:
+                planRes.data?.duration_days !== undefined && planRes.data?.duration_days !== null
+                    ? Number(planRes.data.duration_days)
+                    : null,
+            couponCode,
+            baseAmount: toFiniteMoney(order.base_amount),
+            discountAmount: toFiniteMoney(order.discount_amount),
+            taxableAmount: toFiniteMoney(order.taxable_amount),
+            gstPercent,
+            gstAmount,
+            cgstPercent,
+            cgstAmount,
+            sgstPercent,
+            sgstAmount,
+            totalAmount: toFiniteMoney(order.total_amount),
+            currency: typeof order.currency === 'string' && order.currency.trim() ? order.currency.trim() : 'INR',
+            utrMasked: typeof order.utr_number === 'string' && order.utr_number.trim() ? maskUtrLast4(order.utr_number) : null,
+            status: order.status as SubscriptionOrderStatus,
+            createdAt: String(order.created_at),
+            utrSubmittedAt: order.utr_submitted_at ? String(order.utr_submitted_at) : null,
+            reviewedAt: order.reviewed_at ? String(order.reviewed_at) : null,
+            reviewedByEmail: order.reviewed_by_email ? String(order.reviewed_by_email) : null,
+            sellerName: process.env.SAAS_UPI_PAYEE_NAME?.trim() || APP_BRAND.name,
+        },
+    }
 }
 
 /**
@@ -892,8 +1238,7 @@ export async function revokeClinicLicense(
         },
     })
 
-    revalidatePath('/admin/subscriptions')
-    revalidatePath('/settings/subscription')
+    revalidateAdminSubscriptionPaths()
 
     return { success: true, licenseId: parsedLicenseId.data }
 }
@@ -1104,8 +1449,7 @@ export async function issueManualClinicLicense(
         },
     })
 
-    revalidatePath('/admin/subscriptions')
-    revalidatePath('/settings/subscription')
+    revalidateAdminSubscriptionPaths()
 
     return {
         success: true,
@@ -1360,8 +1704,11 @@ export async function transferClinicLicense(
         })
         .eq('clinic_id', clinicId)
 
+    let subscriptionWarning: string | null = null
     if (subUpdateError) {
         logPlatformAdminError('admin_transfer_sub_update_failed', subUpdateError.code)
+        subscriptionWarning =
+            'Replacement license key was issued and the old key was revoked, but syncing the clinic subscription record failed. Update the clinic Subscription ID and expiry manually before closing this dialog.'
     }
 
     const { data: clinicRow } = await serviceSupabase
@@ -1394,11 +1741,11 @@ export async function transferClinicLicense(
             key_id: keyId,
             replaced_license_id: String(oldLicenseRow.id),
             transfer_policy: input.transferPolicy,
+            subscription_sync_failed: Boolean(subUpdateError),
         },
     })
 
-    revalidatePath('/admin/subscriptions')
-    revalidatePath('/settings/subscription')
+    revalidateAdminSubscriptionPaths()
 
     return {
         success: true,
@@ -1412,5 +1759,6 @@ export async function transferClinicLicense(
         licenseToken,
         expiresAt: expiryCalc.expiresAt,
         contactWhatsapp: input.clientDetails.phone || null,
+        subscriptionWarning,
     }
 }
