@@ -375,6 +375,8 @@ export interface ConsentForm {
     status: string
     signed_at?: string
     signature_data?: string
+    signature_storage_path?: string | null
+    signature_url?: string | null
     signed_by_name?: string
     expires_at?: string
     created_at?: string

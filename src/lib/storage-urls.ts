@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-export type PrivateBucket = 'patient-photos' | 'treatment-photos' | 'documents' | 'clinical-attachments'
+export type PrivateBucket = 'patient-photos' | 'treatment-photos' | 'documents' | 'clinical-attachments' | 'consent-signatures'
 export type PublicBucket = 'clinic-assets'
 
 const IMAGE_MIME_TO_EXT: Record<string, string> = {

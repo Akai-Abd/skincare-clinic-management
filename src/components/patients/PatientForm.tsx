@@ -25,6 +25,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Patient } from "@/types"
 import { savePatient } from '@/actions/patients'
 import { getSignedPatientPhotoUrl, uploadPrivatePatientPhoto } from '@/actions/storage-signed'
+import { compressImageFile, IMAGE_COMPRESSION_PRESETS } from '@/lib/image-compression'
 import { useEffect } from 'react'
 
 const patientSchema = z.object({
@@ -75,8 +76,8 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
                 toast.error('Only JPEG, PNG, WebP, and GIF images are allowed')
                 return
             }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error('Image must be less than 5MB')
+            if (file.size > 20 * 1024 * 1024) {
+                toast.error('Image must be less than 20MB before compression')
                 return
             }
             if (photoPreview?.startsWith('blob:')) {
@@ -139,8 +140,9 @@ export function PatientForm({ initialData, onSuccess }: PatientFormProps) {
             let profilePhotoUrl = initialData?.profile_photo_url || null
 
             if (photoFile) {
+                const compressed = await compressImageFile(photoFile, IMAGE_COMPRESSION_PRESETS.patientPhoto)
                 const uploadFd = new FormData()
-                uploadFd.append('file', photoFile)
+                uploadFd.append('file', compressed)
                 if (initialData?.id) uploadFd.append('patientId', initialData.id)
 
                 const uploaded = await uploadPrivatePatientPhoto(uploadFd)

@@ -140,7 +140,10 @@ export function SignaturePad({ onSave, width = 500, height = 200 }: SignaturePad
     const save = () => {
         const canvas = canvasRef.current
         if (!canvas) return
-        const dataUrl = canvas.toDataURL('image/png')
+        const webpUrl = canvas.toDataURL('image/webp', 0.85)
+        const dataUrl = webpUrl.startsWith('data:image/webp;base64,')
+            ? webpUrl
+            : canvas.toDataURL('image/png')
         onSave(dataUrl)
     }
 

@@ -3,10 +3,32 @@
 import crypto from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
+import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
 import { ACTIVE_CLINIC_COOKIE, requireClinicContext } from '@/lib/auth/clinic-context'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
 import { checkRateLimit } from '@/lib/rate-limit'
+import {
+    buildConsentSignaturePath,
+    CONSENT_SIGNATURES_BUCKET,
+    isSupportedSignatureDataUrl,
+    MAX_SIGNATURE_DATA_URL_LENGTH,
+    parseSignatureDataUrl,
+} from '@/lib/signature-storage'
+
+function getServiceSupabase(): SupabaseClient | null {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+    if (!supabaseUrl || !serviceRoleKey) {
+        return null
+    }
+    return createSupabaseClient(supabaseUrl, serviceRoleKey, {
+        auth: {
+            persistSession: false,
+            autoRefreshToken: false,
+        },
+    })
+}
 
 function hashToken(raw: string): string {
     return crypto.createHash('sha256').update(raw).digest('hex')
@@ -94,13 +116,10 @@ const publicSignSchema = z.object({
     signature_data: z
         .string()
         .min(20)
-        .max(500_000)
-        .refine(
-            v =>
-                v.startsWith('data:image/png;base64,') ||
-                v.startsWith('data:image/jpeg;base64,'),
-            { message: 'Invalid signature image format' }
-        ),
+        .max(MAX_SIGNATURE_DATA_URL_LENGTH)
+        .refine(isSupportedSignatureDataUrl, {
+            message: 'Invalid signature image format',
+        }),
 })
 
 export async function submitPublicConsentSignature(raw: z.infer<typeof publicSignSchema>) {
@@ -112,18 +131,74 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
         return { success: false, error: parsed.error.issues[0]?.message || 'Invalid submission' }
     }
 
-    const supabase = await createClient()
-    const { data, error } = await supabase.rpc('submit_public_consent_by_token', {
-        p_token_hash: hashToken(parsed.data.token),
+    const parsedImage = parseSignatureDataUrl(parsed.data.signature_data)
+    if (!parsedImage.ok) {
+        return { success: false, error: parsedImage.error }
+    }
+
+    const serviceClient = getServiceSupabase()
+    if (!serviceClient) {
+        console.error('Consent signing service unavailable: missing SUPABASE_SERVICE_ROLE_KEY')
+        return { success: false, error: 'Signature service is temporarily unavailable' }
+    }
+
+    const tokenHash = hashToken(parsed.data.token)
+    const { data: tokenInfo, error: validateError } = await serviceClient.rpc(
+        'validate_public_consent_token_for_signing',
+        { p_token_hash: tokenHash }
+    )
+
+    if (validateError || !tokenInfo) {
+        if (validateError) console.error('Error validating consent token:', validateError)
+        return { success: false, error: 'Failed to validate signing link' }
+    }
+
+    const validation = tokenInfo as {
+        valid: boolean
+        consent_form_id?: string
+        clinic_id?: string
+        error?: string
+    }
+
+    if (!validation.valid || !validation.consent_form_id || !validation.clinic_id) {
+        return { success: false, error: validation.error || 'Signing link is invalid' }
+    }
+
+    const storagePath = buildConsentSignaturePath(
+        validation.clinic_id,
+        validation.consent_form_id,
+        parsedImage.ext
+    )
+
+    const { error: uploadError } = await serviceClient.storage
+        .from(CONSENT_SIGNATURES_BUCKET)
+        .upload(storagePath, parsedImage.bytes, {
+            contentType: parsedImage.contentType,
+            upsert: false,
+        })
+
+    if (uploadError) {
+        console.error('Error uploading public consent signature:', uploadError)
+        return { success: false, error: 'Failed to store signature' }
+    }
+
+    const { data, error } = await serviceClient.rpc('submit_public_consent_with_storage_path', {
+        p_token_hash: tokenHash,
         p_signed_by_name: parsed.data.signed_by_name,
-        p_signature_data: parsed.data.signature_data,
+        p_signature_storage_path: storagePath,
     })
 
     if (error || !data) {
         if (error) console.error('Error submitting public consent signature:', error)
+        await serviceClient.storage.from(CONSENT_SIGNATURES_BUCKET).remove([storagePath])
         return { success: false, error: 'Failed to submit signature' }
     }
-    return data as { success: boolean; error?: string }
+
+    const result = data as { success: boolean; error?: string }
+    if (!result.success) {
+        await serviceClient.storage.from(CONSENT_SIGNATURES_BUCKET).remove([storagePath])
+    }
+    return result
 }
 
 export interface PublicClinicInfo {

@@ -34,7 +34,7 @@ export async function uploadPrivatePatientPhoto(formData: FormData): Promise<{
     const file = formData.get('file')
     if (!(file instanceof File)) return { success: false, error: 'No image file provided' }
 
-    const check = validateUploadFile(file)
+    const check = validateUploadFile(file, { maxBytes: 1 * 1024 * 1024 })
     if (!check.ok) return { success: false, error: check.error }
 
     const rawPatientId = String(formData.get('patientId') || '').trim()
@@ -104,7 +104,7 @@ export async function uploadPrivateTreatmentPhoto(formData: FormData): Promise<{
     const file = formData.get('file')
     if (!(file instanceof File)) return { success: false, error: 'No image file provided' }
 
-    const check = validateUploadFile(file)
+    const check = validateUploadFile(file, { maxBytes: 2 * 1024 * 1024 })
     if (!check.ok) return { success: false, error: check.error }
 
     const filePath = `${guard.ctx.clinicId}/${crypto.randomUUID()}.${check.ext}`

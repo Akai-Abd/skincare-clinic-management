@@ -3,6 +3,13 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
+import {
+    buildConsentSignaturePath,
+    CONSENT_SIGNATURES_BUCKET,
+    isSupportedSignatureDataUrl,
+    MAX_SIGNATURE_DATA_URL_LENGTH,
+    parseSignatureDataUrl,
+} from "@/lib/signature-storage"
 
 const createConsentSchema = z.object({
     patient_id: z.string().uuid(),
@@ -17,9 +24,9 @@ const signConsentSchema = z.object({
     signature_data: z
         .string()
         .min(1)
-        .max(500_000)
-        .refine(val => val.startsWith('data:image/png;base64,') || val.startsWith('data:image/jpeg;base64,'), {
-            message: 'Signature must be a PNG or JPEG data URL',
+        .max(MAX_SIGNATURE_DATA_URL_LENGTH)
+        .refine(isSupportedSignatureDataUrl, {
+            message: 'Signature must be a PNG, JPEG, or WebP data URL',
         }),
     signed_by_name: z.string().trim().min(1).max(150),
 })
@@ -132,9 +139,46 @@ export async function signConsentForm(id: string, data: {
     const guard = await requireClinicContext('consents:write')
     if (!guard.ok) return { error: guard.error }
 
+    const parsedId = z.string().uuid().safeParse(id)
+    if (!parsedId.success) return { error: 'Invalid consent form ID' }
+
     const parsed = signConsentSchema.safeParse(data)
     if (!parsed.success) {
         return { error: parsed.error.issues[0]?.message || 'Invalid signature data' }
+    }
+
+    const parsedImage = parseSignatureDataUrl(parsed.data.signature_data)
+    if (!parsedImage.ok) {
+        return { error: parsedImage.error }
+    }
+
+    const { data: existing } = await guard.supabase
+        .from('consent_forms')
+        .select('id, status')
+        .eq('id', parsedId.data)
+        .eq('clinic_id', guard.ctx.clinicId)
+        .maybeSingle()
+
+    if (!existing || existing.status !== 'pending') {
+        return { error: 'Consent form is not pending or not found' }
+    }
+
+    const storagePath = buildConsentSignaturePath(
+        guard.ctx.clinicId,
+        parsedId.data,
+        parsedImage.ext
+    )
+
+    const { error: uploadError } = await guard.supabase.storage
+        .from(CONSENT_SIGNATURES_BUCKET)
+        .upload(storagePath, parsedImage.bytes, {
+            contentType: parsedImage.contentType,
+            upsert: false,
+        })
+
+    if (uploadError) {
+        console.error('Error uploading consent signature:', uploadError)
+        return { error: 'Failed to store consent signature' }
     }
 
     const { data: updated, error } = await guard.supabase
@@ -142,10 +186,11 @@ export async function signConsentForm(id: string, data: {
         .update({
             status: 'signed',
             signed_at: new Date().toISOString(),
-            signature_data: parsed.data.signature_data,
+            signature_storage_path: storagePath,
+            signature_data: null,
             signed_by_name: parsed.data.signed_by_name,
         })
-        .eq('id', id)
+        .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
         .eq('status', 'pending')
         .select('id')
@@ -160,7 +205,7 @@ export async function signConsentForm(id: string, data: {
     }
 
     revalidatePath('/consent-forms')
-    revalidatePath(`/consent-forms/${id}`)
+    revalidatePath(`/consent-forms/${parsedId.data}`)
     return { success: true }
 }
 

@@ -4,6 +4,7 @@ import { useState, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { addTreatmentPhotos } from "@/actions/treatments"
 import { uploadPrivateTreatmentPhoto } from "@/actions/storage-signed"
+import { compressImageFile, IMAGE_COMPRESSION_PRESETS } from "@/lib/image-compression"
 import { deleteTreatmentPhoto } from "@/app/(dashboard)/results/actions"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -51,8 +52,9 @@ export function TreatmentPhotos({
         try {
             const uploadedItems: TreatmentPhotoItem[] = []
             for (const file of Array.from(files)) {
+                const compressed = await compressImageFile(file, IMAGE_COMPRESSION_PRESETS.treatmentPhoto)
                 const fd = new FormData()
-                fd.append('file', file)
+                fd.append('file', compressed)
                 const uploaded = await uploadPrivateTreatmentPhoto(fd)
                 if (!uploaded.success || !uploaded.path) {
                     toast.error(`Failed to upload ${file.name}: ${uploaded.error || 'Unknown error'}`)

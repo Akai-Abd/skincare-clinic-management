@@ -61,15 +61,33 @@ export default async function ConsentFormDetailPage({ params }: PageProps) {
         }
     }
 
-    const hydratedForm = patient
-        ? {
-              ...form,
-              patients: {
-                  ...patient,
-                  profile_photo_url: signedPatientPhoto,
-              },
-          }
-        : form
+    let signedSignatureUrl: string | undefined
+    if (form.signature_storage_path) {
+        const sigPath = extractStoragePath(form.signature_storage_path, 'consent-signatures')
+        if (sigPath) {
+            const sigMap = await getSignedAssetUrls(
+                supabase,
+                'consent-signatures',
+                [sigPath],
+                [ctx.clinicId],
+                300
+            )
+            signedSignatureUrl = sigMap.get(sigPath)
+        }
+    }
+
+    const hydratedForm = {
+        ...form,
+        signature_url: signedSignatureUrl ?? null,
+        ...(patient
+            ? {
+                  patients: {
+                      ...patient,
+                      profile_photo_url: signedPatientPhoto,
+                  },
+              }
+            : {}),
+    }
 
     return (
         <div className="space-y-6">

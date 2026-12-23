@@ -62,6 +62,17 @@ export async function savePatient(input: SavePatientInput) {
     }
 
     if (data.id) {
+        let previousPhotoUrl: string | null = null
+        if (input.profile_photo_url !== undefined) {
+            const { data: existing } = await guard.supabase
+                .from('patients')
+                .select('profile_photo_url')
+                .eq('id', data.id)
+                .eq('clinic_id', guard.ctx.clinicId)
+                .maybeSingle()
+            previousPhotoUrl = existing?.profile_photo_url ?? null
+        }
+
         const updatePayload: Record<string, unknown> = {
             full_name: data.full_name,
             phone: data.phone,
@@ -92,6 +103,21 @@ export async function savePatient(input: SavePatientInput) {
         }
         if (!updated) {
             return { success: false, error: 'Patient not found' }
+        }
+        if (input.profile_photo_url !== undefined && previousPhotoUrl) {
+            const allowedPrefixes = [guard.ctx.clinicId, guard.ctx.userId]
+            const oldPath = extractStoragePath(previousPhotoUrl, 'patient-photos')
+            const newPath = data.profile_photo_url
+                ? extractStoragePath(data.profile_photo_url, 'patient-photos')
+                : null
+            if (oldPath && oldPath !== newPath && allowedPrefixes.some(p => isSafeStoragePath(oldPath, p))) {
+                const { error: removeError } = await guard.supabase.storage
+                    .from('patient-photos')
+                    .remove([oldPath])
+                if (removeError) {
+                    console.error('Failed to remove replaced patient photo:', removeError)
+                }
+            }
         }
         await logAuditEvent(guard.supabase, {
             clinicId: guard.ctx.clinicId,
@@ -159,7 +185,7 @@ export async function deletePatient(id: string) {
         .delete()
         .eq('id', parsedId.data)
         .eq('clinic_id', guard.ctx.clinicId)
-        .select('id')
+        .select('id, profile_photo_url')
         .maybeSingle()
 
     if (error) {
@@ -168,6 +194,19 @@ export async function deletePatient(id: string) {
     }
     if (!deleted) {
         return { success: false, error: 'Patient not found' }
+    }
+
+    if (deleted.profile_photo_url) {
+        const allowedPrefixes = [guard.ctx.clinicId, guard.ctx.userId]
+        const oldPath = extractStoragePath(deleted.profile_photo_url, 'patient-photos')
+        if (oldPath && allowedPrefixes.some(p => isSafeStoragePath(oldPath, p))) {
+            const { error: removeError } = await guard.supabase.storage
+                .from('patient-photos')
+                .remove([oldPath])
+            if (removeError) {
+                console.error('Failed to remove deleted patient photo:', removeError)
+            }
+        }
     }
 
     await logAuditEvent(guard.supabase, {

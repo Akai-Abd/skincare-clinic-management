@@ -11,6 +11,8 @@ const SENSITIVE_KEYS = new Set([
     'authorization',
     'cookie',
     'signature_data',
+    'signature_storage_path',
+    'signature_url',
     'phone',
     'mobile',
     'email',

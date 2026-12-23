@@ -25,6 +25,7 @@ import { CalendarIcon, Loader2, ArrowLeft, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { createTreatment } from '@/actions/treatments'
 import { uploadPrivateTreatmentPhoto } from '@/actions/storage-signed'
+import { compressImageFile, IMAGE_COMPRESSION_PRESETS } from '@/lib/image-compression'
 import { PatientCombobox } from "@/components/patients/PatientCombobox"
 import Link from 'next/link'
 
@@ -68,8 +69,9 @@ export default function NewTreatmentPage() {
             if (files && files.length > 0) {
                 for (let i = 0; i < files.length; i++) {
                     const file = files[i]
+                    const compressed = await compressImageFile(file, IMAGE_COMPRESSION_PRESETS.treatmentPhoto)
                     const fd = new FormData()
-                    fd.append('file', file)
+                    fd.append('file', compressed)
                     const uploaded = await uploadPrivateTreatmentPhoto(fd)
                     if (!uploaded.success || !uploaded.path) {
                         toast.error(`Failed to upload ${file.name}: ${uploaded.error || 'Unknown error'}`)

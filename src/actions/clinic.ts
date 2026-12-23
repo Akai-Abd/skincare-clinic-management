@@ -12,6 +12,7 @@ import {
 import { getDefaultRouteForRole } from '@/lib/auth/permissions'
 import { getSpecialtyPack, isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
+import { extractStoragePath, isSafeStoragePath } from '@/lib/storage-urls'
 import { APP_BRAND, SUPPORTED_CURRENCIES } from '@/lib/brand'
 import { normalizeDialCode } from '@/lib/whatsapp'
 
@@ -281,6 +282,16 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
         updates.enabled_specialties = valid
     }
 
+    let previousLogoUrl: string | null = null
+    if (parsed.data.logo_url !== undefined) {
+        const { data: existingClinic } = await guard.supabase
+            .from('clinics')
+            .select('logo_url')
+            .eq('id', guard.ctx.clinicId)
+            .maybeSingle()
+        previousLogoUrl = existingClinic?.logo_url ?? null
+    }
+
     const { error } = await guard.supabase
         .from('clinics')
         .update(updates)
@@ -289,6 +300,21 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
     if (error) {
         console.error('Error updating hospital settings:', error)
         return { success: false, error: 'Failed to update hospital settings' }
+    }
+
+    if (parsed.data.logo_url !== undefined && previousLogoUrl) {
+        const oldPath = extractStoragePath(previousLogoUrl, 'clinic-assets')
+        const newPath = parsed.data.logo_url
+            ? extractStoragePath(parsed.data.logo_url, 'clinic-assets')
+            : null
+        if (oldPath && oldPath !== newPath && isSafeStoragePath(oldPath, guard.ctx.userId)) {
+            const { error: removeError } = await guard.supabase.storage
+                .from('clinic-assets')
+                .remove([oldPath])
+            if (removeError) {
+                console.error('Failed to remove replaced clinic logo:', removeError)
+            }
+        }
     }
 
     await logAuditEvent(guard.supabase, {

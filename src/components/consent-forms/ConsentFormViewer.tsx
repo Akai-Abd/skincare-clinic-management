@@ -146,12 +146,12 @@ export function ConsentFormViewer({ form }: ConsentFormViewerProps) {
                         <div className="whitespace-pre-wrap text-sm text-muted-foreground leading-relaxed">
                             {form.content || <span className="italic">No content provided.</span>}
                         </div>
-                        {form.status === 'signed' && form.signature_data && (
+                        {form.status === 'signed' && (form.signature_url || form.signature_data) && (
                             <div className="mt-8 pt-6 border-t">
                                 <h4 className="text-sm font-medium mb-3">Signature</h4>
                                 <div className="bg-muted/20 rounded-lg p-4 inline-block">
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img src={form.signature_data} alt="Signature" className="max-h-24" />
+                                    <img src={form.signature_url || form.signature_data || ''} alt="Signature" className="max-h-24" />
                                 </div>
                                 <p className="text-sm text-muted-foreground mt-2">
                                     Signed by: <span className="font-medium text-foreground">{form.signed_by_name}</span>
