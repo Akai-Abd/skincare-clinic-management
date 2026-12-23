@@ -834,6 +834,19 @@ describe('Task 14: clinic subscription schema, actions, and activation UI', () =
         assert.match(actions, /result\.payload\.clinicId !== guard\.ctx\.clinicId/)
         assert.match(actions, /revoked_at/)
 
+        // Hardening: suspended rejection, older-key downgrade guard, no unpersisted installationId fallback, explicit planMatch error handling
+        assert.match(actions, /\.select\('id, plan_id, installation_id, status, expires_at'\)/)
+        assert.match(actions, /subscription\.status === 'suspended'/)
+        assert.match(actions, /This subscription is suspended\. Please contact support to reactivate\./)
+        assert.match(actions, /\.neq\('status',\s*'suspended'\)/)
+        assert.match(actions, /newExpiresMs < existingExpiresMs/)
+        assert.match(actions, /A newer active license is already applied for this hospital\./)
+        assert.match(actions, /Failed to initialize hospital subscription\. Please retry\./)
+        assert.doesNotMatch(actions, /refetched\?\.installation_id \? String\(refetched\.installation_id\) : generatedId/)
+        assert.match(actions, /planMatchError/)
+        assert.match(actions, /license_plan_lookup_failed/)
+        assert.match(actions, /if \(!planMatch\?\.id\)/)
+
         // Audit logging without raw UTR/secret leakage
         const auditMatches = actions.match(/logAuditEvent\(/g) ?? []
         assert.ok(auditMatches.length >= 4, 'Expected logAuditEvent calls across mutations')

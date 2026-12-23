@@ -507,12 +507,19 @@ export async function createSubscriptionOrder(raw: CreateSubscriptionOrderInput)
         }
 
         if (initError?.code === '23505') {
-            const { data: refetched } = await serviceSupabase
+            const { data: refetched, error: refetchError } = await serviceSupabase
                 .from('clinic_subscriptions')
                 .select('installation_id')
                 .eq('clinic_id', guard.ctx.clinicId)
                 .maybeSingle()
-            installationId = refetched?.installation_id ? String(refetched.installation_id) : generatedId
+            if (refetchError || !refetched?.installation_id) {
+                logSubError('order_sub_refetch_failed', refetchError?.code)
+                return {
+                    success: false as const,
+                    error: 'Failed to initialize hospital subscription. Please retry.',
+                }
+            }
+            installationId = String(refetched.installation_id)
         } else {
             installationId = generatedId
         }
@@ -696,7 +703,7 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
 
     const { data: subscription, error: subError } = await serviceSupabase
         .from('clinic_subscriptions')
-        .select('id, plan_id, installation_id')
+        .select('id, plan_id, installation_id, status, expires_at')
         .eq('clinic_id', guard.ctx.clinicId)
         .maybeSingle()
 
@@ -708,6 +715,12 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
         return {
             success: false as const,
             error: 'No installation ID found yet. Create a subscription order or contact support first.',
+        }
+    }
+    if (subscription.status === 'suspended') {
+        return {
+            success: false as const,
+            error: 'This subscription is suspended. Please contact support to reactivate.',
         }
     }
 
@@ -762,17 +775,35 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
         }
     }
 
-    let nextPlanId = String(subscription.plan_id)
-    const { data: planMatch } = await serviceSupabase
+    const existingExpiresMs = subscription.expires_at ? Date.parse(String(subscription.expires_at)) : Number.NaN
+    const newExpiresMs = Date.parse(result.payload.expiresAt)
+    if (
+        Number.isFinite(existingExpiresMs) &&
+        Number.isFinite(newExpiresMs) &&
+        newExpiresMs < existingExpiresMs
+    ) {
+        return {
+            success: false as const,
+            error: 'A newer active license is already applied for this hospital.',
+        }
+    }
+
+    const { data: planMatch, error: planMatchError } = await serviceSupabase
         .from('subscription_plans')
         .select('id')
         .eq('slug', result.payload.planSlug)
         .maybeSingle()
-    if (planMatch?.id) {
-        nextPlanId = String(planMatch.id)
-    }
 
-    const { error: updateError } = await serviceSupabase
+    if (planMatchError) {
+        logSubError('license_plan_lookup_failed', planMatchError.code)
+        return { success: false as const, error: 'Unable to resolve subscription plan for this license' }
+    }
+    if (!planMatch?.id) {
+        return { success: false as const, error: 'Subscription plan for this license was not found' }
+    }
+    const nextPlanId = String(planMatch.id)
+
+    const { data: updatedSub, error: updateError } = await serviceSupabase
         .from('clinic_subscriptions')
         .update({
             plan_id: nextPlanId,
@@ -782,10 +813,19 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
             last_reminded_at: null,
         })
         .eq('clinic_id', guard.ctx.clinicId)
+        .neq('status', 'suspended')
+        .select('id')
+        .maybeSingle()
 
     if (updateError) {
         logSubError('license_activate_update_failed', updateError.code)
         return { success: false as const, error: 'Failed to activate license key' }
+    }
+    if (!updatedSub) {
+        return {
+            success: false as const,
+            error: 'This subscription is suspended. Please contact support to reactivate.',
+        }
     }
 
     await logAuditEvent(guard.supabase, {
