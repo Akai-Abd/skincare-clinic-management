@@ -1,7 +1,6 @@
-import { notFound } from 'next/navigation'
 import { ShieldCheck } from 'lucide-react'
-import { getAuthUser } from '@/lib/supabase/server'
-import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
+import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
+import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 import { listPendingSubscriptionOrders } from '@/actions/platform-admin'
 import { AdminShell } from '@/components/admin/AdminShell'
 import { SubscriptionAdminClient } from '@/components/admin/SubscriptionAdminClient'
@@ -13,21 +12,17 @@ export const metadata = {
 }
 
 export default async function AdminSubscriptionsPage() {
-    const user = await getAuthUser()
-    if (
-        !user ||
-        !user.email ||
-        !user.email_confirmed_at ||
-        !isPlatformAdminEmail(user.email, process.env.PLATFORM_ADMIN_EMAILS)
-    ) {
-        notFound()
-    }
+    const admin = await requirePlatformAdminPage('subscriptions:read')
 
     const result = await listPendingSubscriptionOrders()
     const renderedAtIso = new Date().toISOString()
 
     return (
-        <AdminShell adminEmail={user.email} role="super_admin" isEnvAllowlisted={true}>
+        <AdminShell
+            adminEmail={admin.email}
+            role={admin.role}
+            isEnvAllowlisted={admin.source === 'env'}
+        >
             <div className="space-y-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="space-y-1">
@@ -64,6 +59,9 @@ export default async function AdminSubscriptionsPage() {
                     }
                     initialError={result.success ? null : result.error}
                     initialNowIso={renderedAtIso}
+                    canApprove={resolveAdminRolePermission(admin.role, 'subscriptions:approve')}
+                    canIssue={resolveAdminRolePermission(admin.role, 'licenses:issue')}
+                    canRevoke={resolveAdminRolePermission(admin.role, 'licenses:revoke')}
                 />
             </div>
         </AdminShell>

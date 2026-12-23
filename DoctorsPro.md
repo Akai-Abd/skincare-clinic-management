@@ -42,7 +42,7 @@ flowchart TB
         Comp["Compliance Utilities\n(Audit Logger, PHI Scrubber, Rate Limiter)"]
     end
 
-    subgraph Data["Supabase PostgreSQL 17 (50 RLS Tables + 20 RPCs)"]
+    subgraph Data["Supabase PostgreSQL 17 (55 RLS Tables + Service-Role RPCs)"]
         Tenant["Multi-Tenant Core\n(clinics, locations, memberships, invites)"]
         EHR["Universal Core EHR\n(encounters, vitals, allergies, ICD-10, orders)"]
         Ext["Specialty, Ops & SaaS Tables\n(odontogram, vaccines, ANC, payments, subscriptions, licenses)"]
@@ -96,7 +96,7 @@ flowchart TB
 
 ## 4. Security, Privacy & Compliance Readiness
 
-- **Row Level Security:** Enabled on **50/50** unique tables across the 25 migrations in Supabase (`ap-south-1`, Mumbai).
+- **Row Level Security:** Enabled on **55/55** tables across the 27 migrations in live Supabase (`ap-south-1`, Mumbai, PostgreSQL 17.12).
 - **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`) with patient clinic ownership checks, `upsert: false`, and upload audit logging.
 - **Immutable & Append-Only Records:** Append-only `audit_logs` (mutation trigger blocked; `20261236` permits only the `auth.users` `ON DELETE SET NULL` FK cascade to anonymize `actor_user_id` after user deletion), signed `encounters` (corrections only via append-only `encounter_addenda`), append-only `inventory_movements`, and immutable signed `consent_forms`.
 - **Hardened Access Control & Anti-Escalation:**
@@ -107,15 +107,16 @@ flowchart TB
 - **20 Database RPCs (Least-Privilege):**
   - *Public tokenized (rate-limited):* `get_public_clinic_for_booking`, `get_public_booked_slots`, `create_public_booking`, `get_public_consent_by_token`, `submit_public_consent_by_token`, `verify_prescription_code`.
   - *Authenticated-only (`anon` revoked):* `accept_clinic_invitation`, `create_clinic_and_onboard`, `create_appointment_atomic`, `reschedule_appointment_atomic`, `create_prescription_atomic`, `create_invoice_atomic`, `mark_invoice_paid_atomic`, `record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, `record_inventory_movement_atomic`, `get_encounter_confidential_notes`, `link_patient_portal_user`.
-  - *Service-role-only (`PUBLIC`/`anon`/`authenticated` revoked):* `admin_delete_clinic_and_owner` (fails closed when patient records exist unless `p_allow_with_patients => true`), `approve_subscription_order_atomic` (atomic order approval, coupon redemption cap check, expiry stacking, subscription upsert, and ECDSA-signed license issuance).
+  - *Service-role-only (`PUBLIC`/`anon`/`authenticated` revoked):* `admin_delete_clinic_and_owner` (fails closed when patient records exist unless `p_allow_with_patients => true`), `approve_subscription_order_atomic` (atomic order approval, coupon redemption cap check, expiry stacking, subscription upsert, and ECDSA-signed license issuance), `get_admin_overview_metrics_v2` (drift-aware, multi-currency, GST-split overview KPIs), `delete_unused_coupon_atomic` (row-locked `FOR UPDATE` deletion guard).
+- **SaaS Operator RBAC & Key Rotation:** `requirePlatformAdminPage` / `requirePlatformAdminAction` (`src/lib/auth/require-platform-admin.ts`) combine env-allowlist bootstrap (`PLATFORM_ADMIN_EMAILS` → `super_admin`) with DB-managed `platform_admins` roles (`super_admin`, `billing_desk`, `support`) and optional `require_aal2` MFA enforcement. All `/admin/*` pages including `/admin/subscriptions` enforce least-privilege RBAC consistently (`subscriptions:read`, `subscriptions:approve`, `licenses:issue`, `licenses:revoke`, `governance:manage`, `keys:manage`, etc.). ECDSA P-256 verification uses `license_signing_keys` via `loadKeyringVerifier` (retired keys strictly rejected; fails closed on DB outages).
 - **Clinical Safety & Error Hygiene:** Fail-closed allergy verification (`fetchActivePatientAllergies` in `src/lib/clinical/allergies.ts`) blocks prescription and treatment-medicine saves on database lookup errors; all Server Actions sanitize errors (regression-tested so raw `error.message` never leaks); invalid times are rejected by `findOverlappingAppointment`.
 - **Edge Headers, Setup Guard, Rate Limiting & Error Scrubbing:**
   - `src/lib/supabase/middleware.ts` enforces exact/boundary public-path matching, `Content-Security-Policy`, `Strict-Transport-Security` (production), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, and `Permissions-Policy`.
   - `/setup` returns `404` in production unless `ALLOW_PUBLIC_SETUP === 'true'`.
   - Upstash / Vercel `KV_REST_API_*` fixed-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` (redacts emails, phones, names, clinical notes/content/reasons, allergies, license/tax IDs, medicine names, base64 signatures, and scrubs `Error` fields).
 
-### Implementation Status: UI-Wired (Phases 1–4 Complete)
-- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, ICD-10 `code_catalog` diagnosis search (`IcdCodeSearch` in `/encounters`), Patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker with lazy-loading **ANC follow-up visits**, printable medical certificates with verification codes, and specialist referrals), PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, **split invoice payments, treatment packages & insurance claims** (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), **Custom Form Builder** (`/settings` → Custom Forms tab) with runtime rendering inside encounters via `DynamicFieldRenderer`, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public landing page (`/` with `#pricing`) & 9 public info/legal/pricing/FAQ pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`, `/pricing`, `/faq`), **SaaS direct UPI/UTR subscription orders, ECDSA P-256 license verification/activation, read-only grace mode banner, and transfer requests** (`/settings/subscription`), **platform operator approval console** (`/admin/subscriptions`, `PLATFORM_ADMIN_EMAILS`-gated), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, authenticated daily reminder cron (`/api/cron/reminders` including **7/3/1-day subscription expiry reminders**), PHI-scrubbed Sentry error tracking, Playwright smoke tests (`e2e/smoke.spec.ts`), and audit logging.
+### Implementation Status: UI-Wired (Phases 1–4 + SaaS Admin Console Complete)
+- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, ICD-10 `code_catalog` diagnosis search (`IcdCodeSearch` in `/encounters`), Patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker with lazy-loading **ANC follow-up visits**, printable medical certificates with verification codes, and specialist referrals), PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, **split invoice payments, treatment packages & insurance claims** (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), **Custom Form Builder** (`/settings` → Custom Forms tab) with runtime rendering inside encounters via `DynamicFieldRenderer`, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public landing page (`/` with `#pricing`) & 9 public info/legal/pricing/FAQ pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`, `/pricing`, `/faq`), **SaaS direct UPI/UTR subscription orders, ECDSA P-256 keyring verification/activation, read-only grace mode banner, and transfer requests** (`/settings/subscription`), **unified RBAC SaaS Admin Console** (`/admin`, `/admin/clinics`, `/admin/clinics/[id]`, `/admin/renewals`, `/admin/analytics`, `/admin/plans`, `/admin/coupons`, `/admin/audit`, `/admin/settings`, `/admin/subscriptions`, `/admin/subscriptions/orders/[id]/invoice`), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, authenticated daily reminder cron (`/api/cron/reminders` including **7/3/1-day subscription expiry reminders** and `cron_runs` logging), PHI-scrubbed Sentry error tracking, Playwright smoke tests (`e2e/smoke.spec.ts`), and audit logging (with redacted-actor attribution distinguishing `Unknown actor` from `System`).
 
 > **Compliance Notice:** Legal compliance for **India DPDP Act 2023**, **GDPR**, or **US HIPAA** requires executing vendor DPAs/BAAs and enabling appropriate paid backup/password-security tiers (e.g., Supabase Pro PITR, Vercel Pro/Enterprise for commercial use).
 
@@ -138,20 +139,23 @@ flowchart TB
 | `/prescriptions/*`, `/prescription-templates`, `/medicines`, `/consent-forms` | Rx issuance/print, reusable templates, inventory & signed consents | Scoped by RBAC |
 | `/billing`, `/analytics` | GST/tax invoicing & role-gated clinic analytics | Finance / Owner / Admin |
 | `/team`, `/invite/[token]`, `/settings`, `/settings/subscription` | Staff RBAC invites/acceptance, clinic configuration, custom forms & SaaS subscription/UPI/license management | Owner / Admin / Invited |
-| `/admin/subscriptions` | Platform operator console for UTR order approval, rejection & license revocation (`PLATFORM_ADMIN_EMAILS`-gated) | Platform Operator |
+| `/admin`, `/admin/login`, `/admin/clinics`, `/admin/clinics/[id]` | SaaS Admin Console overview, operator login, clinic directory & Clinic 360° (quotas, notes, offboarding) | Platform Operator (RBAC) |
+| `/admin/renewals`, `/admin/analytics`, `/admin/plans`, `/admin/coupons` | Renewals/onboarding radar, revenue & GST analytics, plan/coupon lifecycle management | Platform Operator (RBAC) |
+| `/admin/audit`, `/admin/settings` | Audit logs (CSV export, health, drift reconcile, cron history), multi-admin RBAC/MFA & ECDSA key rotation | Platform Operator (`audit:read` / `super_admin`) |
+| `/admin/subscriptions`, `/admin/subscriptions/orders/[id]/invoice` | License Issuer Console (UTR approval, manual issuance, transfers, revocations) & print-ready GST invoices | Platform Operator (`subscriptions:read` / scoped mutations) |
 | `/book/[clinicSlug]`, `/consent/[token]`, `/rx/verify/[code]` | Public tokenized flows (rate-limited) | Public |
 | `/portal` | Passwordless magic-link Patient Portal | Linked patients |
 | `/api/health`, `/api/cron/reminders` | Service readiness endpoint & `CRON_SECRET`-authenticated daily recall/appointment + 7/3/1-day subscription expiry cron | Public / Bearer cron secret |
 
 ---
 
-## 6. Verification Baseline (Phase 4 Complete)
+## 6. Verification Baseline (Phases 1–4 + SaaS Admin Console Complete)
 
-- **TypeScript:** `npx tsc --noEmit` — 0 errors
-- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 194/194 passed (55 suites across 12 test files)
+- **TypeScript:** `npx tsc --noEmit --incremental false` — 0 errors
+- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 283/283 passed (85 suites across 20 test files)
 - **Lint:** `npm run lint` — 0 errors
-- **Build:** `npm run build` — passed (exit 0; 66 `page.tsx`/`route.ts` files under `src/app/`)
-- **Database:** 25 ordered migrations (`20260101` → `20261242_phase4_followups_rls_and_rpc.sql`), 50 RLS tables, and 20 granted RPCs
+- **Build:** `npm run build` — passed (exit 0; 77 `page.tsx`/`route.ts` files under `src/app/`)
+- **Database:** 27 ordered migrations (`20260101` → `20261244_admin_panel_enhancements.sql`), 55/55 live RLS tables in Supabase (`ap-south-1`, PostgreSQL 17.12), including `admin_clinic_notes`, `cron_runs`, `license_signing_keys`, `platform_admins`, `get_admin_overview_metrics_v2`, and `delete_unused_coupon_atomic` (all strictly `service_role`-only)
 - **CI:** `.github/workflows/db-integration.yml` runs all migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
 
 ---

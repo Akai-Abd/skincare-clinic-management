@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-    resolveAdminRolePermission,
+    canViewAdminNavItem,
     type AdminPermission,
     type PlatformAdminRole,
 } from '@/lib/auth/admin-rbac'
@@ -48,7 +48,7 @@ interface AdminNavItem {
 
 const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true, permission: 'overview:read' },
-    { href: '/admin/subscriptions', label: 'Subscriptions & Licenses', icon: KeyRound, exact: false, permission: 'subscriptions:read', requiresEnvAllowlist: true },
+    { href: '/admin/subscriptions', label: 'Subscriptions & Licenses', icon: KeyRound, exact: false, permission: 'subscriptions:read' },
     { href: '/admin/clinics', label: 'Clinics', icon: Building2, exact: false, permission: 'clinics:read' },
     { href: '/admin/renewals', label: 'Renewals & Radar', icon: BellRing, exact: false, permission: 'renewals:read' },
     { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'analytics:read' },
@@ -69,10 +69,8 @@ export function AdminShell({
     const [mobileOpen, setMobileOpen] = useState(false)
     const [signingOut, setSigningOut] = useState(false)
 
-    const visibleNavItems = ADMIN_NAV_ITEMS.filter(
-        (item) =>
-            (!item.requiresEnvAllowlist || isEnvAllowlisted) &&
-            resolveAdminRolePermission(role, item.permission),
+    const visibleNavItems = ADMIN_NAV_ITEMS.filter((item) =>
+        canViewAdminNavItem(item, role, isEnvAllowlisted),
     )
 
     const isItemActive = (href: string, exact: boolean) => {

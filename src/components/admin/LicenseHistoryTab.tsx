@@ -31,6 +31,7 @@ interface LicenseHistoryTabProps {
     referenceNowMs: number
     isMutating: boolean
     formatDateTime: (iso: string | null) => string
+    canRevoke?: boolean
     onRevoke: (license: AdminClinicLicenseDTO) => void
 }
 
@@ -72,6 +73,7 @@ export function LicenseHistoryTab({
     referenceNowMs,
     isMutating,
     formatDateTime,
+    canRevoke = true,
     onRevoke,
 }: LicenseHistoryTabProps) {
     const [searchQuery, setSearchQuery] = useState('')
@@ -343,7 +345,7 @@ export function LicenseHistoryTab({
                                                                 </a>
                                                             </Button>
                                                         ) : null}
-                                                        {!isRevoked ? (
+                                                        {!isRevoked && canRevoke ? (
                                                             <Button
                                                                 type="button"
                                                                 size="sm"
@@ -355,11 +357,11 @@ export function LicenseHistoryTab({
                                                                 <Ban className="mr-1 h-3.5 w-3.5" />
                                                                 Revoke
                                                             </Button>
-                                                        ) : (
+                                                        ) : isRevoked ? (
                                                             <span className="text-[11px] text-muted-foreground">
                                                                 {formatDateTime(license.revokedAt)}
                                                             </span>
-                                                        )}
+                                                        ) : null}
                                                     </div>
                                                 </TableCell>
                                             </TableRow>

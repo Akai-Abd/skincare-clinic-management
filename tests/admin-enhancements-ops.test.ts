@@ -281,9 +281,12 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         const {
             REDACTED_EMAIL_MARKER,
             collectUnresolvedAuditActorIds,
+            formatAuditActorLabel,
             resolveActorEmailsById,
+            resolveActorEmailsWithMeta,
             resolveAuditActorEmail,
         } = await import('../src/lib/auth/admin-query-helpers.ts')
+        const { canViewAdminNavItem } = await import('../src/lib/auth/admin-rbac.ts')
 
         const docId = '11111111-1111-4111-8111-111111111111'
         const authId = '22222222-2222-4222-8222-222222222222'
@@ -318,17 +321,29 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         }
 
         const fallbackMap = new Map([[docId, 'Doctor.Owner@Clinic.in']])
-        const resolved = await resolveActorEmailsById(
+        const resolvedWithMeta = await resolveActorEmailsWithMeta(
             fakeClient,
             [docId, docId, authId, authId.toUpperCase(), failId, 'not-a-uuid', '', null, ...extraIds],
             fallbackMap,
         )
+        assert.equal(resolvedWithMeta.truncated, true, 'Expected truncation flag when >50 unique remote actor IDs remain')
+        const resolved = resolvedWithMeta.emails
 
         assert.equal(resolved.get(docId), 'doctor.owner@clinic.in')
         assert.equal(resolved.get(authId), 'ops.admin@example.com')
         assert.equal(resolved.has(failId), false)
         assert.equal(remoteCalls, 50, 'Expected remote lookups capped at 50 unique valid UUIDs')
         assert.ok(maxInFlight <= 5, `Expected bounded concurrency <= 5, got ${maxInFlight}`)
+
+        const resolvedSmall = await resolveActorEmailsWithMeta(fakeClient, [docId, authId], fallbackMap)
+        assert.equal(resolvedSmall.truncated, false, 'Expected truncated=false when within 50 lookup cap')
+        assert.equal((await resolveActorEmailsById(fakeClient, [docId], fallbackMap)).get(docId), 'doctor.owner@clinic.in')
+
+        // formatAuditActorLabel distinguishes human actors whose email is unresolved from true System events
+        assert.equal(formatAuditActorLabel('ops.admin@example.com', true), 'ops.admin@example.com')
+        assert.equal(formatAuditActorLabel(null, true), 'Unknown actor')
+        assert.equal(formatAuditActorLabel(null, false), 'System')
+        assert.equal(formatAuditActorLabel(null, undefined), 'System')
 
         // resolveAuditActorEmail keeps non-redacted meta email and replaces [REDACTED_EMAIL] / missing
         assert.equal(
@@ -362,10 +377,26 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(reqAdmin, /source:\s*'env' \| 'db'/)
         assert.match(reqAdmin, /source:\s*access\.source/)
 
+        // Behavioral RBAC nav matrix checks
+        const subsItem = { permission: 'subscriptions:read' as const, requiresEnvAllowlist: true }
+        const plansItem = { permission: 'plans:manage' as const }
+        const auditItem = { permission: 'audit:read' as const }
+        const settingsItem = { permission: 'governance:manage' as const }
+
+        assert.equal(canViewAdminNavItem(subsItem, 'super_admin', true), true)
+        assert.equal(canViewAdminNavItem(subsItem, 'super_admin', false), false)
+        assert.equal(canViewAdminNavItem(subsItem, 'billing_desk', false), false)
+        assert.equal(canViewAdminNavItem(subsItem, 'support', false), false)
+        assert.equal(canViewAdminNavItem(plansItem, 'billing_desk', false), true)
+        assert.equal(canViewAdminNavItem(plansItem, 'support', false), false)
+        assert.equal(canViewAdminNavItem(auditItem, 'billing_desk', false), false)
+        assert.equal(canViewAdminNavItem(auditItem, 'support', false), true)
+        assert.equal(canViewAdminNavItem(settingsItem, 'super_admin', false), true)
+        assert.equal(canViewAdminNavItem(settingsItem, 'billing_desk', false), false)
+
         const shell = readRepoFile('src/components/admin/AdminShell.tsx')
-        assert.match(shell, /resolveAdminRolePermission\(role,\s*item\.permission\)/)
-        assert.match(shell, /requiresEnvAllowlist:\s*true/)
-        assert.match(shell, /!item\.requiresEnvAllowlist \|\| isEnvAllowlisted/)
+        assert.match(shell, /canViewAdminNavItem\(item,\s*role,\s*isEnvAllowlisted\)/)
+        assert.doesNotMatch(shell, /requiresEnvAllowlist:\s*true/)
         assert.doesNotMatch(shell, /process\.env\.|node:crypto/)
 
         const layout = readRepoFile('src/app/admin/(console)/layout.tsx')
@@ -373,8 +404,9 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(layout, /isEnvAllowlisted=\{admin\.source === 'env'\}/)
 
         const subsPage = readRepoFile('src/app/admin/subscriptions/page.tsx')
-        assert.match(subsPage, /role="super_admin"/)
-        assert.match(subsPage, /isEnvAllowlisted=\{true\}/)
+        assert.match(subsPage, /requirePlatformAdminPage\('subscriptions:read'\)/)
+        assert.match(subsPage, /role=\{admin\.role\}/)
+        assert.match(subsPage, /isEnvAllowlisted=\{admin\.source === 'env'\}/)
 
         const overview = readRepoFile('src/app/admin/(console)/page.tsx')
         assert.match(overview, /canOpenSubscriptionsConsole/)
@@ -398,10 +430,20 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(saasActions, /revalidatePath\(`\/admin\/clinics\/\$\{clinicId\}`\)/)
         assert.match(saasActions, /revalidateAdminPaths\(input\.clinicId\)/)
         assert.match(saasActions, /resolveAuditRowActorEmails\(/)
+        assert.match(saasActions, /actorLookupTruncated\?:\s*boolean/)
+        assert.match(saasActions, /formatAuditActorLabel\(entry\.actorEmail,\s*entry\.hasActorUser\)/)
         assert.ok(
             (saasActions.match(/actor_user_id/g) ?? []).length >= 3,
             'Expected actor_user_id selected across overview, audit list, and CSV export',
         )
+
+        const auditClient = readRepoFile('src/components/admin/AuditHealthClient.tsx')
+        assert.match(auditClient, /actorLookupTruncated/)
+        assert.match(auditClient, /formatAuditActorLabel\(entry\.actorEmail,\s*entry\.hasActorUser\)/)
+
+        const govClient = readRepoFile('src/components/admin/GovernanceSettingsClient.tsx')
+        assert.match(govClient, /UTR order approvals, manual license issuance, transfers, and GST tax invoices/)
+        assert.doesNotMatch(govClient, /PLATFORM_ADMIN_EMAILS|process\.env\./)
 
         const clinicActions = readRepoFile('src/actions/admin-clinics.ts')
         assert.match(clinicActions, /actor_user_id/)

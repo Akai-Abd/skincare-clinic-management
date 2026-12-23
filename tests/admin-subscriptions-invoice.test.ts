@@ -83,7 +83,7 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         assert.match(actions, /loadKeyringVerifier\(/)
         assert.match(actions, /subscriptionWarning:\s*string \| null/)
         assert.match(actions, /\.eq\('clinic_id',\s*clinicId\)\s*\.select\('id'\)\s*\.maybeSingle\(\)/)
-        assert.match(actions, /const subscriptionSyncFailed = Boolean\(subUpdateError \|\| !updatedSub\)/)
+        assert.match(actions, /const subscriptionSyncFailed = hasSubscriptionSyncFailure\(subUpdateError,\s*updatedSub\)/)
         assert.match(actions, /if \(subscriptionSyncFailed\)[\s\S]*?subscriptionWarning =/)
         assert.match(actions, /subscription_sync_failed:\s*subscriptionSyncFailed/)
 
@@ -123,9 +123,8 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         assert.match(page, /resolveAdminRolePermission\(admin\.role,\s*'subscriptions:read'\)/)
         assert.match(page, /notFound\(\)/)
         assert.match(page, /getAdminOrderInvoice\(/)
-        assert.match(page, /admin\.source === 'env'/)
-        assert.match(page, /Back to Clinic/)
-        assert.match(page, /Back to Overview/)
+        assert.match(page, /backHref="\/admin\/subscriptions"/)
+        assert.match(page, /backLabel="Back to Subscriptions"/)
         assert.match(page, /SubscriptionTaxInvoiceClient/)
 
         const client = readRepoFile('src/components/admin/SubscriptionTaxInvoiceClient.tsx')
@@ -169,5 +168,14 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         assert.match(transferTab, /res\.subscriptionWarning/)
         assert.match(transferTab, /toast\.warning\(/)
         assert.doesNotMatch(transferTab, /process\.env\./)
+    })
+
+    it('detects both error and 0-row subscription sync failures behaviorally', async () => {
+        const { hasSubscriptionSyncFailure } = await import('../src/lib/licensing/admin-issuer-schema.ts')
+        assert.equal(hasSubscriptionSyncFailure(null, { id: 'sub-1' }), false)
+        assert.equal(hasSubscriptionSyncFailure(null, null), true)
+        assert.equal(hasSubscriptionSyncFailure(null, undefined), true)
+        assert.equal(hasSubscriptionSyncFailure({ code: '42501' }, { id: 'sub-1' }), true)
+        assert.equal(hasSubscriptionSyncFailure({ code: '42501' }, null), true)
     })
 })

@@ -12,6 +12,7 @@ import {
     Package,
     TicketPercent,
 } from 'lucide-react'
+import { formatAuditActorLabel } from '@/lib/auth/admin-query-helpers'
 import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 import { getAdminOverviewData } from '@/actions/saas-admin'
@@ -76,8 +77,7 @@ export default async function AdminOverviewPage() {
     const canManagePlans = resolveAdminRolePermission(admin.role, 'plans:manage')
     const canManageCoupons = resolveAdminRolePermission(admin.role, 'coupons:manage')
     const canReadAudit = resolveAdminRolePermission(admin.role, 'audit:read')
-    const canOpenSubscriptionsConsole =
-        admin.source === 'env' && resolveAdminRolePermission(admin.role, 'subscriptions:read')
+    const canOpenSubscriptionsConsole = resolveAdminRolePermission(admin.role, 'subscriptions:read')
     const result = await getAdminOverviewData()
 
     if (!result.success) {
@@ -478,7 +478,7 @@ export default async function AdminOverviewPage() {
                                             {entry.action} · <span className="font-mono text-xs text-muted-foreground">{entry.resourceType}</span>
                                         </div>
                                         <div className="truncate text-xs text-muted-foreground">
-                                            {entry.clinicName ?? 'Platform'} · {entry.actorEmail ?? 'System'}
+                                            {entry.clinicName ?? 'Platform'} · {formatAuditActorLabel(entry.actorEmail, entry.hasActorUser)}
                                         </div>
                                     </div>
                                     <div className="shrink-0 text-right text-[11px] text-muted-foreground">

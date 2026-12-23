@@ -1,5 +1,7 @@
 # Admin Panel Enhancements (Items 1–9) & Systematic Bug Fixes Plan
 
+> **Status:** Completed on `main` (commits `22d5b07`–`ae88a4e`). Migration `supabase/migrations/20261244_admin_panel_enhancements.sql` is committed and should be applied to Supabase if not yet run in the target environment. Kept for historical reference — do not re-execute Tasks 1–8.
+
 > **For agentic workers:** Follow `superpowers:subagent-driven-development` strictly. One task at a time, fresh implementer per task, review package + task reviewer after each task, commit on branch `feat/admin-panel-enhancements`.
 
 **Goal:** Deliver items 1–9 of the SaaS Admin Panel enhancements and fix all identified bugs in metrics, pagination, status drift, revalidation, key rotation, cron monitoring, and license transfers.

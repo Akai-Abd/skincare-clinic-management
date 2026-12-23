@@ -85,6 +85,18 @@ export function resolveAdminRolePermission(
 }
 
 /**
+ * Checks whether an admin console navigation item should be visible for the operator's
+ * effective role and env-allowlist status.
+ */
+export function canViewAdminNavItem(
+    item: { permission: AdminPermission; requiresEnvAllowlist?: boolean },
+    role: PlatformAdminRole,
+    isEnvAllowlisted: boolean,
+): boolean {
+    return (!item.requiresEnvAllowlist || isEnvAllowlisted) && resolveAdminRolePermission(role, item.permission)
+}
+
+/**
  * Resolves effective platform admin access from the bootstrap env allowlist
  * (`PLATFORM_ADMIN_EMAILS`) and an optional DB `platform_admins` row.
  * Env-allowlisted admins always resolve as `super_admin` for bootstrap safety.

@@ -942,15 +942,21 @@ describe('Task 15: platform operator approval console', () => {
             assert.match(actions, new RegExp(`export async function ${fnName}\\(`), `Missing export ${fnName}`)
         }
 
-        // Strict operator gate: verified email + allowlist + service role fail-closed
-        assert.match(actions, /getAuthUser\(/)
-        assert.match(actions, /isPlatformAdminEmail\(/)
-        assert.match(actions, /PLATFORM_ADMIN_EMAILS/)
-        assert.match(actions, /email_confirmed_at/)
-        assert.match(actions, /NEXT_PUBLIC_SUPABASE_URL/)
-        assert.match(actions, /SUPABASE_SERVICE_ROLE_KEY/)
-        assert.match(actions, /persistSession:\s*false/)
-        assert.match(actions, /autoRefreshToken:\s*false/)
+        // Strict operator gate: unified RBAC helper backed by verified email, env allowlist bootstrap, DB roles & service role fail-closed
+        assert.match(actions, /requirePlatformAdminAction\('subscriptions:read'\)/)
+        assert.match(actions, /requirePlatformAdminAction\('subscriptions:approve'\)/)
+        assert.match(actions, /requirePlatformAdminAction\('licenses:issue'\)/)
+        assert.match(actions, /requirePlatformAdminAction\('licenses:revoke'\)/)
+
+        const reqAdmin = readRepoFile('src/lib/auth/require-platform-admin.ts')
+        assert.match(reqAdmin, /getAuthUser\(/)
+        assert.match(reqAdmin, /isPlatformAdminEmail\(/)
+        assert.match(reqAdmin, /PLATFORM_ADMIN_EMAILS/)
+        assert.match(reqAdmin, /email_confirmed_at/)
+        assert.match(reqAdmin, /NEXT_PUBLIC_SUPABASE_URL/)
+        assert.match(reqAdmin, /SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(reqAdmin, /persistSession:\s*false/)
+        assert.match(reqAdmin, /autoRefreshToken:\s*false/)
 
         // Signing & atomic RPC contract
         assert.match(actions, /LICENSE_SIGNING_PRIVATE_KEY_PEM/)
@@ -975,14 +981,13 @@ describe('Task 15: platform operator approval console', () => {
         assert.doesNotMatch(actions, /BEGIN (?:EC )?PRIVATE KEY/)
     })
 
-    it('should gate /admin/subscriptions with notFound() and render SubscriptionAdminClient safely', () => {
+    it('should gate /admin/subscriptions with requirePlatformAdminPage RBAC and render SubscriptionAdminClient safely', () => {
         const page = readRepoFile('src/app/admin/subscriptions/page.tsx')
         assert.match(page, /export const dynamic = ['"]force-dynamic['"]/)
-        assert.match(page, /getAuthUser\(/)
-        assert.match(page, /isPlatformAdminEmail\(/)
-        assert.match(page, /PLATFORM_ADMIN_EMAILS/)
-        assert.match(page, /email_confirmed_at/)
-        assert.match(page, /notFound\(/)
+        assert.match(page, /requirePlatformAdminPage\('subscriptions:read'\)/)
+        assert.match(page, /canApprove=\{resolveAdminRolePermission\(admin\.role,\s*'subscriptions:approve'\)\}/)
+        assert.match(page, /canIssue=\{resolveAdminRolePermission\(admin\.role,\s*'licenses:issue'\)\}/)
+        assert.match(page, /canRevoke=\{resolveAdminRolePermission\(admin\.role,\s*'licenses:revoke'\)\}/)
         assert.match(page, /listPendingSubscriptionOrders\(/)
         assert.match(page, /SubscriptionAdminClient/)
 

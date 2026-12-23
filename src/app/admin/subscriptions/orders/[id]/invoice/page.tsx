@@ -25,15 +25,11 @@ export default async function AdminOrderInvoicePage({ params }: AdminOrderInvoic
 
     const { id } = await params
     const result = await getAdminOrderInvoice(id)
-    const isEnvAllowlisted = admin.source === 'env'
 
     if (!result.success) {
         if (result.error === 'Invalid order ID' || result.error === 'Subscription order not found') {
             notFound()
         }
-
-        const fallbackBackHref = isEnvAllowlisted ? '/admin/subscriptions' : '/admin'
-        const fallbackBackLabel = isEnvAllowlisted ? 'Back to Subscriptions' : 'Back to Overview'
 
         return (
             <main className="min-h-screen bg-background px-4 py-12 text-foreground">
@@ -46,9 +42,9 @@ export default async function AdminOrderInvoicePage({ params }: AdminOrderInvoic
                         <span>{result.error}</span>
                     </div>
                     <Button variant="outline" asChild>
-                        <Link href={fallbackBackHref}>
+                        <Link href="/admin/subscriptions">
                             <ArrowLeft className="mr-2 h-4 w-4" />
-                            {fallbackBackLabel}
+                            Back to Subscriptions
                         </Link>
                     </Button>
                 </div>
@@ -56,22 +52,11 @@ export default async function AdminOrderInvoicePage({ params }: AdminOrderInvoic
         )
     }
 
-    const backHref = isEnvAllowlisted
-        ? '/admin/subscriptions'
-        : result.data.clinicId
-          ? `/admin/clinics/${result.data.clinicId}`
-          : '/admin'
-    const backLabel = isEnvAllowlisted
-        ? 'Back to Subscriptions'
-        : result.data.clinicId
-          ? 'Back to Clinic'
-          : 'Back to Overview'
-
     return (
         <SubscriptionTaxInvoiceClient
             invoice={result.data}
-            backHref={backHref}
-            backLabel={backLabel}
+            backHref="/admin/subscriptions"
+            backLabel="Back to Subscriptions"
         />
     )
 }

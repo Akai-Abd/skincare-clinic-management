@@ -21,6 +21,7 @@ import {
     reconcileDriftedSubscriptionStatuses,
     type AdminAuditAndHealthData,
 } from '@/actions/saas-admin'
+import { formatAuditActorLabel } from '@/lib/auth/admin-query-helpers'
 import { exportToCSV } from '@/lib/export-csv'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -206,8 +207,8 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                 res.data.rows as unknown as Record<string, unknown>[],
             )
             toast.success(
-                res.data.truncated
-                    ? `Exported ${res.data.rows.length} rows (capped at maximum export limit).`
+                res.data.truncated || res.data.actorLookupTruncated
+                    ? `Exported ${res.data.rows.length} row(s)${res.data.truncated ? ' (capped at maximum export limit)' : ''}${res.data.actorLookupTruncated ? ' — some actor emails exceeded lookup cap and are marked "Unknown actor".' : '.'}`
                     : `Exported ${res.data.rows.length} audit row(s).`,
             )
         } finally {
@@ -510,6 +511,12 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                         </div>
                     )}
 
+                    {data.actorLookupTruncated && (
+                        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
+                            Actor email attribution hit the per-request lookup cap. Unresolved human actions are labeled &quot;Unknown actor&quot; — narrow the date range for full email resolution.
+                        </div>
+                    )}
+
                     <div className="overflow-x-auto">
                         {data.auditLogs.length === 0 ? (
                             <p className="py-10 text-center text-sm text-muted-foreground">
@@ -537,7 +544,7 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                                             </TableCell>
                                             <TableCell>
                                                 <div className="text-sm text-foreground">{entry.clinicName ?? 'Platform'}</div>
-                                                <div className="text-xs text-muted-foreground">{entry.actorEmail ?? 'System'}</div>
+                                                <div className="text-xs text-muted-foreground">{formatAuditActorLabel(entry.actorEmail, entry.hasActorUser)}</div>
                                             </TableCell>
                                             <TableCell className="font-mono text-xs text-muted-foreground">
                                                 {entry.metadataSummary}

@@ -129,19 +129,26 @@ function normalizeResolvedEmail(raw: unknown): string | null {
     return trimmed.toLowerCase()
 }
 
+export interface ResolveActorEmailsResult {
+    emails: Map<string, string>
+    truncated: boolean
+}
+
 /**
  * Resolves display emails for audit `actor_user_id` values without weakening PHI scrubbing.
  * Checks `fallbackDoctorEmails` first, deduplicates valid UUIDs, caps remote Auth admin
- * lookups to 50 unique IDs per call, and runs them with bounded concurrency of 5.
+ * lookups to 50 unique IDs per call, runs them with bounded concurrency of 5, and reports
+ * `truncated: true` when additional unique unresolved IDs exceeded the lookup cap.
  */
-export async function resolveActorEmailsById(
+export async function resolveActorEmailsWithMeta(
     serviceSupabase: AdminAuthLookupClientLike,
     userIds: ReadonlyArray<string | null | undefined>,
     fallbackDoctorEmails?: ReadonlyMap<string, string>,
-): Promise<Map<string, string>> {
+): Promise<ResolveActorEmailsResult> {
     const resolved = new Map<string, string>()
     const lookupIds: string[] = []
     const seen = new Set<string>()
+    let truncated = false
 
     for (const rawId of userIds) {
         if (typeof rawId !== 'string') continue
@@ -161,12 +168,14 @@ export async function resolveActorEmailsById(
 
         if (lookupIds.length < MAX_ACTOR_EMAIL_LOOKUPS) {
             lookupIds.push(trimmed)
+        } else {
+            truncated = true
         }
     }
 
     const getUserById = serviceSupabase.auth?.admin?.getUserById
     if (lookupIds.length === 0 || typeof getUserById !== 'function') {
-        return resolved
+        return { emails: resolved, truncated }
     }
 
     for (let i = 0; i < lookupIds.length; i += ACTOR_EMAIL_LOOKUP_CONCURRENCY) {
@@ -190,7 +199,32 @@ export async function resolveActorEmailsById(
         }
     }
 
-    return resolved
+    return { emails: resolved, truncated }
+}
+
+/**
+ * Convenience wrapper returning only the resolved email map.
+ */
+export async function resolveActorEmailsById(
+    serviceSupabase: AdminAuthLookupClientLike,
+    userIds: ReadonlyArray<string | null | undefined>,
+    fallbackDoctorEmails?: ReadonlyMap<string, string>,
+): Promise<Map<string, string>> {
+    const result = await resolveActorEmailsWithMeta(serviceSupabase, userIds, fallbackDoctorEmails)
+    return result.emails
+}
+
+/**
+ * Formats an audit log actor label without misattributing unresolved human actors to System.
+ */
+export function formatAuditActorLabel(
+    actorEmail: string | null | undefined,
+    hasActorUser?: boolean,
+): string {
+    if (typeof actorEmail === 'string' && actorEmail.trim().length > 0) {
+        return actorEmail.trim()
+    }
+    return hasActorUser ? 'Unknown actor' : 'System'
 }
 
 /**

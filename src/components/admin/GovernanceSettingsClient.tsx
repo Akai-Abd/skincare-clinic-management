@@ -692,7 +692,7 @@ export function GovernanceSettingsClient({
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="text-xs text-muted-foreground">
-                                        Overview, clinics read, renewals, analytics, plans, coupons, UTR order approvals, and manual license issuance.
+                                        Overview, clinics read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or clinic offboarding).
                                     </TableCell>
                                 </TableRow>
                                 <TableRow>
@@ -702,7 +702,7 @@ export function GovernanceSettingsClient({
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="text-xs text-muted-foreground">
-                                        Read-only access to overview, clinics, subscriptions, renewals radar, and audit logs.
+                                        Read-only access to overview, clinics, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
                                     </TableCell>
                                 </TableRow>
                             </TableBody>

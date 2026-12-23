@@ -48,7 +48,7 @@ Every clinic can enable one or multiple specialties simultaneously — the sideb
 - **Dashboard & Role-Gated Analytics:** Clean operational dashboard (no revenue clutter) + `/analytics` for owners/admins/accountants (collections, receivables, no-show rate).
 - **Billing, Inventory & Exports:** Multi-currency invoicing (`GST`/tax aware), atomic **split payments**, **treatment packages** with session tracking, **insurance claims** lifecycle (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), and formula-injection-safe CSV exports.
 - **Public Landing, Pricing, FAQ, Legal & Tokenized Flows:** Public landing page (`/` with `#pricing`) plus 9 public info pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`, `/pricing`, `/faq` with `FAQPage` JSON-LD), online booking (`/book/[clinicSlug]`), remote digital consent signing (`/consent/[token]`), and zero-PHI Rx verification (`/rx/verify/[code]`), all backed by `SECURITY DEFINER` RPCs and rate limiting.
-- **SaaS Subscriptions, Direct UPI/UTR Payments & ECDSA Licensing:** Plan catalog with 18% GST transparency and coupon checks, clinic owner order & UTR submission, ECDSA P-256 license verification/activation, read-only 7-day grace mode banner preserving clinical reads/CSV exports, transfer requests (`/settings/subscription`), `PLATFORM_ADMIN_EMAILS`-gated operator approval console (`/admin/subscriptions`), and `7/3/1`-day expiry reminder scanning via `/api/cron/reminders`.
+- **SaaS Subscriptions, Direct UPI/UTR Payments & ECDSA Licensing:** Plan catalog with 18% GST transparency and coupon checks, clinic owner order & UTR submission, ECDSA P-256 keyring verification/activation (`license_signing_keys`), read-only 7-day grace mode banner preserving clinical reads/CSV exports, transfer requests (`/settings/subscription`), `7/3/1`-day expiry reminder scanning via `/api/cron/reminders` (recorded in `cron_runs`), and a full **SaaS Admin Console** (`/admin/*`) covering Overview, Clinics 360° + internal notes + safe offboarding, Renewals & Onboarding Radar, Revenue/GST Analytics, Plans & Coupons lifecycle, Audit & Health (with `Unknown actor` attribution and CSV export), Governance & Key Rotation (`super_admin`, `billing_desk`, `support` RBAC + optional `aal2` MFA), and License Issuer Console (`/admin/subscriptions` + print-ready GST invoices).
 - **Patient Portal (`/portal`):** Passwordless magic-link login linked via `patients.portal_user_id` for read-only access to Appointments, Prescriptions, Labs, and Invoices.
 - **WhatsApp Reminders:** Zero-dependency click-to-chat links with clinic-configurable dial codes and specialty-neutral aftercare/recall templates.
 
@@ -105,7 +105,10 @@ SUPABASE_SERVICE_ROLE_KEY=
 LICENSE_VERIFIER_MODE=local
 LICENSE_SIGNING_PRIVATE_KEY_PEM=
 LICENSE_SIGNING_PUBLIC_KEY_PEM=
+LICENSE_KEY_ID=
 PLATFORM_ADMIN_EMAILS=
+SAAS_UPI_VPA=
+SAAS_UPI_PAYEE_NAME=
 SAAS_SUPPORT_WHATSAPP=
 
 # Optional — Only set to "true" if exposing /setup in production (404s by default in production)
@@ -139,12 +142,14 @@ SAAS_SUPPORT_WHATSAPP=
 23. `20261240_phase3_ops_rpcs_and_rls.sql` — Align `payments`, `patient_packages`, `insurance_claims`, and `inventory_movements` RLS with `20261238`, attach cross-tenant FK triggers, and add atomic RPCs (`record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, `record_inventory_movement_atomic`)
 24. `20261241_phase4_saas_subscriptions_and_licenses.sql` — Add `subscription_plans` (3 seeded tiers), `subscription_coupons` (`service_role`-only), `clinic_subscriptions`, `subscription_orders` (normalized unique UTR partial index), `clinic_licenses`, and `service_role`-only `approve_subscription_order_atomic` RPC
 25. `20261242_phase4_followups_rls_and_rpc.sql` — Split `public.packages` write RLS to `clinic_owner`/`clinic_admin` only and harden `approve_subscription_order_atomic` (`FOR SHARE` plan lock + atomic `ON CONFLICT` expiry stacking)
+26. `20261243_admin_license_metadata.sql` — Add `service_role`-only `admin_license_records` table for license type (`order`/`manual`/`transfer`), client metadata, and replacement lineage
+27. `20261244_admin_panel_enhancements.sql` — Add `service_role`-only `cron_runs`, `platform_admins` (DB-managed RBAC + optional `require_aal2`), `admin_clinic_notes`, `license_signing_keys` (ECDSA P-256 public keyring), plus `get_admin_overview_metrics_v2` and `delete_unused_coupon_atomic` RPCs
 
 ### 4. Scripts
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (194 tests, 55 suites via node --test)
+npm test         # Run Node test suite (283 tests, 85 suites across 20 files via node --test)
 npm run test:e2e # Run Playwright smoke suite (e2e/smoke.spec.ts)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
@@ -152,7 +157,7 @@ npm run build    # Production Next.js build
 ```
 
 CI workflows in `.github/workflows/`:
-- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 25 migrations in order, and runs `tests/db-security-integration.sql`.
+- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 27 migrations in order, and runs `tests/db-security-integration.sql`.
 - `deploy.yml` — Deploys to Vercel.
 
 ---
@@ -162,10 +167,10 @@ CI workflows in `.github/workflows/`:
 ```bash
 ├── .github/workflows/       # CI DB security integration (Postgres 17) & Vercel deploy
 ├── src/
-│   ├── actions/             # 25 Server Action modules (clinic, team, encounters, clinical, revenue-ops, inventory-ledger, anc-visits, custom-forms, subscriptions, platform-admin, prescriptions, medicines, treatments, treatment-catalog, treatment-medicines, prescription-templates, consent-forms, invoices, public-flows, storage-signed, patients, appointments, ...)
+│   ├── actions/             # 30 Server Action modules (clinic, team, encounters, clinical, revenue-ops, inventory-ledger, anc-visits, custom-forms, subscriptions, platform-admin, saas-admin, admin-clinics, admin-renewals, admin-analytics, admin-governance, prescriptions, medicines, treatments, treatment-catalog, treatment-medicines, prescription-templates, consent-forms, invoices, public-flows, storage-signed, patients, appointments, ...)
 │   ├── app/
 │   │   ├── (dashboard)/     # Role- & specialty-adaptive routes (dashboard, queue, encounters, orders, recalls, results, analytics, team, patients, appointments, treatments, treatment-catalog, prescriptions, prescription-templates, billing, consent-forms, medicines, settings, settings/subscription)
-│   │   ├── admin/subscriptions/ # Platform operator UTR approval & license revocation console
+│   │   ├── admin/           # SaaS Admin Console (login, overview, clinics/[id], renewals, analytics, plans, coupons, audit, settings, subscriptions, subscriptions/orders/[id]/invoice)
 │   │   ├── page.tsx         # Public multi-specialty landing page with #pricing (authenticated users route to workspace)
 │   │   ├── pricing/, faq/   # Standalone SaaS pricing & FAQ (with JSON-LD)
 │   │   ├── privacy/, terms/, cookies/, disclaimer/, security/, support/, guide/ # 7 public legal, trust & documentation pages
@@ -193,16 +198,16 @@ CI workflows in `.github/workflows/`:
 │   │   ├── storage-urls.ts  # Private signed URL helpers
 │   │   └── whatsapp.ts      # Dial code validation/normalization & WhatsApp click-to-chat links
 ├── e2e/                     # Playwright smoke test suite (smoke.spec.ts)
-├── supabase/migrations/     # 24 ordered PostgreSQL migrations (50 RLS tables, 20 RPCs)
-├── tests/                   # 12 TypeScript suites (192 tests, 55 suites) + db-security-integration.sql
+├── supabase/migrations/     # 27 ordered PostgreSQL migrations (55 RLS tables live)
+├── tests/                   # 20 TypeScript suites (283 tests, 85 suites) + db-security-integration.sql
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
 
 ---
 
-## ℹ️ Implementation Status (Phases 1–4 Complete)
+## ℹ️ Implementation Status (Phases 1–4 + SaaS Admin Console Complete)
 
-- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), **Custom Form Builder** (`/settings` → Custom Forms tab) with runtime rendering inside encounters via `DynamicFieldRenderer`, onboarding with `SUPPORTED_DIAL_CODES` & custom dial code validation (`/onboarding`), public landing page (`/` with `#pricing`) & 9 public info pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`, `/pricing`, `/faq`), **SaaS direct UPI/UTR subscription ordering, ECDSA P-256 license activation, read-only grace mode banner & transfer requests** (`/settings/subscription`), **platform operator approval console** (`/admin/subscriptions`), encounters with draft save/sign/addenda and ICD-10 `code_catalog` diagnosis search (`/encounters`), patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker with lazy-loading **ANC follow-up visits**, printable medical certificates, and specialist referrals), **split invoice payments, treatment packages & insurance claims** (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), PHQ-9/GAD-7 scales with Q9 safety alert, fail-closed drug-allergy cross-reactivity checks across prescriptions & treatment medicines, medicine & treatment CRUD with strict validation, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), treatment results gallery (`/results`), private signed photo uploads, fixed-window rate limiting (`src/lib/rate-limit.ts`), authenticated daily reminder cron (`/api/cron/reminders` with **7/3/1-day subscription expiry reminders**), PHI-scrubbed Sentry error tracking (`src/instrumentation.ts`), Playwright smoke tests (`e2e/smoke.spec.ts`), CSP/HSTS middleware headers, and server-side audit logging (`logAuditEvent`).
+- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), **Custom Form Builder** (`/settings` → Custom Forms tab) with runtime rendering inside encounters via `DynamicFieldRenderer`, onboarding with `SUPPORTED_DIAL_CODES` & custom dial code validation (`/onboarding`), public landing page (`/` with `#pricing`) & 9 public info pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`, `/pricing`, `/faq`), **SaaS direct UPI/UTR subscription ordering, ECDSA P-256 keyring license activation, read-only grace mode banner & transfer requests** (`/settings/subscription`), **unified RBAC SaaS Admin Console** (`/admin`, `/admin/clinics`, `/admin/clinics/[id]`, `/admin/renewals`, `/admin/analytics`, `/admin/plans`, `/admin/coupons`, `/admin/audit`, `/admin/settings`, `/admin/subscriptions`, `/admin/subscriptions/orders/[id]/invoice` with `PLATFORM_ADMIN_EMAILS` bootstrap + DB-managed `super_admin`/`billing_desk`/`support` roles and optional `aal2` MFA), encounters with draft save/sign/addenda and ICD-10 `code_catalog` diagnosis search (`/encounters`), patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker with lazy-loading **ANC follow-up visits**, printable medical certificates, and specialist referrals), **split invoice payments, treatment packages & insurance claims** (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), PHQ-9/GAD-7 scales with Q9 safety alert, fail-closed drug-allergy cross-reactivity checks across prescriptions & treatment medicines, medicine & treatment CRUD with strict validation, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), treatment results gallery (`/results`), private signed photo uploads, fixed-window rate limiting (`src/lib/rate-limit.ts`), authenticated daily reminder cron (`/api/cron/reminders` with **7/3/1-day subscription expiry reminders** and `cron_runs` observability), PHI-scrubbed Sentry error tracking (`src/instrumentation.ts`), Playwright smoke tests (`e2e/smoke.spec.ts`), CSP/HSTS middleware headers, and server-side audit logging (`logAuditEvent`).
 
 ## 🪪 License
 

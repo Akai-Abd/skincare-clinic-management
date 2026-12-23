@@ -66,6 +66,9 @@ interface SubscriptionAdminClientProps {
     initialData: AdminSubscriptionQueueData
     initialError?: string | null
     initialNowIso: string
+    canApprove?: boolean
+    canIssue?: boolean
+    canRevoke?: boolean
 }
 
 type OrderFilter =
@@ -149,6 +152,9 @@ export function SubscriptionAdminClient({
     initialData,
     initialError = null,
     initialNowIso,
+    canApprove = true,
+    canIssue = true,
+    canRevoke = true,
 }: SubscriptionAdminClientProps) {
     const [orders, setOrders] = useState<AdminSubscriptionOrderDTO[]>(initialData.orders)
     const [licenses, setLicenses] = useState<AdminClinicLicenseDTO[]>(initialData.licenses)
@@ -429,14 +435,18 @@ export function SubscriptionAdminClient({
                                 </Badge>
                             ) : null}
                         </TabsTrigger>
-                        <TabsTrigger value="issue" className="gap-1.5 whitespace-nowrap">
-                            <KeyRound className="h-4 w-4" />
-                            Issue License
-                        </TabsTrigger>
-                        <TabsTrigger value="transfer" className="gap-1.5 whitespace-nowrap">
-                            <ArrowRightLeft className="h-4 w-4" />
-                            Transfer License
-                        </TabsTrigger>
+                        {canIssue ? (
+                            <>
+                                <TabsTrigger value="issue" className="gap-1.5 whitespace-nowrap">
+                                    <KeyRound className="h-4 w-4" />
+                                    Issue License
+                                </TabsTrigger>
+                                <TabsTrigger value="transfer" className="gap-1.5 whitespace-nowrap">
+                                    <ArrowRightLeft className="h-4 w-4" />
+                                    Transfer License
+                                </TabsTrigger>
+                            </>
+                        ) : null}
                         <TabsTrigger value="history" className="gap-1.5 whitespace-nowrap">
                             <History className="h-4 w-4" />
                             History ({licenses.length})
@@ -605,30 +615,34 @@ export function SubscriptionAdminClient({
                                                                 </Button>
                                                                 {order.status === 'utr_submitted' ? (
                                                                     <>
-                                                                        <Button
-                                                                            type="button"
-                                                                            size="sm"
-                                                                            onClick={() => handleApprove(order)}
-                                                                            disabled={isMutating}
-                                                                        >
-                                                                            {isApproving ? (
-                                                                                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                                                            ) : (
-                                                                                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                                                                            )}
-                                                                            Approve
-                                                                        </Button>
-                                                                        <Button
-                                                                            type="button"
-                                                                            size="sm"
-                                                                            variant="outline"
-                                                                            className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
-                                                                            onClick={() => openRejectDialog(order)}
-                                                                            disabled={isMutating}
-                                                                        >
-                                                                            <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                                                                            Reject
-                                                                        </Button>
+                                                                        {canApprove ? (
+                                                                            <>
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    size="sm"
+                                                                                    onClick={() => handleApprove(order)}
+                                                                                    disabled={isMutating}
+                                                                                >
+                                                                                    {isApproving ? (
+                                                                                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                                                    ) : (
+                                                                                        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                                                                                    )}
+                                                                                    Approve
+                                                                                </Button>
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    size="sm"
+                                                                                    variant="outline"
+                                                                                    className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                                                                    onClick={() => openRejectDialog(order)}
+                                                                                    disabled={isMutating}
+                                                                                >
+                                                                                    <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                                                                                    Reject
+                                                                                </Button>
+                                                                            </>
+                                                                        ) : null}
                                                                         {order.contactWhatsapp ? (
                                                                             <Button
                                                                                 type="button"
@@ -657,7 +671,7 @@ export function SubscriptionAdminClient({
                                                                             Tax Invoice
                                                                         </Link>
                                                                     </Button>
-                                                                ) : order.status === 'pending_payment' ? (
+                                                                ) : order.status === 'pending_payment' && canApprove ? (
                                                                     <Button
                                                                         type="button"
                                                                         size="sm"
@@ -687,37 +701,41 @@ export function SubscriptionAdminClient({
                     </Card>
                 </TabsContent>
 
-                <TabsContent value="issue">
-                    <IssueLicenseTab
-                        clinics={clinics}
-                        plans={plans}
-                        onRefresh={refreshQueue}
-                        onIssued={(result) =>
-                            setIssuedLicense({
-                                ...result,
-                                dbExpiresAt: null,
-                                expiryWarning: null,
-                                subscriptionWarning: null,
-                            })
-                        }
-                    />
-                </TabsContent>
+                {canIssue ? (
+                    <>
+                        <TabsContent value="issue">
+                            <IssueLicenseTab
+                                clinics={clinics}
+                                plans={plans}
+                                onRefresh={refreshQueue}
+                                onIssued={(result) =>
+                                    setIssuedLicense({
+                                        ...result,
+                                        dbExpiresAt: null,
+                                        expiryWarning: null,
+                                        subscriptionWarning: null,
+                                    })
+                                }
+                            />
+                        </TabsContent>
 
-                <TabsContent value="transfer">
-                    <TransferLicenseTab
-                        licenses={licenses}
-                        referenceNowMs={referenceNowMs}
-                        onRefresh={refreshQueue}
-                        onIssued={(result) =>
-                            setIssuedLicense({
-                                ...result,
-                                dbExpiresAt: null,
-                                expiryWarning: null,
-                                subscriptionWarning: result.subscriptionWarning ?? null,
-                            })
-                        }
-                    />
-                </TabsContent>
+                        <TabsContent value="transfer">
+                            <TransferLicenseTab
+                                licenses={licenses}
+                                referenceNowMs={referenceNowMs}
+                                onRefresh={refreshQueue}
+                                onIssued={(result) =>
+                                    setIssuedLicense({
+                                        ...result,
+                                        dbExpiresAt: null,
+                                        expiryWarning: null,
+                                        subscriptionWarning: result.subscriptionWarning ?? null,
+                                    })
+                                }
+                            />
+                        </TabsContent>
+                    </>
+                ) : null}
 
                 <TabsContent value="history">
                     <LicenseHistoryTab
@@ -725,6 +743,7 @@ export function SubscriptionAdminClient({
                         referenceNowMs={referenceNowMs}
                         isMutating={isMutating}
                         formatDateTime={formatDateTime}
+                        canRevoke={canRevoke}
                         onRevoke={openRevokeDialog}
                     />
                 </TabsContent>
@@ -1009,7 +1028,7 @@ export function SubscriptionAdminClient({
                                     </Link>
                                 </Button>
                             ) : null}
-                            {detailTarget?.status === 'pending_payment' ? (
+                            {detailTarget?.status === 'pending_payment' && canApprove ? (
                                 <Button
                                     type="button"
                                     variant="destructive"

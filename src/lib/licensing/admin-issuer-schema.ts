@@ -248,6 +248,14 @@ export function computeTransferredExpiryIso(params: {
 }
 
 /**
+ * Returns true when syncing a transferred license back to `clinic_subscriptions` failed
+ * either with a database error or by matching zero rows.
+ */
+export function hasSubscriptionSyncFailure(error: unknown, updatedRow: unknown): boolean {
+    return Boolean(error || !updatedRow)
+}
+
+/**
  * Derives the operator history badge status for an issued clinic license.
  */
 export function classifyLicenseStatus(

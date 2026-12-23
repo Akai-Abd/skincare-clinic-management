@@ -432,6 +432,17 @@ Verification:
 [Known test commands or required checks.]
 ```
 
+## Doctor's Pro quick reference
+
+- **Project guide:** Read [AGENTS.md](AGENTS.md) before starting work.
+- **Plans directory:** `docs/superpowers/plans/` (check status banners before executing older plans so completed work is not re-run).
+- **Standard verification commands:**
+  - `npm test` (`node --test tests/*.test.ts`)
+  - `npx tsc --noEmit --incremental false`
+  - `npm run lint`
+  - `npm run build`
+- **Database migrations:** Forward-only under `supabase/migrations/` (never modify already-applied migration files).
+
 ## Final reminder
 
 - Invoke the skill using the syntax supported by your coding agent.

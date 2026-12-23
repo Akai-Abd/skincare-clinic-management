@@ -2,10 +2,8 @@
 
 import { createPublicKey } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
-import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import { type SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { getAuthUser } from '@/lib/supabase/server'
-import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
 import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
 import { fetchAllRows } from '@/lib/auth/admin-query-helpers'
 import { APP_BRAND } from '@/lib/brand'
@@ -20,6 +18,7 @@ import { loadKeyringVerifier, normalizePemEnv } from '@/lib/licensing/key-pair-c
 import {
     computeManualExpiryIso,
     computeTransferredExpiryIso,
+    hasSubscriptionSyncFailure,
     issueManualLicenseSchema,
     transferLicenseSchema,
     type IssueManualLicenseInput,
@@ -211,18 +210,6 @@ export type TransferLicenseResult =
       }
     | { success: false; error: string }
 
-interface PlatformAdminGuardSuccess {
-    ok: true
-    userId: string
-    email: string
-    serviceSupabase: SupabaseClient
-}
-
-interface PlatformAdminGuardFailure {
-    ok: false
-    error: string
-}
-
 function logPlatformAdminError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
@@ -255,52 +242,6 @@ function computeUtrOccurrences(rows: ReadonlyArray<{ utr_number?: unknown }>): M
         counts.set(normalized, (counts.get(normalized) ?? 0) + 1)
     }
     return counts
-}
-
-let cachedPlatformServiceClient: SupabaseClient | null = null
-let cachedPlatformServiceFingerprint = ''
-
-function getServiceSupabaseClient(): SupabaseClient | null {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-    if (!supabaseUrl || !serviceRoleKey) {
-        return null
-    }
-    const fingerprint = `${supabaseUrl}:${serviceRoleKey.length}`
-    if (!cachedPlatformServiceClient || cachedPlatformServiceFingerprint !== fingerprint) {
-        cachedPlatformServiceClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
-            auth: {
-                persistSession: false,
-                autoRefreshToken: false,
-            },
-        })
-        cachedPlatformServiceFingerprint = fingerprint
-    }
-    return cachedPlatformServiceClient
-}
-
-async function requirePlatformAdmin(): Promise<PlatformAdminGuardSuccess | PlatformAdminGuardFailure> {
-    const user = await getAuthUser()
-    if (
-        !user ||
-        !user.email ||
-        !user.email_confirmed_at ||
-        !isPlatformAdminEmail(user.email, process.env.PLATFORM_ADMIN_EMAILS)
-    ) {
-        return { ok: false, error: 'Unauthorized' }
-    }
-
-    const serviceSupabase = getServiceSupabaseClient()
-    if (!serviceSupabase) {
-        return { ok: false, error: 'Platform admin service is not configured' }
-    }
-
-    return {
-        ok: true,
-        userId: user.id,
-        email: user.email.trim().toLowerCase(),
-        serviceSupabase,
-    }
 }
 
 function isMissingTableError(error: { code?: string | null } | null | undefined): boolean {
@@ -385,12 +326,12 @@ async function saveAdminLicenseRecord(
 export async function listPendingSubscriptionOrders(): Promise<
     { success: true; data: AdminSubscriptionQueueData } | { success: false; error: string }
 > {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('subscriptions:read')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase } = guard.context
 
     const [
         pendingOrdersRes,
@@ -701,7 +642,7 @@ export async function listPendingSubscriptionOrders(): Promise<
  * and license record via `approve_subscription_order_atomic`.
  */
 export async function approveSubscriptionOrder(orderId: string): Promise<ApproveOrderResult> {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('subscriptions:approve')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -716,7 +657,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
         return { success: false, error: 'License signing key is not configured on this server' }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase, email: actorEmail, userId: actorUserId } = guard.context
 
     const { data: order, error: orderError } = await serviceSupabase
         .from('subscription_orders')
@@ -819,7 +760,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
         'approve_subscription_order_atomic',
         {
             p_order_id: parsedOrderId.data,
-            p_actor_email: guard.email,
+            p_actor_email: actorEmail,
             p_key_id: keyId,
             p_payload: payload,
             p_signature_b64: signatureB64Url,
@@ -868,19 +809,19 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
             licenseId,
             licenseType: 'order',
             clientMetadata: {},
-            issuedByEmail: guard.email,
+            issuedByEmail: actorEmail,
         })
     }
 
     await logAuditEvent(serviceSupabase, {
         clinicId: String(order.clinic_id),
-        actorUserId: guard.userId,
+        actorUserId,
         action: 'update',
         resourceType: 'subscription_order_approval',
         resourceId: parsedOrderId.data,
         metadata: {
             order_number: String(order.order_number),
-            actor_email: guard.email,
+            actor_email: actorEmail,
             key_id: keyId,
             plan_slug: String(plan.slug),
             license_id: licenseId,
@@ -909,7 +850,7 @@ export async function rejectSubscriptionOrder(
     orderId: string,
     reason: string,
 ): Promise<{ success: true; orderId: string } | { success: false; error: string }> {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('subscriptions:approve')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -926,7 +867,7 @@ export async function rejectSubscriptionOrder(
         }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase, email: actorEmail, userId: actorUserId } = guard.context
     const nowIso = new Date().toISOString()
 
     const { data: updated, error: updateError } = await serviceSupabase
@@ -934,7 +875,7 @@ export async function rejectSubscriptionOrder(
         .update({
             status: 'rejected',
             rejection_reason: parsedReason.data,
-            reviewed_by_email: guard.email,
+            reviewed_by_email: actorEmail,
             reviewed_at: nowIso,
         })
         .eq('id', parsedOrderId.data)
@@ -952,13 +893,13 @@ export async function rejectSubscriptionOrder(
 
     await logAuditEvent(serviceSupabase, {
         clinicId: String(updated.clinic_id),
-        actorUserId: guard.userId,
+        actorUserId,
         action: 'update',
         resourceType: 'subscription_order_rejection',
         resourceId: parsedOrderId.data,
         metadata: {
             order_number: String(updated.order_number),
-            actor_email: guard.email,
+            actor_email: actorEmail,
             reason_length: parsedReason.data.length,
         },
     })
@@ -975,7 +916,7 @@ export async function cancelPendingSubscriptionOrder(
     orderId: string,
     reason: string,
 ): Promise<{ success: true; orderId: string } | { success: false; error: string }> {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('subscriptions:approve')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -992,7 +933,7 @@ export async function cancelPendingSubscriptionOrder(
         }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase, email: actorEmail, userId: actorUserId } = guard.context
     const nowIso = new Date().toISOString()
 
     const { data: updated, error: updateError } = await serviceSupabase
@@ -1000,7 +941,7 @@ export async function cancelPendingSubscriptionOrder(
         .update({
             status: 'cancelled',
             rejection_reason: parsedReason.data,
-            reviewed_by_email: guard.email,
+            reviewed_by_email: actorEmail,
             reviewed_at: nowIso,
         })
         .eq('id', parsedOrderId.data)
@@ -1018,13 +959,13 @@ export async function cancelPendingSubscriptionOrder(
 
     await logAuditEvent(serviceSupabase, {
         clinicId: String(updated.clinic_id),
-        actorUserId: guard.userId,
+        actorUserId,
         action: 'update',
         resourceType: 'subscription_order_cancellation',
         resourceId: parsedOrderId.data,
         metadata: {
             order_number: String(updated.order_number),
-            actor_email: guard.email,
+            actor_email: actorEmail,
             reason_length: parsedReason.data.length,
         },
     })
@@ -1178,7 +1119,7 @@ export async function revokeClinicLicense(
     licenseId: string,
     reason: string,
 ): Promise<{ success: true; licenseId: string } | { success: false; error: string }> {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('licenses:revoke')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -1195,7 +1136,7 @@ export async function revokeClinicLicense(
         }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase, email: actorEmail, userId: actorUserId } = guard.context
     const nowIso = new Date().toISOString()
 
     const { data: updated, error: updateError } = await serviceSupabase
@@ -1219,12 +1160,12 @@ export async function revokeClinicLicense(
 
     await logAuditEvent(serviceSupabase, {
         clinicId: String(updated.clinic_id),
-        actorUserId: guard.userId,
+        actorUserId,
         action: 'update',
         resourceType: 'clinic_license_revocation',
         resourceId: parsedLicenseId.data,
         metadata: {
-            actor_email: guard.email,
+            actor_email: actorEmail,
             key_id: String(updated.key_id),
             reason_length: parsedReason.data.length,
         },
@@ -1242,7 +1183,7 @@ export async function revokeClinicLicense(
 export async function issueManualClinicLicense(
     rawInput: IssueManualLicenseInput,
 ): Promise<IssueManualLicenseResult> {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('licenses:issue')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -1260,7 +1201,7 @@ export async function issueManualClinicLicense(
         return { success: false, error: 'License signing key is not configured on this server' }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase, email: actorEmail, userId: actorUserId } = guard.context
     const input = parsed.data
 
     const [planRes, subByInstRes, subByClinicRes] = await Promise.all([
@@ -1424,17 +1365,17 @@ export async function issueManualClinicLicense(
         licenseId,
         licenseType: 'manual',
         clientMetadata,
-        issuedByEmail: guard.email,
+        issuedByEmail: actorEmail,
     })
 
     await logAuditEvent(serviceSupabase, {
         clinicId: targetClinicId,
-        actorUserId: guard.userId,
+        actorUserId,
         action: 'create',
         resourceType: 'clinic_license_manual_issue',
         resourceId: licenseId,
         metadata: {
-            actor_email: guard.email,
+            actor_email: actorEmail,
             key_id: keyId,
             plan_slug: String(plan.slug),
             duration_preset: input.durationPreset,
@@ -1463,7 +1404,7 @@ export async function issueManualClinicLicense(
 export async function transferClinicLicense(
     rawInput: TransferLicenseInput,
 ): Promise<TransferLicenseResult> {
-    const guard = await requirePlatformAdmin()
+    const guard = await requirePlatformAdminAction('licenses:issue')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -1481,7 +1422,7 @@ export async function transferClinicLicense(
         return { success: false, error: 'License signing key is not configured on this server' }
     }
 
-    const { serviceSupabase } = guard
+    const { serviceSupabase, email: actorEmail, userId: actorUserId } = guard.context
     const input = parsed.data
     const nowIso = new Date().toISOString()
 
@@ -1720,7 +1661,7 @@ export async function transferClinicLicense(
         .select('id')
         .maybeSingle()
 
-    const subscriptionSyncFailed = Boolean(subUpdateError || !updatedSub)
+    const subscriptionSyncFailed = hasSubscriptionSyncFailure(subUpdateError, updatedSub)
     let subscriptionWarning: string | null = null
     if (subscriptionSyncFailed) {
         logPlatformAdminError('admin_transfer_sub_update_failed', subUpdateError?.code ?? 'no_matching_row')
@@ -1744,17 +1685,17 @@ export async function transferClinicLicense(
         licenseType: 'transfer',
         clientMetadata,
         replacedLicenseId: String(oldLicenseRow.id),
-        issuedByEmail: guard.email,
+        issuedByEmail: actorEmail,
     })
 
     await logAuditEvent(serviceSupabase, {
         clinicId,
-        actorUserId: guard.userId,
+        actorUserId,
         action: 'update',
         resourceType: 'clinic_license_transfer',
         resourceId: newLicenseId,
         metadata: {
-            actor_email: guard.email,
+            actor_email: actorEmail,
             key_id: keyId,
             replaced_license_id: String(oldLicenseRow.id),
             transfer_policy: input.transferPolicy,
