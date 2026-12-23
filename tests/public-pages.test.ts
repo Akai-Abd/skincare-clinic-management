@@ -23,23 +23,25 @@ describe('public legal & info metadata', () => {
         assert.equal(APP_LEGAL.version, '1.0')
     })
 
-    it('should register all 7 unique public info pages with complete metadata', () => {
+    it('should register all 9 unique public info pages with complete metadata', () => {
         const expectedPaths = [
             '/privacy',
             '/terms',
             '/disclaimer',
             '/security',
             '/cookies',
+            '/pricing',
+            '/faq',
             '/guide',
             '/support',
         ]
-        assert.equal(PUBLIC_INFO_PAGES.length, 7)
+        assert.equal(PUBLIC_INFO_PAGES.length, 9)
         assert.deepEqual(
             PUBLIC_INFO_PAGES.map(page => page.href),
             expectedPaths
         )
         assert.deepEqual([...PUBLIC_INFO_PATHS], expectedPaths)
-        assert.equal(new Set(PUBLIC_INFO_PATHS).size, 7)
+        assert.equal(new Set(PUBLIC_INFO_PATHS).size, 9)
         for (const page of PUBLIC_INFO_PAGES) {
             assert.ok(page.label.length > 0, `Missing label for ${page.href}`)
             assert.ok(page.shortLabel.length > 0, `Missing shortLabel for ${page.href}`)

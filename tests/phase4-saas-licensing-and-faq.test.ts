@@ -19,6 +19,16 @@ import {
     calculateOrderPricing,
     evaluateSubscriptionAccess,
 } from '../src/lib/licensing/subscription-policy.ts'
+import {
+    FAQ_CATEGORIES,
+    buildFaqJsonLd,
+    serializeJsonLd,
+} from '../src/lib/faq-data.ts'
+import {
+    PUBLIC_INFO_PAGES,
+    PUBLIC_INFO_PATHS,
+    isPublicInfoPath,
+} from '../src/lib/public-pages.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -559,5 +569,133 @@ describe('subscription pricing math & grace policy', () => {
                 shouldPromptRenewal: true,
             },
         )
+    })
+})
+
+describe('Task 13: public /pricing, /#pricing, and /faq contracts', () => {
+    it('should register /pricing and /faq in PUBLIC_INFO_PAGES for middleware allowlist and footer links', () => {
+        assert.ok(PUBLIC_INFO_PATHS.includes('/pricing'), 'Expected /pricing in PUBLIC_INFO_PATHS')
+        assert.ok(PUBLIC_INFO_PATHS.includes('/faq'), 'Expected /faq in PUBLIC_INFO_PATHS')
+        assert.equal(isPublicInfoPath('/pricing'), true)
+        assert.equal(isPublicInfoPath('/faq'), true)
+        assert.ok(PUBLIC_INFO_PAGES.some(page => page.href === '/pricing' && page.shortLabel === 'Pricing'))
+        assert.ok(PUBLIC_INFO_PAGES.some(page => page.href === '/faq' && page.shortLabel === 'FAQ'))
+
+        const middleware = readRepoFile('src/lib/supabase/middleware.ts')
+        assert.match(middleware, /\.\.\.PUBLIC_INFO_PATHS/)
+
+        const footer = readRepoFile('src/components/public/PublicLinksFooter.tsx')
+        assert.match(footer, /PUBLIC_INFO_PAGES/)
+    })
+
+    it('should expose all 6 required FAQ categories and XSS-safe FAQPage JSON-LD', () => {
+        const expectedCategories = [
+            'Getting Started',
+            'Plans & UPI Payments',
+            'Subscription Activation & Transfers',
+            'Clinical EHR & Specialties',
+            'Security & Data Privacy',
+            'Patient Portal & Support',
+        ]
+        assert.deepEqual(
+            FAQ_CATEGORIES.map(category => category.title),
+            expectedCategories,
+        )
+
+        for (const category of FAQ_CATEGORIES) {
+            assert.ok(category.id.length > 0)
+            assert.ok(category.items.length >= 2, `Expected at least 2 Q&As in ${category.title}`)
+            for (const item of category.items) {
+                assert.ok(item.question.trim().length > 0)
+                assert.ok(item.answer.trim().length > 0)
+                const combined = `${item.question} ${item.answer}`
+                assert.doesNotMatch(combined, /auth_leaked_password_protection/i)
+                assert.doesNotMatch(combined, /leaked password protection/i)
+                assert.doesNotMatch(combined, /HIPAA certified/i)
+                assert.doesNotMatch(combined, /100%\s*DPDP compliant/i)
+                assert.doesNotMatch(combined, /BEGIN (?:EC )?PRIVATE KEY/)
+            }
+        }
+
+        const jsonLd = buildFaqJsonLd()
+        assert.equal(jsonLd['@context'], 'https://schema.org')
+        assert.equal(jsonLd['@type'], 'FAQPage')
+        const totalQuestions = FAQ_CATEGORIES.reduce((sum, category) => sum + category.items.length, 0)
+        assert.equal(jsonLd.mainEntity.length, totalQuestions)
+        assert.equal(jsonLd.mainEntity[0]['@type'], 'Question')
+        assert.equal(jsonLd.mainEntity[0].acceptedAnswer['@type'], 'Answer')
+
+        const serialized = serializeJsonLd({ danger: '</script><script>alert(1)</script>' })
+        assert.doesNotMatch(serialized, /</)
+        assert.match(serialized, /\\u003c\/script>/)
+    })
+
+    it('should provide PricingSection with filters, GST math, honest coupon note, and zero hardcoded secrets/VPA', () => {
+        const pricing = readRepoFile('src/components/landing/PricingSection.tsx')
+        assert.match(pricing, /'use client'/)
+        assert.match(pricing, /export interface PricingPlanDTO/)
+        assert.match(pricing, /export function PricingSection/)
+        assert.match(pricing, /id="pricing"/)
+        assert.match(pricing, /calculateOrderPricing/)
+        assert.match(pricing, /buildWhatsAppLink/)
+        assert.match(pricing, /onValidateCoupon\?/)
+        assert.match(pricing, /Have a coupon code\?/)
+        assert.match(pricing, /Apply Coupon/)
+        assert.match(pricing, /Coupon verification is applied at checkout after sign-in/i)
+        assert.match(pricing, /Subscribe Now/)
+        assert.match(pricing, /\/signup\?plan=/)
+        assert.match(pricing, /\/login\?next=/)
+        for (const label of ['All', 'Monthly', '6-Month', 'Yearly']) {
+            assert.ok(pricing.includes(label), `Expected filter label ${label}`)
+        }
+        // No hardcoded UPI VPA, personal phone number, or private signing key
+        assert.doesNotMatch(pricing, /[a-z0-9._-]+@(?:upi|ybl|okaxis|okhdfcbank|okicici|oksbi|paytm|ibl|axl)\b/i)
+        assert.doesNotMatch(pricing, /BEGIN (?:EC )?PRIVATE KEY/)
+        assert.doesNotMatch(pricing, /wa\.me\/\d+/)
+        assert.doesNotMatch(pricing, /91\d{10}|\+91[\s-]?\d{10}/)
+        assert.doesNotMatch(pricing, /from-teal-500 to-blue-600[^>]*text-white/)
+        assert.doesNotMatch(pricing, /auth_leaked_password_protection/i)
+        assert.doesNotMatch(pricing, /TODO|example\.com/i)
+    })
+
+    it('should wire Pricing & FAQ in LandingNavbar (desktop + mobile) and mount #pricing on /', () => {
+        const navbar = readRepoFile('src/components/landing/LandingNavbar.tsx')
+        const pricingLinkMatches = navbar.match(/href="\/pricing"/g) ?? []
+        const faqLinkMatches = navbar.match(/href="\/faq"/g) ?? []
+        assert.ok(pricingLinkMatches.length >= 2, 'Expected /pricing link in both desktop and mobile nav')
+        assert.ok(faqLinkMatches.length >= 2, 'Expected /faq link in both desktop and mobile nav')
+
+        const home = readRepoFile('src/app/page.tsx')
+        assert.match(home, /PricingSection/)
+        assert.match(home, /subscription_plans/)
+        assert.match(home, /SAAS_SUPPORT_WHATSAPP/)
+        const pricingIndex = home.indexOf('<PricingSection')
+        const finalCtaIndex = home.indexOf('<FinalCtaBand')
+        assert.ok(pricingIndex !== -1 && finalCtaIndex !== -1 && pricingIndex < finalCtaIndex, 'Expected PricingSection before FinalCtaBand')
+    })
+
+    it('should implement standalone /pricing page and accessible /faq page with escaped JSON-LD', () => {
+        const pricingPage = readRepoFile('src/app/pricing/page.tsx')
+        assert.match(pricingPage, /export const dynamic = ['"]force-dynamic['"]/)
+        assert.match(pricingPage, /export const metadata/)
+        assert.match(pricingPage, /PricingSection/)
+        assert.match(pricingPage, /subscription_plans/)
+        assert.match(pricingPage, /SAAS_SUPPORT_WHATSAPP/)
+        assert.match(pricingPage, /LandingNavbar/)
+        assert.match(pricingPage, /PublicLinksFooter/)
+        assert.doesNotMatch(pricingPage, /BEGIN (?:EC )?PRIVATE KEY/)
+
+        const faqPage = readRepoFile('src/app/faq/page.tsx')
+        assert.match(faqPage, /export const metadata/)
+        assert.match(faqPage, /PublicInfoShell/)
+        assert.match(faqPage, /currentPath="\/faq"/)
+        assert.match(faqPage, /FAQ_CATEGORIES/)
+        assert.match(faqPage, /<details[\s>]/)
+        assert.match(faqPage, /<summary[\s>]/)
+        assert.match(faqPage, /application\/ld\+json/)
+        assert.match(faqPage, /serializeJsonLd\(buildFaqJsonLd\(\)\)/)
+        assert.doesNotMatch(faqPage, /JSON\.stringify\(buildFaqJsonLd\(\)\)/)
+        assert.doesNotMatch(faqPage, /auth_leaked_password_protection/i)
+        assert.doesNotMatch(faqPage, /leaked password protection/i)
     })
 })

@@ -48,6 +48,22 @@ export const PUBLIC_INFO_PAGES: readonly PublicInfoPage[] = [
         category: 'legal',
     },
     {
+        href: '/pricing',
+        label: 'Pricing & Plans',
+        shortLabel: 'Pricing',
+        description:
+            'Transparent monthly, 6-month, and annual hospital subscription plans with clear GST breakdown and direct UPI payment support.',
+        category: 'docs',
+    },
+    {
+        href: '/faq',
+        label: 'Frequently Asked Questions',
+        shortLabel: 'FAQ',
+        description:
+            'Answers about onboarding, plans, UPI payments, subscription activation, license transfers, clinical workflows, and security.',
+        category: 'docs',
+    },
+    {
         href: '/guide',
         label: 'User Guide',
         shortLabel: 'User Guide',

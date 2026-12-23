@@ -8,6 +8,11 @@ import {
     TrustStrip,
     WorkflowBento,
 } from '@/components/landing/LandingSections'
+import {
+    PricingSection,
+    type BillingInterval,
+    type PricingPlanDTO,
+} from '@/components/landing/PricingSection'
 import { RoleSecuritySection } from '@/components/landing/RoleSecuritySection'
 import { SpecialtyShowcase } from '@/components/landing/SpecialtyShowcase'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
@@ -21,7 +26,7 @@ import {
     getRoleSummaries,
     getSerializedSpecialtySummaries,
 } from '@/lib/landing-data'
-import { getAuthUser } from '@/lib/supabase/server'
+import { createClient, getAuthUser } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,12 +59,68 @@ async function resolveAuthenticatedRedirect(): Promise<string | null> {
     }
 }
 
+const VALID_INTERVALS = new Set<BillingInterval>(['monthly', 'half_yearly', 'yearly'])
+
+async function loadActivePricingPlans(): Promise<PricingPlanDTO[]> {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+        return []
+    }
+    try {
+        const supabase = await createClient()
+        const { data, error } = await supabase
+            .from('subscription_plans')
+            .select(
+                'id, slug, name, description, billing_interval, duration_days, base_price, currency, gst_percent, features, max_providers, max_staff, max_locations, max_specialties, max_transfers, is_highlighted, sort_order',
+            )
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true })
+
+        if (error || !Array.isArray(data)) {
+            return []
+        }
+
+        return data
+            .filter(row => VALID_INTERVALS.has(row.billing_interval as BillingInterval))
+            .map(row => ({
+                id: String(row.id),
+                slug: String(row.slug),
+                name: String(row.name),
+                description: typeof row.description === 'string' ? row.description : '',
+                billingInterval: row.billing_interval as BillingInterval,
+                durationDays: Number(row.duration_days),
+                basePrice: Number(row.base_price),
+                currency: typeof row.currency === 'string' ? row.currency : 'INR',
+                gstPercent: Number(row.gst_percent),
+                features: Array.isArray(row.features)
+                    ? row.features.filter((item): item is string => typeof item === 'string')
+                    : [],
+                maxProviders: Number(row.max_providers),
+                maxStaff: Number(row.max_staff),
+                maxLocations: Number(row.max_locations),
+                maxSpecialties: Number(row.max_specialties),
+                maxTransfers: Number(row.max_transfers),
+                isHighlighted: Boolean(row.is_highlighted),
+                sortOrder: Number(row.sort_order),
+            }))
+            .filter(
+                plan =>
+                    Number.isFinite(plan.basePrice) &&
+                    Number.isFinite(plan.gstPercent) &&
+                    Number.isFinite(plan.durationDays),
+            )
+    } catch {
+        return []
+    }
+}
+
 export default async function Home() {
     const redirectTarget = await resolveAuthenticatedRedirect()
     if (redirectTarget) redirect(redirectTarget)
 
     const specialties = getSerializedSpecialtySummaries()
     const roles = getRoleSummaries()
+    const pricingPlans = await loadActivePricingPlans()
+    const supportWhatsApp = process.env.SAAS_SUPPORT_WHATSAPP || undefined
 
     return (
         <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-[#05080f] dark:text-slate-100">
@@ -72,6 +133,7 @@ export default async function Home() {
                 <WorkflowBento workflows={CORE_WORKFLOWS} />
                 <PatientFlowsSection steps={PATIENT_FLOW_STEPS} />
                 <RoleSecuritySection roles={roles} pillars={SECURITY_PILLARS} />
+                <PricingSection plans={pricingPlans} supportWhatsApp={supportWhatsApp} />
                 <FinalCtaBand />
             </main>
 

@@ -15,10 +15,10 @@ import {
 import { APP_BRAND } from '@/lib/brand'
 
 const NAV_LINKS = [
-    { href: '#features', label: 'Features' },
-    { href: '#specialties', label: 'Specialties' },
-    { href: '#workflows', label: 'Workflows' },
-    { href: '#security', label: 'Security' },
+    { href: '/#features', label: 'Features' },
+    { href: '/#specialties', label: 'Specialties' },
+    { href: '/#workflows', label: 'Workflows' },
+    { href: '/#security', label: 'Security' },
 ] as const
 
 export function LandingNavbar() {
@@ -58,6 +58,18 @@ export function LandingNavbar() {
                             {link.label}
                         </a>
                     ))}
+                    <Link
+                        href="/pricing"
+                        className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
+                    >
+                        Pricing
+                    </Link>
+                    <Link
+                        href="/faq"
+                        className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
+                    >
+                        FAQ
+                    </Link>
                     <Link
                         href="/guide"
                         className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white"
@@ -127,6 +139,20 @@ export function LandingNavbar() {
                                         {link.label}
                                     </a>
                                 ))}
+                                <Link
+                                    href="/pricing"
+                                    onClick={() => setIsOpen(false)}
+                                    className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/5"
+                                >
+                                    Pricing
+                                </Link>
+                                <Link
+                                    href="/faq"
+                                    onClick={() => setIsOpen(false)}
+                                    className="rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-white/5"
+                                >
+                                    FAQ
+                                </Link>
                                 <Link
                                     href="/guide"
                                     onClick={() => setIsOpen(false)}
