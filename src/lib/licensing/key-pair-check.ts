@@ -1,4 +1,4 @@
-import { createPublicKey, timingSafeEqual } from 'node:crypto'
+import { createPrivateKey, createPublicKey, timingSafeEqual } from 'node:crypto'
 
 export interface EcdsaKeyPairCheckResult {
     configured: boolean
@@ -22,7 +22,15 @@ export function checkEcdsaKeyPairMatch(
     }
 
     try {
-        const derivedPublicKey = createPublicKey(trimmedPrivate)
+        const privateKey = createPrivateKey(trimmedPrivate)
+        if (
+            privateKey.asymmetricKeyType !== 'ec' ||
+            privateKey.asymmetricKeyDetails?.namedCurve !== 'prime256v1'
+        ) {
+            return { configured: true, matches: false }
+        }
+
+        const derivedPublicKey = createPublicKey(privateKey)
         const expectedPublicKey = createPublicKey(trimmedPublic)
 
         if (

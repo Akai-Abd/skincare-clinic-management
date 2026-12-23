@@ -78,11 +78,10 @@ export function resolveAdminRolePermission(
     role: PlatformAdminRole,
     action: AdminPermission,
 ): boolean {
-    const permissions = ROLE_PERMISSIONS[role]
-    if (!permissions) {
+    if (!Object.hasOwn(ROLE_PERMISSIONS, role)) {
         return false
     }
-    return permissions.has(action)
+    return ROLE_PERMISSIONS[role].has(action)
 }
 
 /**

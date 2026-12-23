@@ -116,9 +116,9 @@ SET search_path = public
 AS $$
 DECLARE
     v_now TIMESTAMPTZ := COALESCE(p_now, now());
-    v_grace_interval INTERVAL := make_interval(days => 7);
-    v_expiring_7d_end TIMESTAMPTZ := v_now + make_interval(days => 7);
-    v_expiring_14d_end TIMESTAMPTZ := v_now + make_interval(days => 14);
+    v_grace_interval INTERVAL := INTERVAL '168 hours';
+    v_expiring_7d_end TIMESTAMPTZ := v_now + INTERVAL '168 hours';
+    v_expiring_14d_end TIMESTAMPTZ := v_now + INTERVAL '336 hours';
     v_month_start TIMESTAMPTZ := date_trunc('month', v_now AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
     v_month_end TIMESTAMPTZ := (date_trunc('month', v_now AT TIME ZONE 'UTC') + INTERVAL '1 month') AT TIME ZONE 'UTC';
     v_total_clinics BIGINT := 0;
@@ -165,12 +165,8 @@ BEGIN
                 WHEN cs.status = 'grace_read_only' THEN 'grace_read_only'
                 WHEN cs.status = 'trial' THEN 'trial'
                 ELSE 'active'
-            END AS effective_status,
-            COALESCE(NULLIF(upper(btrim(sp.currency)), ''), 'INR') AS currency,
-            COALESCE(sp.base_price, 0)::numeric AS base_price,
-            COALESCE(sp.duration_days, 0) AS duration_days
+            END AS effective_status
         FROM public.clinic_subscriptions cs
-        LEFT JOIN public.subscription_plans sp ON sp.id = cs.plan_id
     )
     SELECT
         COUNT(*) FILTER (WHERE effective_status = 'active'),

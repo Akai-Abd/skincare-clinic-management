@@ -16,6 +16,7 @@ import {
     signLicensePayload,
     verifyLocalLicenseWithKeyring,
     type LicensePayload,
+    type LicenseVerificationKeyEntry,
 } from '../src/lib/licensing/ecdsa-license.ts'
 import { checkEcdsaKeyPairMatch } from '../src/lib/licensing/key-pair-check.ts'
 import {
@@ -135,7 +136,8 @@ describe('migration 20261244: admin panel enhancements schema & RPC', () => {
 
         assert.match(fnBody, /SECURITY DEFINER/)
         assert.match(fnBody, /SET search_path = public/)
-        assert.match(fnBody, /make_interval\(days => 7\)/)
+        assert.match(fnBody, /INTERVAL '168 hours'/)
+        assert.doesNotMatch(fnBody, /LEFT JOIN public\.subscription_plans/)
         assert.match(fnBody, /WHERE cs\.status = 'active'[\s\S]*?cs\.expires_at IS NULL OR cs\.expires_at > v_now/)
         assert.doesNotMatch(fnBody, /SELECT\s+\*/i)
 
@@ -218,6 +220,10 @@ describe('admin-rbac helpers', () => {
 
         assert.equal(
             resolveAdminRolePermission('unknown_role' as PlatformAdminRole, 'overview:read'),
+            false,
+        )
+        assert.equal(
+            resolveAdminRolePermission('toString' as PlatformAdminRole, 'overview:read'),
             false,
         )
     })
@@ -505,6 +511,13 @@ describe('new Zod schemas & Sentry env readiness', () => {
             false,
         )
         assert.equal(
+            registerPublicKeySchema.safeParse({
+                keyId: 'dpro-key-2026',
+                publicKeyPem: `${pair.publicKey}\n-----BEGIN private key-----`,
+            }).success,
+            false,
+        )
+        assert.equal(
             updateKeyStatusSchema.safeParse({ keyId: 'dpro-key-2026', status: 'retiring' }).success,
             true,
         )
@@ -577,6 +590,19 @@ describe('checkEcdsaKeyPairMatch', () => {
         const invalidResult = checkEcdsaKeyPairMatch('not-a-private-key', pairA.publicKey)
         assert.deepEqual(invalidResult, { configured: true, matches: false })
         assert.doesNotMatch(JSON.stringify(invalidResult), /not-a-private-key|BEGIN/)
+
+        const pubAsPrivResult = checkEcdsaKeyPairMatch(pairA.publicKey, pairA.publicKey)
+        assert.deepEqual(pubAsPrivResult, { configured: true, matches: false })
+
+        const p384Pair = generateKeyPairSync('ec', {
+            namedCurve: 'P-384',
+            publicKeyEncoding: { type: 'spki', format: 'pem' },
+            privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+        })
+        assert.deepEqual(checkEcdsaKeyPairMatch(p384Pair.privateKey, p384Pair.publicKey), {
+            configured: true,
+            matches: false,
+        })
     })
 })
 
@@ -592,9 +618,9 @@ describe('verifyLocalLicenseWithKeyring & createKeyringLicenseVerifier', () => {
         const tokenOld = formatLicenseToken(payloadOld, signLicensePayload(payloadOld, oldPair.privateKey))
         const tokenNew = formatLicenseToken(payloadNew, signLicensePayload(payloadNew, newPair.privateKey))
 
-        const keyring = [
-            { keyId: 'key-old', publicKeyPem: oldPair.publicKey, status: 'retiring' as const },
-            { keyId: 'key-new', publicKeyPem: newPair.publicKey, status: 'active' as const },
+        const keyring: LicenseVerificationKeyEntry[] = [
+            { keyId: 'key-old', publicKeyPem: oldPair.publicKey, status: 'retiring' },
+            { keyId: 'key-new', publicKeyPem: newPair.publicKey, status: 'active' },
         ]
 
         const resOld = verifyLocalLicenseWithKeyring(tokenOld, payloadOld.installationId, keyring, nowIso)
@@ -602,6 +628,9 @@ describe('verifyLocalLicenseWithKeyring & createKeyringLicenseVerifier', () => {
         if (resOld.ok) assert.equal(resOld.payload.keyId, 'key-old')
 
         const verifier = createKeyringLicenseVerifier(keyring)
+        // Mutating caller-owned keyring entries after creation must not alter verifier behavior.
+        keyring[1].status = 'retired'
+        keyring.pop()
         const resNew = await verifier.verify(tokenNew, payloadNew.installationId)
         assert.equal(resNew.ok, true)
         if (resNew.ok) assert.equal(resNew.payload.keyId, 'key-new')

@@ -395,11 +395,12 @@ export function verifyLocalLicenseWithKeyring(
  * Adapter implementing `LicenseVerifier` backed by a rotation-aware ECDSA P-256 keyring.
  */
 export function createKeyringLicenseVerifier(
-    keys: LicenseVerificationKeyEntry[],
+    keys: ReadonlyArray<LicenseVerificationKeyEntry>,
 ): LicenseVerifier {
+    const snapshot: LicenseVerificationKeyEntry[] = keys.map((entry) => ({ ...entry }))
     return {
         async verify(token: string, expectedInstallationId: string): Promise<LicenseVerifyResult> {
-            return verifyLocalLicenseWithKeyring(token, expectedInstallationId, keys)
+            return verifyLocalLicenseWithKeyring(token, expectedInstallationId, snapshot)
         },
     }
 }

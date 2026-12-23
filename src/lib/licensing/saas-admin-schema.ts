@@ -197,6 +197,10 @@ export const registerPublicKeySchema = z.object({
                 value.includes('-----BEGIN PUBLIC KEY-----') &&
                 value.includes('-----END PUBLIC KEY-----'),
             'Provide a valid PEM-encoded SPKI public key',
+        )
+        .refine(
+            (value) => !/private\s+key/i.test(value),
+            'Private keys are not allowed; provide a public key PEM only',
         ),
     label: z.string().trim().max(120).optional().default(''),
 })
