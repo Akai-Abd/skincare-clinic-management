@@ -1164,4 +1164,23 @@ describe('Task 16: subscription expiry reminders (7/3/1 days)', () => {
         const loginPage = readRepoFile('src/app/login/page.tsx')
         assert.match(loginPage, /rawNext\.startsWith\('\/'\)\s*&&\s*!rawNext\.startsWith\('\/\/'\)/)
     })
+
+    it('should render WhatsApp ECDSA P-256 licensing workflow, trust guarantees, and FAQ on /pricing', () => {
+        const sections = readRepoFile('src/components/landing/WhatsAppLicensingSections.tsx')
+        assert.match(sections, /LicensingWorkflowHero/)
+        assert.match(sections, /WhyChooseWhatsAppLicensing/)
+        assert.match(sections, /PricingFaqSection/)
+        assert.match(sections, /ECDSA P-256/)
+        assert.match(sections, /Subscription ID/)
+        assert.match(sections, /7\/3\/1-day/)
+        assert.match(sections, /7-day read-only/i)
+        assert.match(sections, /never your password|Passwords Never Leave Auth/i)
+        assert.doesNotMatch(sections, /Installation ID/i)
+        assert.doesNotMatch(sections, /@oksbi|@okicici|@ybl|@paytm|91\d{10}/)
+
+        const pricingPage = readRepoFile('src/app/pricing/page.tsx')
+        assert.match(pricingPage, /<LicensingWorkflowHero/)
+        assert.match(pricingPage, /<WhyChooseWhatsAppLicensing/)
+        assert.match(pricingPage, /<PricingFaqSection/)
+    })
 })

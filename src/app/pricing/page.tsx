@@ -6,6 +6,11 @@ import {
     type BillingInterval,
     type PricingPlanDTO,
 } from '@/components/landing/PricingSection'
+import {
+    LicensingWorkflowHero,
+    PricingFaqSection,
+    WhyChooseWhatsAppLicensing,
+} from '@/components/landing/WhatsAppLicensingSections'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
 import { APP_BRAND } from '@/lib/brand'
 import { createClient } from '@/lib/supabase/server'
@@ -14,7 +19,7 @@ export const dynamic = 'force-dynamic'
 
 export const metadata: Metadata = {
     title: 'Pricing & Plans',
-    description: `Transparent Monthly, 6-Month, and Yearly subscription plans for ${APP_BRAND.name} with clear 18% GST breakdowns and direct UPI payment support.`,
+    description: `Transparent Monthly, 6-Month, and Yearly subscription plans for ${APP_BRAND.name} with clear 18% GST breakdowns, direct UPI payments, WhatsApp-guided activation, and ECDSA P-256 signed licensing.`,
     robots: { index: true, follow: true },
 }
 
@@ -81,17 +86,10 @@ export default async function PricingPage() {
             <LandingNavbar />
 
             <main>
-                <div className="mx-auto max-w-4xl px-4 pb-2 pt-12 text-center sm:px-6 lg:px-8">
-                    <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
-                        Pricing &amp; Subscription Plans
-                    </h1>
-                    <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-400">
-                        Choose a plan for your hospital or multi-specialty practice. Every price
-                        shows GST transparently with zero hidden gateway surcharges.
-                    </p>
-                </div>
-
+                <LicensingWorkflowHero supportWhatsApp={supportWhatsApp} />
                 <PricingSection plans={plans} supportWhatsApp={supportWhatsApp} />
+                <WhyChooseWhatsAppLicensing />
+                <PricingFaqSection supportWhatsApp={supportWhatsApp} />
                 <FinalCtaBand />
             </main>
 
