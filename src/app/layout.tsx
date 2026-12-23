@@ -44,7 +44,7 @@ export default function RootLayout({
         >
           {children}
           <Toaster />
-          <SpeedInsights />
+          {process.env.VERCEL === '1' && <SpeedInsights />}
         </ThemeProvider>
       </body>
     </html>

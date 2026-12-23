@@ -14,6 +14,11 @@ describe('mobile viewport, shell, and global styles', () => {
         assert.match(layout, /viewportFit:\s*['"]cover['"]/)
     })
 
+    it('should mount SpeedInsights only on Vercel so local builds avoid /login MIME errors', () => {
+        const layout = readRepoFile('src/app/layout.tsx')
+        assert.match(layout, /process\.env\.VERCEL\s*===\s*['"]1['"]\s*&&\s*<SpeedInsights\s*\/>/)
+    })
+
     it('should prevent horizontal overflow without breaking sticky and define mobile calendar CSS', () => {
         const css = readRepoFile('src/app/globals.css')
         assert.match(css, /overflow-x:\s*clip/)
