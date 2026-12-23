@@ -118,6 +118,47 @@ describe('Task 4 renewal bucket classification & queue sorting', () => {
         )
     })
 
+    it('should sort finite expiresAt values strictly before null/invalid values transitively', () => {
+        const makeExpired = (
+            clinicId: string,
+            clinicName: string,
+            expiresAt: string | null,
+        ): RenewalCandidateInput => ({
+            clinicId,
+            clinicName,
+            clinicSlug: null,
+            planName: 'Starter Monthly',
+            storedStatus: 'expired',
+            expiresAt,
+            installationId: `inst_${clinicId}`,
+            lastRemindedBucket: null,
+            lastRemindedAt: null,
+            contactPhone: null,
+            defaultDialCode: '91',
+            contactEmail: null,
+            lastActivityAt: null,
+        })
+
+        const items = [
+            makeExpired('null-b', 'Zeta Null', null),
+            makeExpired('valid-late', 'Alpha Late', isoOffset(-2 * DAY_MS)),
+            makeExpired('invalid', 'Beta Invalid', 'not-a-date'),
+            makeExpired('valid-early', 'Omega Early', isoOffset(-10 * DAY_MS)),
+            makeExpired('null-a', 'Gamma Null', null),
+        ]
+
+        // Verify order is identical across input permutations (transitive comparator)
+        const expected = ['valid-early', 'valid-late', 'invalid', 'null-a', 'null-b']
+        assert.deepEqual(
+            buildRenewalsQueue(items, NOW_MS).map((item) => item.clinicId),
+            expected,
+        )
+        assert.deepEqual(
+            buildRenewalsQueue([...items].reverse(), NOW_MS).map((item) => item.clinicId),
+            expected,
+        )
+    })
+
     it('should map renewal buckets to recommended reminder bucket values', () => {
         assert.equal(getRecommendedReminderBucket('grace_read_only'), 1)
         assert.equal(getRecommendedReminderBucket('expired'), 1)
@@ -152,6 +193,11 @@ describe('Task 4 onboarding radar signals & sorting', () => {
             evaluateOnboardingSignals({ ...healthyClinic, hasSubscription: false }, NOW_MS),
             ['no_subscription'],
         )
+        // Truncated/unknown subscriptions suppress false no_subscription flags
+        assert.deepEqual(
+            evaluateOnboardingSignals({ ...healthyClinic, hasSubscription: null }, NOW_MS),
+            [],
+        )
         assert.deepEqual(
             evaluateOnboardingSignals({ ...healthyClinic, enabledSpecialties: [] }, NOW_MS),
             ['no_specialty'],
@@ -159,6 +205,11 @@ describe('Task 4 onboarding radar signals & sorting', () => {
         assert.deepEqual(
             evaluateOnboardingSignals({ ...healthyClinic, staleInviteCount: 1 }, NOW_MS),
             ['unaccepted_invites'],
+        )
+        // Unavailable/truncated invitations (-1) suppress false unaccepted_invites flags
+        assert.deepEqual(
+            evaluateOnboardingSignals({ ...healthyClinic, staleInviteCount: -1 }, NOW_MS),
+            [],
         )
 
         // Solo clinic boundary: <= 3d not flagged, > 3d flagged, unavailable (-1) not flagged
@@ -311,6 +362,10 @@ describe('Task 4 server action, page, and UI contracts', () => {
         assert.match(src, /revalidatePath\('\/admin\/renewals'\)/)
         assert.match(src, /revalidatePath\(`\/admin\/clinics\/\$\{clinicId\}`\)/)
         assert.match(src, /patientsCheckTruncated/)
+        assert.match(src, /membersIncomplete/)
+        assert.match(src, /invitesIncomplete/)
+        assert.match(src, /subsRes\.truncated/)
+        assert.match(src, /admin_renewals_patient_count_null/)
 
         // Zero patient PHI selected: strictly head: true exact count on patients
         assert.match(src, /\.from\('patients'\)\s*\.select\('id',\s*\{\s*count:\s*'exact',\s*head:\s*true\s*\}\)/)
@@ -353,5 +408,7 @@ describe('Task 4 server action, page, and UI contracts', () => {
         assert.match(client, /\/settings\/subscription/)
         assert.match(client, /bg-card/)
         assert.match(client, /text-foreground/)
+        assert.match(client, /row\.staleInviteCount < 0/)
+        assert.match(client, /Manually expired/)
     })
 })

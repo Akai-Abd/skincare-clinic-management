@@ -193,9 +193,11 @@ export function buildRenewalsQueue(
     items.sort((a, b) => {
         const rankDiff = RENEWAL_BUCKET_RANK[a.bucket] - RENEWAL_BUCKET_RANK[b.bucket]
         if (rankDiff !== 0) return rankDiff
-        const aExp = a.expiresAt ? Date.parse(a.expiresAt) : Number.POSITIVE_INFINITY
-        const bExp = b.expiresAt ? Date.parse(b.expiresAt) : Number.POSITIVE_INFINITY
-        if (Number.isFinite(aExp) && Number.isFinite(bExp) && aExp !== bExp) {
+        const aRaw = a.expiresAt ? Date.parse(a.expiresAt) : Number.NaN
+        const bRaw = b.expiresAt ? Date.parse(b.expiresAt) : Number.NaN
+        const aExp = Number.isFinite(aRaw) ? aRaw : Number.POSITIVE_INFINITY
+        const bExp = Number.isFinite(bRaw) ? bRaw : Number.POSITIVE_INFINITY
+        if (aExp !== bExp) {
             return aExp - bExp
         }
         return a.clinicName.localeCompare(b.clinicName)
@@ -210,8 +212,11 @@ export interface OnboardingClinicInput {
     clinicSlug: string | null
     createdAt: string
     enabledSpecialties: readonly string[]
-    hasSubscription: boolean
+    /** `null` when subscription query truncated; never triggers `no_subscription`. */
+    hasSubscription: boolean | null
+    /** `-1` when membership query errored or truncated; never triggers `zero_staff_besides_owner`. */
     nonOwnerStaffCount: number
+    /** `-1` when invitation query errored, missing, or truncated; never triggers `unaccepted_invites`. */
     staleInviteCount: number
     /** Strict boolean only when verified via count query; `null` means unknown/skipped/errored. */
     zeroPatients: boolean | null
@@ -247,7 +252,7 @@ export function evaluateOnboardingSignals(
     nowMs: number,
 ): OnboardingSignal[] {
     const signals: OnboardingSignal[] = []
-    if (!clinic.hasSubscription) {
+    if (clinic.hasSubscription === false) {
         signals.push('no_subscription')
     }
     if (clinic.enabledSpecialties.length === 0) {

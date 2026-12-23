@@ -183,6 +183,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
     }
 
     const membersUnavailable = Boolean(membersRes.error)
+    const membersIncomplete = membersUnavailable || membersRes.truncated
     if (membersRes.error) {
         logAdminRenewalsError('admin_renewals_members_failed', membersRes.error.code)
         warnings.push('Unable to load clinic memberships; solo-clinic checks may be incomplete.')
@@ -200,6 +201,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
     } else if (invitesRes.truncated) {
         warnings.push('Invitation results were truncated; stale-invite flags may be incomplete.')
     }
+    const invitesIncomplete = invitesUnavailable || invitesRes.truncated
 
     if (auditRes.error) {
         logAdminRenewalsError('admin_renewals_audit_failed', auditRes.error.code)
@@ -385,6 +387,8 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
                 patientCountErrorSeen = true
                 if (res.error) {
                     logAdminRenewalsError('admin_renewals_patient_count_failed', res.error.code)
+                } else {
+                    logAdminRenewalsError('admin_renewals_patient_count_null', null)
                 }
                 zeroPatientsByClinicId.set(res.clinicId, null)
             } else {
@@ -404,12 +408,17 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
         clinicSlug: clinic.slug,
         createdAt: clinic.createdAt,
         enabledSpecialties: clinic.enabledSpecialties,
-        hasSubscription: subscribedClinicIds.has(clinicId),
-        // Avoid falsely flagging solo clinics when memberships failed to load.
-        nonOwnerStaffCount: membersUnavailable
+        hasSubscription: subscribedClinicIds.has(clinicId)
+            ? true
+            : subsRes.truncated
+              ? null
+              : false,
+        // Avoid falsely flagging solo clinics when memberships failed to load or truncated.
+        nonOwnerStaffCount: membersIncomplete
             ? -1
             : (nonOwnerStaffCountByClinicId.get(clinicId) ?? 0),
-        staleInviteCount: invitesUnavailable ? 0 : (staleInviteCountByClinicId.get(clinicId) ?? 0),
+        // Avoid reporting 0 stale invites when invitations are missing, failed, or truncated.
+        staleInviteCount: invitesIncomplete ? -1 : (staleInviteCountByClinicId.get(clinicId) ?? 0),
         zeroPatients: zeroPatientsByClinicId.get(clinicId) ?? null,
         contactPhone: clinic.phone,
         defaultDialCode: clinic.defaultDialCode,

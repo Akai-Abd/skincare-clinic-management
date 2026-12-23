@@ -184,7 +184,11 @@ function formatExpiryRelative(row: RenewalQueueItem, referenceMs: number): strin
     if (!Number.isFinite(expiresMs) || !Number.isFinite(referenceMs)) {
         return 'Past expiry'
     }
-    const daysPast = Math.max(0, Math.floor((referenceMs - expiresMs) / DAY_MS))
+    const diffMs = referenceMs - expiresMs
+    if (diffMs < 0) {
+        return 'Manually expired'
+    }
+    const daysPast = Math.floor(diffMs / DAY_MS)
     return daysPast === 0 ? 'Expired today' : `Expired ${daysPast}d ago`
 }
 
@@ -781,7 +785,9 @@ export function RenewalsRadarClient({
                                                             <div>
                                                                 Stale invites:{' '}
                                                                 <span className="font-medium text-foreground tabular-nums">
-                                                                    {row.staleInviteCount}
+                                                                    {row.staleInviteCount < 0
+                                                                        ? 'Unavailable'
+                                                                        : row.staleInviteCount}
                                                                 </span>
                                                             </div>
                                                             <div>
