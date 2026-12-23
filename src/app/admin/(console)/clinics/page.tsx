@@ -10,7 +10,7 @@ export const metadata = {
 
 export default async function AdminClinicsPage() {
     await requirePlatformAdminPage()
-    const result = await listAdminClinics()
+    const result = await listAdminClinics({ page: 1, pageSize: 25 })
 
     return (
         <div className="space-y-6">
@@ -23,7 +23,11 @@ export default async function AdminClinicsPage() {
                 </p>
             </div>
             <ClinicsAdminClient
-                initialData={result.success ? result.data : { clinics: [], plans: [] }}
+                initialData={
+                    result.success
+                        ? result.data
+                        : { clinics: [], plans: [], totalCount: 0, page: 1, pageSize: 25, totalPages: 1 }
+                }
                 initialError={result.success ? null : result.error}
             />
         </div>

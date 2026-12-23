@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, it } from 'node:test'
+import {
+    fetchAllRows,
+    isMissingRelationError,
+    isMissingRpcError,
+} from '../src/lib/auth/admin-query-helpers.ts'
+import { generateCSVContent } from '../src/lib/export-csv.ts'
+
+const root = path.resolve(import.meta.dirname, '..')
+const readRepoFile = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8')
+
+describe('admin-query-helpers', () => {
+    it('should detect missing relation and missing RPC PostgREST/Postgres codes accurately', () => {
+        assert.equal(isMissingRelationError({ code: '42P01' }), true)
+        assert.equal(isMissingRelationError({ code: 'PGRST205' }), true)
+        assert.equal(isMissingRelationError({ code: '42883' }), false)
+        assert.equal(isMissingRelationError({ code: '42501' }), false)
+        assert.equal(isMissingRelationError(null), false)
+
+        assert.equal(isMissingRpcError({ code: '42883' }), true)
+        assert.equal(isMissingRpcError({ code: 'PGRST202' }), true)
+        assert.equal(isMissingRpcError({ code: '42P01' }), false)
+        assert.equal(isMissingRpcError({ code: '23505' }), false)
+        assert.equal(isMissingRpcError(undefined), false)
+    })
+
+    it('should loop across pages past 200 rows and stop cleanly when exhausted', async () => {
+        const dataset = Array.from({ length: 450 }, (_, index) => ({ id: index + 1 }))
+        const calls: Array<[number, number]> = []
+
+        const result = await fetchAllRows(
+            async (from, to) => {
+                calls.push([from, to])
+                return { data: dataset.slice(from, to + 1), error: null }
+            },
+            { pageSize: 200, maxRows: 1000 },
+        )
+
+        assert.equal(result.error, null)
+        assert.equal(result.truncated, false)
+        assert.equal(result.data.length, 450)
+        assert.deepEqual(calls, [
+            [0, 199],
+            [200, 399],
+            [400, 599],
+        ])
+    })
+
+    it('should flag truncation only when additional rows exist beyond maxRows', async () => {
+        const exact = Array.from({ length: 4 }, (_, i) => i)
+        const exactResult = await fetchAllRows(
+            async (from, to) => ({ data: exact.slice(from, to + 1), error: null }),
+            { pageSize: 2, maxRows: 4 },
+        )
+        assert.equal(exactResult.data.length, 4)
+        assert.equal(exactResult.truncated, false)
+
+        const over = Array.from({ length: 5 }, (_, i) => i)
+        const overResult = await fetchAllRows(
+            async (from, to) => ({ data: over.slice(from, to + 1), error: null }),
+            { pageSize: 2, maxRows: 4 },
+        )
+        assert.equal(overResult.data.length, 4)
+        assert.equal(overResult.truncated, true)
+    })
+
+    it('should return partial data and error cleanly when a page fetch fails', async () => {
+        const result = await fetchAllRows<{ id: number }>(
+            async (from) => {
+                if (from === 0) return { data: [{ id: 1 }, { id: 2 }], error: null }
+                return { data: null, error: { code: '57014', message: 'timeout' } }
+            },
+            { pageSize: 2, maxRows: 10 },
+        )
+
+        assert.equal(result.truncated, false)
+        assert.equal(result.data.length, 2)
+        assert.equal(result.error?.code, '57014')
+    })
+})
+
+describe('audit CSV formula injection protection', () => {
+    it('should neutralize spreadsheet formula prefixes in exported audit cells', () => {
+        const csv = generateCSVContent(
+            [
+                { label: 'Action', key: 'action' },
+                { label: 'Clinic', key: 'clinicName' },
+                { label: 'Summary', key: 'metadataSummary' },
+            ],
+            [
+                {
+                    action: '=HYPERLINK("https://evil.example")',
+                    clinicName: '+12345',
+                    metadataSummary: '@cmd|" /C calc"!A0',
+                },
+            ],
+        )
+
+        assert.match(csv, /^"\uFEFF?"|^\uFEFF"Action"/)
+        assert.match(csv, /"'=HYPERLINK/)
+        assert.match(csv, /"'\+12345"/)
+        assert.match(csv, /"'@cmd/)
+    })
+})
+
+describe('Task 2 security, RBAC, cron, and UI contracts', () => {
+    it('should extend require-platform-admin.ts with role, AAL2, DB fallback, and optional permission checks', () => {
+        const src = readRepoFile('src/lib/auth/require-platform-admin.ts')
+        assert.match(src, /role:\s*PlatformAdminRole/)
+        assert.match(src, /requireAal2:\s*boolean/)
+        assert.match(src, /aal:\s*string\s*\|\s*null/)
+        assert.match(src, /isPlatformAdminEmail\(normalizedEmail,\s*process\.env\.PLATFORM_ADMIN_EMAILS\)/)
+        assert.match(src, /\.from\('platform_admins'\)/)
+        assert.match(src, /isMissingRelationError\(error\)/)
+        assert.match(src, /resolvePlatformAdminAccess\(/)
+        assert.match(src, /resolveAdminRolePermission\(/)
+        assert.match(src, /evaluateAal2Requirement\(/)
+        assert.match(src, /getAuthenticatorAssuranceLevel\(\)/)
+        assert.match(src, /permission\?:\s*AdminPermission/)
+        assert.match(src, /requireStepUp\?:\s*boolean/)
+    })
+
+    it('should keep src/actions/saas-admin.ts server-action compliant with RPC aggregation, pagination, drift reconcile, health, and CSV export', () => {
+        const src = readRepoFile('src/actions/saas-admin.ts')
+        assert.match(src, /^'use server'/m)
+        assert.doesNotMatch(src, /export function /)
+        assert.doesNotMatch(src, /export const /)
+
+        // Imports Node-only key-pair check from dedicated module, not saas-admin-schema
+        assert.match(src, /from '@\/lib\/licensing\/key-pair-check'/)
+        assert.match(src, /from '@\/lib\/auth\/admin-query-helpers'/)
+        assert.match(src, /get_admin_overview_metrics_v2/)
+        assert.match(src, /isMissingRpcError\(/)
+        assert.match(src, /fetchAllRows</)
+        assert.doesNotMatch(src, /const CLINICS_LIMIT = 200/)
+        assert.doesNotMatch(src, /const ORDERS_LIMIT = 200/)
+        assert.doesNotMatch(src, /const AUDIT_LIMIT = 200/)
+
+        for (const fnName of [
+            'getAdminOverviewData',
+            'listAdminClinics',
+            'reconcileDriftedSubscriptionStatuses',
+            'listAdminAuditAndHealth',
+            'exportAdminAuditCsv',
+        ]) {
+            assert.match(src, new RegExp(`export async function ${fnName}\\(`), `Missing ${fnName}`)
+        }
+
+        // Drift reconciliation uses optimistic status filter, audit log, and revalidation
+        assert.match(src, /\.eq\('status',\s*bucket\.from\)/)
+        assert.match(src, /clinic_subscription_status_reconcile/)
+        assert.match(src, /checkEcdsaKeyPairMatch\(/)
+        assert.match(src, /generateCSVContent\(/)
+        assert.match(src, /resourceType:\s*'audit_log_export'/)
+        assert.match(src, /dbPingMs/)
+        assert.match(src, /recentCronRuns/)
+        assert.match(src, /currencyBreakdowns/)
+        assert.match(src, /stuckClinicsCount/)
+    })
+
+    it('should log aggregate cron_runs metrics and driftedSubscriptionsCount without PHI in cron route', () => {
+        const src = readRepoFile('src/app/api/cron/reminders/route.ts')
+        assert.match(src, /\.from\('cron_runs'\)\.insert\(/)
+        assert.match(src, /isMissingRelationError\(error\)/)
+        assert.match(src, /job_name:\s*CRON_JOB_NAME/)
+        assert.match(src, /duration_ms:/)
+        assert.match(src, /driftedSubscriptionsCount/)
+        assert.match(src, /recallsMarked/)
+        assert.match(src, /appointmentsFound/)
+        assert.match(src, /dispatched/)
+        assert.match(src, /expiringSubscriptionsFound/)
+        assert.match(src, /date:\s*todayUtc/)
+        assert.doesNotMatch(src, /full_name|\bphone\b|\bemail\b|\.message\b|clinic_name|contact_whatsapp/)
+    })
+
+    it('should wire new nav links, overview banners, server-side pagination, drift pills, health card, and CSV export in admin UI', () => {
+        const shell = readRepoFile('src/components/admin/AdminShell.tsx')
+        assert.match(shell, /href:\s*'\/admin\/renewals'/)
+        assert.match(shell, /Renewals & Radar/)
+        assert.match(shell, /href:\s*'\/admin\/analytics'/)
+        assert.match(shell, /href:\s*'\/admin\/settings'/)
+        assert.match(shell, /Governance & Keys/)
+        assert.match(shell, /ModeToggle/)
+
+        const overview = readRepoFile('src/app/admin/(console)/page.tsx')
+        assert.match(overview, /base \+/)
+        assert.match(overview, /GST/)
+        assert.match(overview, /hasMultipleMrrCurrencies|hasMultipleRevCurrencies/)
+        assert.match(overview, /statusDriftCount > 0/)
+        assert.match(overview, /href="\/admin\/audit"/)
+        assert.match(overview, /stuckClinicsCount/)
+        assert.match(overview, /href="\/admin\/renewals"/)
+        assert.match(overview, /Last Reminder Cron Run/)
+
+        const clinicsClient = readRepoFile('src/components/admin/ClinicsAdminClient.tsx')
+        assert.match(clinicsClient, /href=\{`\/admin\/clinics\/\$\{clinic\.id\}`\}/)
+        assert.match(clinicsClient, /Drift/)
+        assert.match(clinicsClient, /Previous/)
+        assert.match(clinicsClient, /Next/)
+        assert.match(clinicsClient, /Page \{data\.page\} of \{data\.totalPages\}/)
+        assert.doesNotMatch(clinicsClient, /process\.env\.|SUPABASE_SERVICE_ROLE_KEY|LICENSE_SIGNING_PRIVATE_KEY_PEM/)
+
+        const auditClient = readRepoFile('src/components/admin/AuditHealthClient.tsx')
+        assert.match(auditClient, /Live Health Diagnostics/)
+        assert.match(auditClient, /Database Ping/)
+        assert.match(auditClient, /ECDSA Key Pair/)
+        assert.match(auditClient, /reconcileDriftedSubscriptionStatuses/)
+        assert.match(auditClient, /Cron Run History/)
+        assert.match(auditClient, /exportAdminAuditCsv/)
+        assert.match(auditClient, /exportToCSV\(/)
+        assert.match(auditClient, /type="date"/)
+        assert.doesNotMatch(auditClient, /process\.env\.|SUPABASE_SERVICE_ROLE_KEY|LICENSE_SIGNING_PRIVATE_KEY_PEM/)
+    })
+})

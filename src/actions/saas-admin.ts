@@ -3,19 +3,36 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
+import {
+    fetchAllRows,
+    isMissingRelationError,
+    isMissingRpcError,
+} from '@/lib/auth/admin-query-helpers'
+import { generateCSVContent } from '@/lib/export-csv'
 import { generateInstallationId } from '@/lib/licensing/ecdsa-license'
+import { checkEcdsaKeyPairMatch } from '@/lib/licensing/key-pair-check'
+import { chunkIds } from '@/lib/notifications/reminder-dispatcher'
 import {
     getVerifiedPlatformAdmin,
     requirePlatformAdminAction,
 } from '@/lib/auth/require-platform-admin'
+import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import {
+    adminAuditFilterSchema,
     adminCouponInputSchema,
+    adminPaginationSchema,
     adminPlanInputSchema,
+    CLINIC_SUBSCRIPTION_STATUSES,
     computeAdminOverviewMetrics,
     extendClinicSubscriptionSchema,
+    getEffectiveSubscriptionStatus,
     getPlatformEnvReadiness,
+    isSubscriptionStatusDrifted,
     updateClinicSubscriptionStatusSchema,
+    type AdminAuditFilterInput,
     type AdminCouponInput,
+    type AdminCurrencyMrrMetric,
+    type AdminCurrencyRevenueMetric,
     type AdminOverviewMetrics,
     type AdminPlanInput,
     type ClinicSubscriptionStatusValue,
@@ -24,11 +41,17 @@ import {
     type UpdateClinicSubscriptionStatusInput,
 } from '@/lib/licensing/saas-admin-schema'
 
-const CLINICS_LIMIT = 200
-const ORDERS_LIMIT = 200
-const AUDIT_LIMIT = 200
 const DAY_MS = 86_400_000
+const GRACE_PERIOD_MS = 7 * DAY_MS
+const MAX_FETCH_ROWS = 10_000
+const FETCH_PAGE_SIZE = 500
+const UPDATE_CHUNK_SIZE = 50
+const AUDIT_SEARCH_MAX_ROWS = 2_000
+const AUDIT_CSV_MAX_ROWS = 5_000
+const STUCK_INVITE_AGE_MS = 48 * 60 * 60 * 1000
+const STUCK_SOLO_CLINIC_AGE_MS = 3 * DAY_MS
 const uuidSchema = z.string().trim().uuid('Invalid identifier')
+const SUBSCRIPTION_STATUS_SET = new Set<string>(CLINIC_SUBSCRIPTION_STATUSES)
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
 
@@ -53,13 +76,191 @@ function revalidateAdminPaths() {
     revalidatePath('/admin/plans')
     revalidatePath('/admin/coupons')
     revalidatePath('/admin/audit')
+    revalidatePath('/admin/renewals')
+    revalidatePath('/admin/analytics')
+    revalidatePath('/admin/settings')
     revalidatePath('/pricing')
     revalidatePath('/settings/subscription')
+}
+
+function roundCurrency(value: number): number {
+    return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+function toSafeScalarRecord(raw: unknown): Record<string, number | string | boolean | null> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return {}
+    }
+    const result: Record<string, number | string | boolean | null> = {}
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (
+            typeof value === 'number' ||
+            typeof value === 'string' ||
+            typeof value === 'boolean' ||
+            value === null
+        ) {
+            result[key] = value
+        }
+    }
+    return result
+}
+
+function normalizeOptionalFilterValue(raw: string | undefined | null): string | undefined {
+    if (typeof raw !== 'string') return undefined
+    const trimmed = raw.trim()
+    return trimmed.length > 0 ? trimmed : undefined
+}
+
+function normalizeAuditDateBound(raw: string, bound: 'start' | 'end'): string {
+    const trimmed = raw.trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+        return bound === 'start' ? `${trimmed}T00:00:00.000Z` : `${trimmed}T23:59:59.999Z`
+    }
+    return new Date(trimmed).toISOString()
+}
+
+function mapAuditRow(
+    row: Record<string, unknown>,
+    clinicNameById: ReadonlyMap<string, string>,
+): AdminAuditEntryDTO {
+    const meta =
+        row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+            ? (row.metadata as Record<string, unknown>)
+            : {}
+    const clinicId = row.clinic_id ? String(row.clinic_id) : null
+    return {
+        id: String(row.id),
+        clinicId,
+        clinicName: clinicId ? clinicNameById.get(clinicId) ?? null : null,
+        action: String(row.action ?? ''),
+        resourceType: String(row.resource_type ?? ''),
+        resourceId: row.resource_id ? String(row.resource_id) : null,
+        actorEmail: typeof meta.actor_email === 'string' ? meta.actor_email : null,
+        metadataSummary: formatAuditMetadataSummary(meta),
+        createdAt: String(row.created_at),
+    }
+}
+
+function mapCronRunRow(row: Record<string, unknown>): AdminCronRunDTO {
+    const rawStatus = String(row.status ?? '')
+    const status: AdminCronRunDTO['status'] =
+        rawStatus === 'ok' || rawStatus === 'partial_error' || rawStatus === 'error'
+            ? rawStatus
+            : 'error'
+    return {
+        id: String(row.id),
+        jobName: String(row.job_name ?? 'unknown'),
+        status,
+        startedAt: String(row.started_at),
+        finishedAt: row.finished_at ? String(row.finished_at) : null,
+        durationMs: row.duration_ms === null || row.duration_ms === undefined ? null : toNumber(row.duration_ms, 0),
+        metrics: toSafeScalarRecord(row.metrics),
+        errorSummary: typeof row.error_summary === 'string' ? row.error_summary : null,
+    }
+}
+
+function parseRpcOverviewMetrics(raw: unknown): AdminOverviewMetrics | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return null
+    }
+    const obj = raw as Record<string, unknown>
+    const rawRevenue = Array.isArray(obj.revenue_by_currency) ? obj.revenue_by_currency : []
+    const rawMrr = Array.isArray(obj.mrr_by_currency) ? obj.mrr_by_currency : []
+
+    const revenueByCurrency: AdminCurrencyRevenueMetric[] = rawRevenue
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item) => ({
+            currency: String(item.currency ?? 'INR').trim().toUpperCase() || 'INR',
+            baseAmount: roundCurrency(toNumber(item.base_amount)),
+            gstAmount: roundCurrency(toNumber(item.gst_amount)),
+            totalAmount: roundCurrency(toNumber(item.total_amount)),
+            orderCount: Math.max(0, Math.trunc(toNumber(item.order_count))),
+        }))
+
+    const mrrByCurrency: AdminCurrencyMrrMetric[] = rawMrr
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map((item) => ({
+            currency: String(item.currency ?? 'INR').trim().toUpperCase() || 'INR',
+            estimatedMrrBase: roundCurrency(toNumber(item.estimated_mrr_base)),
+            estimatedArrBase: roundCurrency(toNumber(item.estimated_arr_base)),
+        }))
+
+    let revenueThisMonth = 0
+    let revenueThisMonthBase = 0
+    let revenueThisMonthGst = 0
+    for (const item of revenueByCurrency) {
+        revenueThisMonth += item.totalAmount
+        revenueThisMonthBase += item.baseAmount
+        revenueThisMonthGst += item.gstAmount
+    }
+    let estimatedMrr = 0
+    for (const item of mrrByCurrency) {
+        estimatedMrr += item.estimatedMrrBase
+    }
+
+    return {
+        totalClinics: Math.max(0, Math.trunc(toNumber(obj.total_clinics))),
+        noSubscriptionCount: Math.max(0, Math.trunc(toNumber(obj.no_subscription_count))),
+        activeCount: Math.max(0, Math.trunc(toNumber(obj.active_count))),
+        trialCount: Math.max(0, Math.trunc(toNumber(obj.trial_count))),
+        graceCount: Math.max(0, Math.trunc(toNumber(obj.grace_count))),
+        expiredCount: Math.max(0, Math.trunc(toNumber(obj.expired_count))),
+        suspendedCount: Math.max(0, Math.trunc(toNumber(obj.suspended_count))),
+        statusDriftCount: Math.max(0, Math.trunc(toNumber(obj.status_drift_count))),
+        expiringIn7DaysCount: Math.max(0, Math.trunc(toNumber(obj.expiring_in_7d_count))),
+        expiringIn14DaysCount: Math.max(0, Math.trunc(toNumber(obj.expiring_in_14d_count))),
+        pendingOrdersCount: Math.max(0, Math.trunc(toNumber(obj.pending_orders_count))),
+        activeLicensesCount: Math.max(0, Math.trunc(toNumber(obj.active_licenses_count))),
+        revenueThisMonth: roundCurrency(revenueThisMonth),
+        revenueThisMonthBase: roundCurrency(revenueThisMonthBase),
+        revenueThisMonthGst: roundCurrency(revenueThisMonthGst),
+        estimatedMrr: roundCurrency(estimatedMrr),
+        revenueByCurrency,
+        mrrByCurrency,
+    }
+}
+
+function countStuckClinics(params: {
+    clinics: ReadonlyArray<{ id: string; enabledSpecialties: string[]; createdAt: string }>
+    subscribedClinicIds: ReadonlySet<string>
+    nonOwnerStaffClinicIds: ReadonlySet<string>
+    staleInviteClinicIds: ReadonlySet<string>
+    nowMs: number
+}): number {
+    let count = 0
+    for (const clinic of params.clinics) {
+        const createdMs = Date.parse(clinic.createdAt)
+        const isOlderThan3d = Number.isFinite(createdMs) && params.nowMs - createdMs > STUCK_SOLO_CLINIC_AGE_MS
+        const noSubscription = !params.subscribedClinicIds.has(clinic.id)
+        const noSpecialty = clinic.enabledSpecialties.length === 0
+        const hasStaleInvite = params.staleInviteClinicIds.has(clinic.id)
+        const zeroStaffBesidesOwner = isOlderThan3d && !params.nonOwnerStaffClinicIds.has(clinic.id)
+        if (noSubscription || noSpecialty || hasStaleInvite || zeroStaffBesidesOwner) {
+            count += 1
+        }
+    }
+    return count
 }
 
 export async function verifyPlatformAdminAccess(): Promise<{ authorized: boolean }> {
     const admin = await getVerifiedPlatformAdmin()
     return { authorized: Boolean(admin) }
+}
+
+export interface AdminCronRunDTO {
+    id: string
+    jobName: string
+    status: 'ok' | 'partial_error' | 'error'
+    startedAt: string
+    finishedAt: string | null
+    durationMs: number | null
+    metrics: Record<string, number | string | boolean | null>
+    errorSummary: string | null
+}
+
+export interface AdminOverviewCurrencyBreakdowns {
+    revenueByCurrency: AdminCurrencyRevenueMetric[]
+    mrrByCurrency: AdminCurrencyMrrMetric[]
 }
 
 export interface AdminRecentOrderDTO {
@@ -87,6 +288,11 @@ export interface AdminAuditEntryDTO {
 
 export interface AdminOverviewData {
     metrics: AdminOverviewMetrics
+    currencyBreakdowns: AdminOverviewCurrencyBreakdowns
+    statusDriftCount: number
+    expiringIn14DaysCount: number
+    lastCronRun: AdminCronRunDTO | null
+    stuckClinicsCount: number
     recentOrders: AdminRecentOrderDTO[]
     recentAudit: AdminAuditEntryDTO[]
     missingRequiredEnvCount: number
@@ -117,89 +323,236 @@ function formatAuditMetadataSummary(raw: unknown): string {
 }
 
 export async function getAdminOverviewData(): Promise<ActionResult<AdminOverviewData>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('overview:read')
     if (!guard.ok) return { success: false, error: guard.error }
     const { serviceSupabase } = guard.context
+    const now = new Date()
+    const nowIso = now.toISOString()
+    const nowMs = now.getTime()
 
     const [
+        rpcRes,
         clinicsRes,
         subsRes,
         plansRes,
-        ordersRes,
-        licensesRes,
+        membersRes,
+        invitesRes,
+        recentOrdersRes,
         auditRes,
+        cronRes,
     ] = await Promise.all([
-        serviceSupabase.from('clinics').select('id, name').limit(CLINICS_LIMIT),
-        serviceSupabase
-            .from('clinic_subscriptions')
-            .select('clinic_id, plan_id, status, expires_at')
-            .limit(CLINICS_LIMIT),
+        serviceSupabase.rpc('get_admin_overview_metrics_v2', { p_now: nowIso }),
+        fetchAllRows<{
+            id: string
+            name: string | null
+            enabled_specialties: string[] | null
+            created_at: string
+        }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinics')
+                    .select('id, name, enabled_specialties, created_at')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+        fetchAllRows<{
+            clinic_id: string
+            plan_id: string
+            status: string
+            expires_at: string | null
+        }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_subscriptions')
+                    .select('clinic_id, plan_id, status, expires_at')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
         serviceSupabase
             .from('subscription_plans')
-            .select('id, name, base_price, duration_days'),
+            .select('id, name, base_price, duration_days, currency'),
+        fetchAllRows<{ clinic_id: string; role: string }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_memberships')
+                    .select('clinic_id, role')
+                    .eq('status', 'active')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+        fetchAllRows<{ clinic_id: string; created_at: string; expires_at: string | null }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_invitations')
+                    .select('clinic_id, created_at, expires_at')
+                    .is('accepted_at', null)
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
         serviceSupabase
             .from('subscription_orders')
-            .select('id, order_number, clinic_id, plan_id, total_amount, currency, status, reviewed_at, created_at')
+            .select('id, order_number, clinic_id, plan_id, total_amount, currency, status, created_at')
             .order('created_at', { ascending: false })
-            .limit(ORDERS_LIMIT),
-        serviceSupabase
-            .from('clinic_licenses')
-            .select('id', { count: 'exact', head: true })
-            .is('revoked_at', null),
+            .limit(6),
         serviceSupabase
             .from('audit_logs')
             .select('id, clinic_id, action, resource_type, resource_id, metadata, created_at')
             .order('created_at', { ascending: false })
             .limit(12),
+        serviceSupabase
+            .from('cron_runs')
+            .select('id, job_name, status, started_at, finished_at, duration_ms, metrics, error_summary')
+            .order('started_at', { ascending: false })
+            .limit(1),
     ])
 
     if (clinicsRes.error) {
         logSaasAdminError('admin_overview_clinics_failed', clinicsRes.error.code)
         return { success: false, error: 'Failed to load clinic overview metrics' }
     }
-    if (subsRes.error || plansRes.error || ordersRes.error) {
+    if (subsRes.error || plansRes.error || recentOrdersRes.error) {
         logSaasAdminError(
             'admin_overview_billing_failed',
-            subsRes.error?.code || plansRes.error?.code || ordersRes.error?.code,
+            subsRes.error?.code || plansRes.error?.code || recentOrdersRes.error?.code,
         )
         return { success: false, error: 'Failed to load subscription overview metrics' }
     }
 
-    const clinicNameById = new Map<string, string>()
-    for (const row of clinicsRes.data ?? []) {
-        clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
+    if (clinicsRes.truncated || subsRes.truncated || membersRes.truncated) {
+        console.warn(JSON.stringify({ level: 'warn', event: 'admin_overview_rows_truncated', maxRows: MAX_FETCH_ROWS }))
     }
 
-    const planById = new Map<string, { name: string; basePrice: number; durationDays: number }>()
+    const clinicNameById = new Map<string, string>()
+    const clinicsForRadar: Array<{ id: string; enabledSpecialties: string[]; createdAt: string }> = []
+    for (const row of clinicsRes.data) {
+        const id = String(row.id)
+        clinicNameById.set(id, String(row.name ?? 'Clinic'))
+        clinicsForRadar.push({
+            id,
+            enabledSpecialties: toStringArray(row.enabled_specialties),
+            createdAt: String(row.created_at),
+        })
+    }
+
+    const planById = new Map<string, { name: string; basePrice: number; durationDays: number; currency: string }>()
     for (const row of plansRes.data ?? []) {
         planById.set(String(row.id), {
             name: String(row.name ?? 'Plan'),
             basePrice: toNumber(row.base_price),
             durationDays: toNumber(row.duration_days, 30),
+            currency: String(row.currency ?? 'INR'),
         })
     }
 
-    const metrics = computeAdminOverviewMetrics({
-        now: new Date(),
-        totalClinics: clinicsRes.data?.length ?? 0,
-        subscriptions: (subsRes.data ?? []).map((sub) => {
-            const plan = planById.get(String(sub.plan_id))
-            return {
-                status: String(sub.status ?? ''),
-                expiresAt: sub.expires_at ? String(sub.expires_at) : null,
-                basePrice: plan?.basePrice ?? 0,
-                durationDays: plan?.durationDays ?? 30,
+    let metrics: AdminOverviewMetrics | null = null
+    if (!rpcRes.error) {
+        metrics = parseRpcOverviewMetrics(rpcRes.data)
+    } else if (!isMissingRpcError(rpcRes.error)) {
+        logSaasAdminError('admin_overview_rpc_failed', rpcRes.error.code)
+    }
+
+    if (!metrics) {
+        const [allOrdersRes, licensesRes] = await Promise.all([
+            fetchAllRows<{
+                status: string
+                total_amount: number | string | null
+                taxable_amount: number | string | null
+                gst_amount: number | string | null
+                currency: string | null
+                reviewed_at: string | null
+            }>(
+                (from, to) =>
+                    serviceSupabase
+                        .from('subscription_orders')
+                        .select('status, total_amount, taxable_amount, gst_amount, currency, reviewed_at')
+                        .order('id', { ascending: true })
+                        .range(from, to),
+                { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+            ),
+            serviceSupabase
+                .from('clinic_licenses')
+                .select('id', { count: 'exact', head: true })
+                .is('revoked_at', null)
+                .gt('expires_at', nowIso),
+        ])
+
+        if (allOrdersRes.error) {
+            logSaasAdminError('admin_overview_orders_fallback_failed', allOrdersRes.error.code)
+            return { success: false, error: 'Failed to load subscription overview metrics' }
+        }
+        if (allOrdersRes.truncated) {
+            console.warn(JSON.stringify({ level: 'warn', event: 'admin_overview_orders_truncated', maxRows: MAX_FETCH_ROWS }))
+        }
+
+        metrics = computeAdminOverviewMetrics({
+            now,
+            totalClinics: clinicsRes.data.length,
+            subscriptions: subsRes.data.map((sub) => {
+                const plan = planById.get(String(sub.plan_id))
+                return {
+                    status: String(sub.status ?? ''),
+                    expiresAt: sub.expires_at ? String(sub.expires_at) : null,
+                    basePrice: plan?.basePrice ?? 0,
+                    durationDays: plan?.durationDays ?? 30,
+                    currency: plan?.currency ?? 'INR',
+                }
+            }),
+            orders: allOrdersRes.data.map((order) => ({
+                status: String(order.status ?? ''),
+                totalAmount: toNumber(order.total_amount),
+                taxableAmount: order.taxable_amount === null || order.taxable_amount === undefined ? null : toNumber(order.taxable_amount),
+                gstAmount: order.gst_amount === null || order.gst_amount === undefined ? null : toNumber(order.gst_amount),
+                currency: order.currency ? String(order.currency) : 'INR',
+                reviewedAt: order.reviewed_at ? String(order.reviewed_at) : null,
+            })),
+            activeLicensesCount: licensesRes.count ?? 0,
+        })
+    }
+
+    const subscribedClinicIds = new Set(subsRes.data.map((row) => String(row.clinic_id)))
+    const nonOwnerStaffClinicIds = new Set<string>()
+    if (!membersRes.error) {
+        for (const row of membersRes.data) {
+            if (row.role !== 'clinic_owner') {
+                nonOwnerStaffClinicIds.add(String(row.clinic_id))
             }
-        }),
-        orders: (ordersRes.data ?? []).map((order) => ({
-            status: String(order.status ?? ''),
-            totalAmount: toNumber(order.total_amount),
-            reviewedAt: order.reviewed_at ? String(order.reviewed_at) : null,
-        })),
-        activeLicensesCount: licensesRes.count ?? 0,
+        }
+    }
+    const staleInviteClinicIds = new Set<string>()
+    if (!invitesRes.error) {
+        for (const row of invitesRes.data) {
+            const createdMs = Date.parse(String(row.created_at))
+            const expiresMs = row.expires_at ? Date.parse(String(row.expires_at)) : NaN
+            const isExpired = Number.isFinite(expiresMs) && expiresMs <= nowMs
+            const isPendingTooLong = Number.isFinite(createdMs) && nowMs - createdMs > STUCK_INVITE_AGE_MS
+            if (isExpired || isPendingTooLong) {
+                staleInviteClinicIds.add(String(row.clinic_id))
+            }
+        }
+    } else if (!isMissingRelationError(invitesRes.error)) {
+        logSaasAdminError('admin_overview_invites_failed', invitesRes.error.code)
+    }
+
+    const stuckClinicsCount = countStuckClinics({
+        clinics: clinicsForRadar,
+        subscribedClinicIds,
+        nonOwnerStaffClinicIds,
+        staleInviteClinicIds,
+        nowMs,
     })
 
-    const recentOrders: AdminRecentOrderDTO[] = (ordersRes.data ?? []).slice(0, 6).map((order) => ({
+    let lastCronRun: AdminCronRunDTO | null = null
+    if (!cronRes.error && cronRes.data?.[0]) {
+        lastCronRun = mapCronRunRow(cronRes.data[0] as Record<string, unknown>)
+    } else if (cronRes.error && !isMissingRelationError(cronRes.error)) {
+        logSaasAdminError('admin_overview_cron_failed', cronRes.error.code)
+    }
+
+    const recentOrders: AdminRecentOrderDTO[] = (recentOrdersRes.data ?? []).map((order) => ({
         id: String(order.id),
         orderNumber: String(order.order_number ?? ''),
         clinicName: clinicNameById.get(String(order.clinic_id)) ?? 'Clinic',
@@ -210,23 +563,9 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
         createdAt: String(order.created_at),
     }))
 
-    const recentAudit: AdminAuditEntryDTO[] = (auditRes.data ?? []).map((row) => {
-        const meta =
-            row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
-                ? (row.metadata as Record<string, unknown>)
-                : {}
-        return {
-            id: String(row.id),
-            clinicId: row.clinic_id ? String(row.clinic_id) : null,
-            clinicName: row.clinic_id ? clinicNameById.get(String(row.clinic_id)) ?? null : null,
-            action: String(row.action ?? ''),
-            resourceType: String(row.resource_type ?? ''),
-            resourceId: row.resource_id ? String(row.resource_id) : null,
-            actorEmail: typeof meta.actor_email === 'string' ? meta.actor_email : null,
-            metadataSummary: formatAuditMetadataSummary(meta),
-            createdAt: String(row.created_at),
-        }
-    })
+    const recentAudit: AdminAuditEntryDTO[] = (auditRes.data ?? []).map((row) =>
+        mapAuditRow(row as Record<string, unknown>, clinicNameById),
+    )
 
     const readiness = getPlatformEnvReadiness(process.env)
     const missingRequiredEnvCount = readiness.filter((item) => item.required && !item.configured).length
@@ -235,11 +574,27 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
         success: true,
         data: {
             metrics,
+            currencyBreakdowns: {
+                revenueByCurrency: metrics.revenueByCurrency,
+                mrrByCurrency: metrics.mrrByCurrency,
+            },
+            statusDriftCount: metrics.statusDriftCount,
+            expiringIn14DaysCount: metrics.expiringIn14DaysCount,
+            lastCronRun,
+            stuckClinicsCount,
             recentOrders,
             recentAudit,
             missingRequiredEnvCount,
         },
     }
+}
+
+export interface AdminClinicQuotas {
+    maxProviders: number
+    maxStaff: number
+    maxLocations: number
+    maxSpecialties: number
+    maxTransfers: number
 }
 
 export interface AdminClinicDirectoryRow {
@@ -249,14 +604,20 @@ export interface AdminClinicDirectoryRow {
     city: string | null
     phone: string | null
     email: string | null
+    ownerEmail: string | null
     createdAt: string
     providerCount: number
     staffCount: number
+    locationsCount: number
+    specialtiesCount: number
     subscriptionId: string | null
     installationId: string | null
     planId: string | null
     planName: string | null
+    quotas: AdminClinicQuotas | null
     status: ClinicSubscriptionStatusValue | null
+    effectiveStatus: ClinicSubscriptionStatusValue | null
+    isDrifted: boolean
     expiresAt: string | null
 }
 
@@ -281,34 +642,134 @@ export interface AdminPlanDTO {
     sortOrder: number
 }
 
+export interface ListAdminClinicsParams {
+    page?: number
+    pageSize?: number
+    search?: string
+    statusFilter?: string
+}
+
 export interface AdminClinicsData {
     clinics: AdminClinicDirectoryRow[]
     plans: Pick<AdminPlanDTO, 'id' | 'name' | 'durationDays' | 'isActive'>[]
+    totalCount: number
+    page: number
+    pageSize: number
+    totalPages: number
 }
 
-export async function listAdminClinics(): Promise<ActionResult<AdminClinicsData>> {
-    const guard = await requirePlatformAdminAction()
+async function fetchDoctorEmailsById(
+    serviceSupabase: Parameters<typeof logAuditEvent>[0],
+    userIds: ReadonlyArray<string>,
+): Promise<Map<string, string>> {
+    const uniqueIds = Array.from(new Set(userIds.filter((id) => id.trim().length > 0)))
+    const emailById = new Map<string, string>()
+    if (uniqueIds.length === 0) {
+        return emailById
+    }
+    for (const chunk of chunkIds(uniqueIds, 200)) {
+        const { data, error } = await serviceSupabase
+            .from('doctors')
+            .select('id, email')
+            .in('id', chunk)
+        if (error) {
+            if (!isMissingRelationError(error)) {
+                logSaasAdminError('admin_doctor_emails_failed', error.code)
+            }
+            break
+        }
+        for (const row of data ?? []) {
+            if (typeof row.email === 'string' && row.email.trim().length > 0) {
+                emailById.set(String(row.id), row.email.trim().toLowerCase())
+            }
+        }
+    }
+    return emailById
+}
+
+export async function listAdminClinics(
+    params?: ListAdminClinicsParams,
+): Promise<ActionResult<AdminClinicsData>> {
+    const guard = await requirePlatformAdminAction('clinics:read')
     if (!guard.ok) return { success: false, error: guard.error }
     const { serviceSupabase } = guard.context
 
-    const [clinicsRes, subsRes, plansRes, membersRes] = await Promise.all([
-        serviceSupabase
-            .from('clinics')
-            .select('id, name, slug, city, phone, email, created_at')
-            .order('created_at', { ascending: false })
-            .limit(CLINICS_LIMIT),
-        serviceSupabase
-            .from('clinic_subscriptions')
-            .select('id, clinic_id, plan_id, status, installation_id, expires_at')
-            .limit(CLINICS_LIMIT),
+    const pagination = adminPaginationSchema.safeParse({
+        page: params?.page ?? 1,
+        pageSize: params?.pageSize ?? 25,
+    })
+    if (!pagination.success) {
+        return { success: false, error: pagination.error.issues[0]?.message ?? 'Invalid pagination parameters' }
+    }
+    const { page, pageSize } = pagination.data
+    const needle = normalizeOptionalFilterValue(params?.search)?.toLowerCase() ?? ''
+    const statusFilter = normalizeOptionalFilterValue(params?.statusFilter) ?? 'all'
+    const nowMs = Date.now()
+
+    const [clinicsRes, subsRes, plansRes, membersRes, locationsRes] = await Promise.all([
+        fetchAllRows<{
+            id: string
+            name: string | null
+            slug: string | null
+            city: string | null
+            phone: string | null
+            email: string | null
+            enabled_specialties: string[] | null
+            created_at: string
+        }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinics')
+                    .select('id, name, slug, city, phone, email, enabled_specialties, created_at')
+                    .order('created_at', { ascending: false })
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+        fetchAllRows<{
+            id: string
+            clinic_id: string
+            plan_id: string
+            status: string
+            installation_id: string
+            expires_at: string | null
+        }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_subscriptions')
+                    .select('id, clinic_id, plan_id, status, installation_id, expires_at')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
         serviceSupabase
             .from('subscription_plans')
-            .select('id, name, duration_days, is_active')
+            .select('id, name, duration_days, is_active, max_providers, max_staff, max_locations, max_specialties, max_transfers')
             .order('sort_order', { ascending: true }),
-        serviceSupabase
-            .from('clinic_memberships')
-            .select('clinic_id, is_provider, status')
-            .eq('status', 'active'),
+        fetchAllRows<{
+            clinic_id: string
+            user_id: string
+            role: string
+            is_provider: boolean
+        }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_memberships')
+                    .select('clinic_id, user_id, role, is_provider')
+                    .eq('status', 'active')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+        fetchAllRows<{ clinic_id: string }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_locations')
+                    .select('clinic_id')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
     ])
 
     if (clinicsRes.error || subsRes.error || plansRes.error) {
@@ -318,12 +779,27 @@ export async function listAdminClinics(): Promise<ActionResult<AdminClinicsData>
         )
         return { success: false, error: 'Failed to load clinics directory' }
     }
+    if (membersRes.error) {
+        logSaasAdminError('admin_clinics_members_failed', membersRes.error.code)
+    }
+    if (locationsRes.error && !isMissingRelationError(locationsRes.error)) {
+        logSaasAdminError('admin_clinics_locations_failed', locationsRes.error.code)
+    }
 
-    const planNameById = new Map<string, string>()
+    const planById = new Map<string, { name: string; quotas: AdminClinicQuotas }>()
     const plans = (plansRes.data ?? []).map((row) => {
         const id = String(row.id)
         const name = String(row.name ?? 'Plan')
-        planNameById.set(id, name)
+        planById.set(id, {
+            name,
+            quotas: {
+                maxProviders: toNumber(row.max_providers, 1),
+                maxStaff: toNumber(row.max_staff, 1),
+                maxLocations: toNumber(row.max_locations, 1),
+                maxSpecialties: toNumber(row.max_specialties, 1),
+                maxTransfers: toNumber(row.max_transfers, 1),
+            },
+        })
         return {
             id,
             name,
@@ -342,7 +818,7 @@ export async function listAdminClinics(): Promise<ActionResult<AdminClinicsData>
             expiresAt: string | null
         }
     >()
-    for (const row of subsRes.data ?? []) {
+    for (const row of subsRes.data) {
         subByClinicId.set(String(row.clinic_id), {
             id: String(row.id),
             planId: String(row.plan_id),
@@ -353,7 +829,8 @@ export async function listAdminClinics(): Promise<ActionResult<AdminClinicsData>
     }
 
     const countsByClinicId = new Map<string, { providers: number; staff: number }>()
-    for (const row of membersRes.data ?? []) {
+    const ownerUserIdByClinicId = new Map<string, string>()
+    for (const row of membersRes.data) {
         const clinicId = String(row.clinic_id)
         const current = countsByClinicId.get(clinicId) ?? { providers: 0, staff: 0 }
         if (row.is_provider) {
@@ -362,12 +839,33 @@ export async function listAdminClinics(): Promise<ActionResult<AdminClinicsData>
             current.staff += 1
         }
         countsByClinicId.set(clinicId, current)
+        if (row.role === 'clinic_owner' && !ownerUserIdByClinicId.has(clinicId)) {
+            ownerUserIdByClinicId.set(clinicId, String(row.user_id))
+        }
     }
 
-    const clinics: AdminClinicDirectoryRow[] = (clinicsRes.data ?? []).map((row) => {
+    const locationsCountByClinicId = new Map<string, number>()
+    if (!locationsRes.error) {
+        for (const row of locationsRes.data) {
+            const clinicId = String(row.clinic_id)
+            locationsCountByClinicId.set(clinicId, (locationsCountByClinicId.get(clinicId) ?? 0) + 1)
+        }
+    }
+
+    const preloadedOwnerEmails = needle
+        ? await fetchDoctorEmailsById(serviceSupabase, Array.from(ownerUserIdByClinicId.values()))
+        : new Map<string, string>()
+
+    const allClinics: AdminClinicDirectoryRow[] = clinicsRes.data.map((row) => {
         const id = String(row.id)
         const sub = subByClinicId.get(id)
+        const plan = sub ? planById.get(sub.planId) : undefined
         const counts = countsByClinicId.get(id) ?? { providers: 0, staff: 0 }
+        const ownerUserId = ownerUserIdByClinicId.get(id)
+        const storedStatus = sub?.status ?? null
+        const expiresAt = sub?.expiresAt ?? null
+        const effectiveStatus = getEffectiveSubscriptionStatus(storedStatus, expiresAt, nowMs)
+        const isDrifted = isSubscriptionStatusDrifted(storedStatus, expiresAt, nowMs)
         return {
             id,
             name: String(row.name ?? 'Clinic'),
@@ -375,25 +873,194 @@ export async function listAdminClinics(): Promise<ActionResult<AdminClinicsData>
             city: row.city ? String(row.city) : null,
             phone: row.phone ? String(row.phone) : null,
             email: row.email ? String(row.email) : null,
+            ownerEmail: ownerUserId ? preloadedOwnerEmails.get(ownerUserId) ?? null : null,
             createdAt: String(row.created_at),
             providerCount: counts.providers,
             staffCount: counts.staff,
+            locationsCount: locationsCountByClinicId.get(id) ?? 0,
+            specialtiesCount: toStringArray(row.enabled_specialties).length,
             subscriptionId: sub?.id ?? null,
             installationId: sub?.installationId ?? null,
             planId: sub?.planId ?? null,
-            planName: sub ? planNameById.get(sub.planId) ?? null : null,
-            status: sub?.status ?? null,
-            expiresAt: sub?.expiresAt ?? null,
+            planName: plan?.name ?? null,
+            quotas: plan?.quotas ?? null,
+            status: storedStatus,
+            effectiveStatus,
+            isDrifted,
+            expiresAt,
         }
     })
 
-    return { success: true, data: { clinics, plans } }
+    const filtered = allClinics.filter((clinic) => {
+        if (statusFilter !== 'all') {
+            if (statusFilter === 'none') {
+                if (clinic.status !== null) return false
+            } else if (statusFilter === 'drift') {
+                if (!clinic.isDrifted) return false
+            } else if (SUBSCRIPTION_STATUS_SET.has(statusFilter)) {
+                if (clinic.effectiveStatus !== statusFilter) return false
+            }
+        }
+        if (!needle) return true
+        return (
+            clinic.name.toLowerCase().includes(needle) ||
+            clinic.slug.toLowerCase().includes(needle) ||
+            (clinic.email?.toLowerCase().includes(needle) ?? false) ||
+            (clinic.ownerEmail?.toLowerCase().includes(needle) ?? false) ||
+            (clinic.installationId?.toLowerCase().includes(needle) ?? false)
+        )
+    })
+
+    const totalCount = filtered.length
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+    const safePage = Math.min(page, totalPages)
+    const startIdx = (safePage - 1) * pageSize
+    const pageClinics = filtered.slice(startIdx, startIdx + pageSize)
+
+    if (!needle && pageClinics.length > 0) {
+        const pageOwnerIds = pageClinics
+            .map((clinic) => ownerUserIdByClinicId.get(clinic.id))
+            .filter((uid): uid is string => Boolean(uid))
+        const pageOwnerEmails = await fetchDoctorEmailsById(serviceSupabase, pageOwnerIds)
+        for (const clinic of pageClinics) {
+            const ownerUserId = ownerUserIdByClinicId.get(clinic.id)
+            if (ownerUserId) {
+                clinic.ownerEmail = pageOwnerEmails.get(ownerUserId) ?? null
+            }
+        }
+    }
+
+    return {
+        success: true,
+        data: {
+            clinics: pageClinics,
+            plans,
+            totalCount,
+            page: safePage,
+            pageSize,
+            totalPages,
+        },
+    }
+}
+
+export async function reconcileDriftedSubscriptionStatuses(): Promise<
+    ActionResult<{
+        updatedCount: number
+        toGraceCount: number
+        toExpiredCount: number
+        failedCount: number
+    }>
+> {
+    const guard = await requirePlatformAdminAction('clinics:manage')
+    if (!guard.ok) return { success: false, error: guard.error }
+    const { serviceSupabase, userId, email } = guard.context
+
+    const nowMs = Date.now()
+    const nowIso = new Date(nowMs).toISOString()
+    const graceCutoffIso = new Date(nowMs - GRACE_PERIOD_MS).toISOString()
+
+    const subsRes = await fetchAllRows<{
+        id: string
+        status: string
+        expires_at: string | null
+    }>(
+        (from, to) =>
+            serviceSupabase
+                .from('clinic_subscriptions')
+                .select('id, status, expires_at')
+                .in('status', ['active', 'trial', 'grace_read_only'])
+                .not('expires_at', 'is', null)
+                .lte('expires_at', nowIso)
+                .order('id', { ascending: true })
+                .range(from, to),
+        { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+    )
+
+    if (subsRes.error) {
+        logSaasAdminError('admin_reconcile_drift_fetch_failed', subsRes.error.code)
+        return { success: false, error: 'Failed to inspect drifted subscriptions' }
+    }
+
+    const buckets = new Map<string, { from: ClinicSubscriptionStatusValue; to: 'grace_read_only' | 'expired'; ids: string[] }>()
+    for (const row of subsRes.data) {
+        const storedStatus = String(row.status)
+        const expiresAt = row.expires_at ? String(row.expires_at) : null
+        const effective = getEffectiveSubscriptionStatus(storedStatus, expiresAt, nowMs)
+        if (!effective || effective === storedStatus) continue
+        if (effective !== 'grace_read_only' && effective !== 'expired') continue
+        if (storedStatus !== 'active' && storedStatus !== 'trial' && storedStatus !== 'grace_read_only') continue
+
+        const key = `${storedStatus}->${effective}`
+        const existing = buckets.get(key) ?? {
+            from: storedStatus,
+            to: effective,
+            ids: [],
+        }
+        existing.ids.push(String(row.id))
+        buckets.set(key, existing)
+    }
+
+    let toGraceCount = 0
+    let toExpiredCount = 0
+    let failedCount = 0
+
+    for (const bucket of buckets.values()) {
+        for (const idChunk of chunkIds(bucket.ids, UPDATE_CHUNK_SIZE)) {
+            let query = serviceSupabase
+                .from('clinic_subscriptions')
+                .update({ status: bucket.to })
+                .in('id', idChunk)
+                .eq('status', bucket.from)
+
+            if (bucket.to === 'grace_read_only') {
+                query = query.lte('expires_at', nowIso).gte('expires_at', graceCutoffIso)
+            } else {
+                query = query.lt('expires_at', graceCutoffIso)
+            }
+
+            const { data, error } = await query.select('id')
+            if (error) {
+                failedCount += idChunk.length
+                logSaasAdminError('admin_reconcile_drift_update_failed', error.code)
+                continue
+            }
+            const changed = data?.length ?? 0
+            if (bucket.to === 'grace_read_only') {
+                toGraceCount += changed
+            } else {
+                toExpiredCount += changed
+            }
+        }
+    }
+
+    const updatedCount = toGraceCount + toExpiredCount
+
+    await logAuditEvent(serviceSupabase, {
+        clinicId: null,
+        actorUserId: userId,
+        action: 'update',
+        resourceType: 'clinic_subscription_status_reconcile',
+        resourceId: null,
+        metadata: {
+            actor_email: email,
+            updated_count: updatedCount,
+            to_grace_count: toGraceCount,
+            to_expired_count: toExpiredCount,
+            failed_count: failedCount,
+        },
+    })
+
+    revalidateAdminPaths()
+    return {
+        success: true,
+        data: { updatedCount, toGraceCount, toExpiredCount, failedCount },
+    }
 }
 
 export async function extendClinicSubscription(
     rawInput: ExtendClinicSubscriptionInput,
 ): Promise<ActionResult<{ expiresAt: string; status: ClinicSubscriptionStatusValue }>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('clinics:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = extendClinicSubscriptionSchema.safeParse(rawInput)
@@ -480,7 +1147,7 @@ export async function extendClinicSubscription(
 export async function setClinicSubscriptionStatus(
     rawInput: UpdateClinicSubscriptionStatusInput,
 ): Promise<ActionResult<{ status: ClinicSubscriptionStatusValue }>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('clinics:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = updateClinicSubscriptionStatusSchema.safeParse(rawInput)
@@ -530,7 +1197,7 @@ export async function setClinicSubscriptionStatus(
 }
 
 export async function listAdminPlans(): Promise<ActionResult<AdminPlanDTO[]>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('plans:manage')
     if (!guard.ok) return { success: false, error: guard.error }
     const { serviceSupabase } = guard.context
 
@@ -572,7 +1239,7 @@ export async function listAdminPlans(): Promise<ActionResult<AdminPlanDTO[]>> {
 export async function upsertAdminPlan(
     rawInput: AdminPlanInput,
 ): Promise<ActionResult<{ id: string }>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('plans:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = adminPlanInputSchema.safeParse(rawInput)
@@ -668,7 +1335,7 @@ export interface AdminCouponDTO {
 }
 
 export async function listAdminCoupons(): Promise<ActionResult<AdminCouponDTO[]>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('coupons:manage')
     if (!guard.ok) return { success: false, error: guard.error }
     const { serviceSupabase } = guard.context
 
@@ -703,7 +1370,7 @@ export async function listAdminCoupons(): Promise<ActionResult<AdminCouponDTO[]>
 export async function upsertAdminCoupon(
     rawInput: AdminCouponInput,
 ): Promise<ActionResult<{ id: string }>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('coupons:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = adminCouponInputSchema.safeParse(rawInput)
@@ -779,7 +1446,7 @@ export async function toggleAdminCouponActive(
     couponId: string,
     isActive: boolean,
 ): Promise<ActionResult<{ id: string; isActive: boolean }>> {
-    const guard = await requirePlatformAdminAction()
+    const guard = await requirePlatformAdminAction('coupons:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = uuidSchema.safeParse(couponId)
@@ -819,64 +1486,372 @@ export async function toggleAdminCouponActive(
 
 export interface AdminAuditAndHealthData {
     auditLogs: AdminAuditEntryDTO[]
+    totalCount: number
+    page: number
+    pageSize: number
+    totalPages: number
     envReadiness: PlatformEnvReadinessItem[]
+    dbConnected: boolean
+    dbPingMs: number | null
+    keyPairStatus: { configured: boolean; matches: boolean | null }
+    statusDriftCount: number
+    recentCronRuns: AdminCronRunDTO[]
 }
 
-export async function listAdminAuditAndHealth(): Promise<ActionResult<AdminAuditAndHealthData>> {
+export interface AdminAuditCsvRow {
+    createdAt: string
+    action: string
+    resourceType: string
+    resourceId: string
+    clinicName: string
+    actorEmail: string
+    metadataSummary: string
+}
+
+export interface AdminAuditCsvExportData {
+    filename: string
+    rows: AdminAuditCsvRow[]
+    csvContent: string
+    truncated: boolean
+}
+
+const AUDIT_CSV_HEADERS = [
+    { label: 'Timestamp (UTC)', key: 'createdAt' },
+    { label: 'Action', key: 'action' },
+    { label: 'Resource Type', key: 'resourceType' },
+    { label: 'Resource ID', key: 'resourceId' },
+    { label: 'Clinic', key: 'clinicName' },
+    { label: 'Actor Email', key: 'actorEmail' },
+    { label: 'Summary', key: 'metadataSummary' },
+]
+
+function parseAuditFilters(rawFilters?: Partial<AdminAuditFilterInput>) {
+    return adminAuditFilterSchema.safeParse({
+        page: rawFilters?.page ?? 1,
+        pageSize: rawFilters?.pageSize ?? 25,
+        search: normalizeOptionalFilterValue(rawFilters?.search),
+        action: normalizeOptionalFilterValue(rawFilters?.action),
+        resourceType: normalizeOptionalFilterValue(rawFilters?.resourceType),
+        clinicId: normalizeOptionalFilterValue(rawFilters?.clinicId),
+        dateFrom: normalizeOptionalFilterValue(rawFilters?.dateFrom),
+        dateTo: normalizeOptionalFilterValue(rawFilters?.dateTo),
+    })
+}
+
+async function fetchClinicNamesMap(
+    serviceSupabase: Parameters<typeof logAuditEvent>[0],
+    clinicIds?: ReadonlyArray<string>,
+): Promise<Map<string, string>> {
+    const clinicNameById = new Map<string, string>()
+    if (clinicIds) {
+        const uniqueIds = Array.from(new Set(clinicIds.filter((id) => id.trim().length > 0)))
+        for (const chunk of chunkIds(uniqueIds, 200)) {
+            const { data, error } = await serviceSupabase
+                .from('clinics')
+                .select('id, name')
+                .in('id', chunk)
+            if (error) break
+            for (const row of data ?? []) {
+                clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
+            }
+        }
+        return clinicNameById
+    }
+
+    const res = await fetchAllRows<{ id: string; name: string | null }>(
+        (from, to) =>
+            serviceSupabase
+                .from('clinics')
+                .select('id, name')
+                .order('id', { ascending: true })
+                .range(from, to),
+        { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+    )
+    if (!res.error) {
+        for (const row of res.data) {
+            clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
+        }
+    }
+    return clinicNameById
+}
+
+function matchesAuditSearch(entry: AdminAuditEntryDTO, needle: string): boolean {
+    return (
+        entry.action.toLowerCase().includes(needle) ||
+        entry.resourceType.toLowerCase().includes(needle) ||
+        (entry.resourceId?.toLowerCase().includes(needle) ?? false) ||
+        (entry.clinicName?.toLowerCase().includes(needle) ?? false) ||
+        (entry.actorEmail?.toLowerCase().includes(needle) ?? false) ||
+        entry.metadataSummary.toLowerCase().includes(needle)
+    )
+}
+
+export async function listAdminAuditAndHealth(
+    rawFilters?: Partial<AdminAuditFilterInput>,
+): Promise<ActionResult<AdminAuditAndHealthData>> {
     const envReadiness = getPlatformEnvReadiness(process.env)
-    const guard = await requirePlatformAdminAction()
+    const keyPairStatus = checkEcdsaKeyPairMatch(
+        process.env.LICENSE_SIGNING_PRIVATE_KEY_PEM,
+        process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM,
+    )
+
+    const guard = await requirePlatformAdminAction('audit:read')
     if (!guard.ok) {
-        // Still allow platform admin to see env readiness even when SUPABASE_SERVICE_ROLE_KEY is missing
+        // Still allow verified audit-permitted admins to view env readiness when service key is unset.
         const admin = await getVerifiedPlatformAdmin()
-        if (admin) {
+        if (
+            admin &&
+            resolveAdminRolePermission(admin.role, 'audit:read') &&
+            guard.error.includes('SUPABASE_SERVICE_ROLE_KEY')
+        ) {
             return {
                 success: true,
-                data: { auditLogs: [], envReadiness },
+                data: {
+                    auditLogs: [],
+                    totalCount: 0,
+                    page: 1,
+                    pageSize: 25,
+                    totalPages: 1,
+                    envReadiness,
+                    dbConnected: false,
+                    dbPingMs: null,
+                    keyPairStatus,
+                    statusDriftCount: 0,
+                    recentCronRuns: [],
+                },
             }
         }
         return { success: false, error: guard.error }
     }
 
+    const parsed = parseAuditFilters(rawFilters)
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid audit filters' }
+    }
+    const filters = parsed.data
+    const needle = filters.search?.toLowerCase() ?? ''
     const { serviceSupabase } = guard.context
-    const [auditRes, clinicsRes] = await Promise.all([
+    const nowMs = Date.now()
+    const nowIso = new Date(nowMs).toISOString()
+
+    const pingStart = performance.now()
+    const [pingRes, subsDriftRes, cronRes] = await Promise.all([
+        serviceSupabase.from('clinics').select('id', { count: 'exact', head: true }),
+        fetchAllRows<{ status: string; expires_at: string | null }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_subscriptions')
+                    .select('status, expires_at')
+                    .in('status', ['active', 'trial', 'grace_read_only'])
+                    .not('expires_at', 'is', null)
+                    .lte('expires_at', nowIso)
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
         serviceSupabase
+            .from('cron_runs')
+            .select('id, job_name, status, started_at, finished_at, duration_ms, metrics, error_summary')
+            .order('started_at', { ascending: false })
+            .limit(20),
+    ])
+    const dbPingMs = pingRes.error ? null : Math.max(0, Math.round(performance.now() - pingStart))
+    const dbConnected = !pingRes.error
+
+    let statusDriftCount = 0
+    if (!subsDriftRes.error) {
+        for (const row of subsDriftRes.data) {
+            if (isSubscriptionStatusDrifted(row.status, row.expires_at, nowMs)) {
+                statusDriftCount += 1
+            }
+        }
+    }
+
+    let recentCronRuns: AdminCronRunDTO[] = []
+    if (!cronRes.error) {
+        recentCronRuns = (cronRes.data ?? []).map((row) =>
+            mapCronRunRow(row as Record<string, unknown>),
+        )
+    } else if (!isMissingRelationError(cronRes.error)) {
+        logSaasAdminError('admin_cron_runs_list_failed', cronRes.error.code)
+    }
+
+    const buildAuditQuery = (useExactCount: boolean) => {
+        let query = serviceSupabase
             .from('audit_logs')
-            .select('id, clinic_id, action, resource_type, resource_id, metadata, created_at')
+            .select(
+                'id, clinic_id, action, resource_type, resource_id, metadata, created_at',
+                useExactCount ? { count: 'exact' } : undefined,
+            )
             .order('created_at', { ascending: false })
-            .limit(AUDIT_LIMIT),
-        serviceSupabase.from('clinics').select('id, name').limit(CLINICS_LIMIT),
+            .order('id', { ascending: true })
+        if (filters.action) {
+            query = query.eq('action', filters.action)
+        }
+        if (filters.resourceType) {
+            query = query.eq('resource_type', filters.resourceType)
+        }
+        if (filters.clinicId) {
+            query = query.eq('clinic_id', filters.clinicId)
+        }
+        if (filters.dateFrom) {
+            query = query.gte('created_at', normalizeAuditDateBound(filters.dateFrom, 'start'))
+        }
+        if (filters.dateTo) {
+            query = query.lte('created_at', normalizeAuditDateBound(filters.dateTo, 'end'))
+        }
+        return query
+    }
+
+    let auditLogs: AdminAuditEntryDTO[] = []
+    let totalCount = 0
+    let safePage = filters.page
+    let totalPages = 1
+
+    if (!needle) {
+        const from = (filters.page - 1) * filters.pageSize
+        const to = from + filters.pageSize - 1
+        const auditRes = await buildAuditQuery(true).range(from, to)
+        if (auditRes.error) {
+            logSaasAdminError('admin_audit_list_failed', auditRes.error.code)
+            return { success: false, error: 'Failed to load audit log entries' }
+        }
+        totalCount = auditRes.count ?? (auditRes.data?.length ?? 0)
+        totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize))
+        safePage = Math.min(filters.page, totalPages)
+        let rawRows = (auditRes.data ?? []) as Record<string, unknown>[]
+        if (filters.page > totalPages && totalCount > 0) {
+            const clampedFrom = (safePage - 1) * filters.pageSize
+            const clampedTo = clampedFrom + filters.pageSize - 1
+            const clampedRes = await buildAuditQuery(false).range(clampedFrom, clampedTo)
+            if (clampedRes.error) {
+                logSaasAdminError('admin_audit_list_failed', clampedRes.error.code)
+                return { success: false, error: 'Failed to load audit log entries' }
+            }
+            rawRows = (clampedRes.data ?? []) as Record<string, unknown>[]
+        }
+        const clinicIds = rawRows
+            .map((row) => (row.clinic_id ? String(row.clinic_id) : ''))
+            .filter((id) => id.length > 0)
+        const clinicNameById = await fetchClinicNamesMap(serviceSupabase, clinicIds)
+        auditLogs = rawRows.map((row) => mapAuditRow(row, clinicNameById))
+    } else {
+        const [auditRes, clinicNameById] = await Promise.all([
+            fetchAllRows<Record<string, unknown>>(
+                (from, to) => buildAuditQuery(false).range(from, to),
+                { pageSize: FETCH_PAGE_SIZE, maxRows: AUDIT_SEARCH_MAX_ROWS },
+            ),
+            fetchClinicNamesMap(serviceSupabase),
+        ])
+        if (auditRes.error) {
+            logSaasAdminError('admin_audit_search_failed', auditRes.error.code)
+            return { success: false, error: 'Failed to load audit log entries' }
+        }
+        const matched = auditRes.data
+            .map((row) => mapAuditRow(row, clinicNameById))
+            .filter((entry) => matchesAuditSearch(entry, needle))
+        totalCount = matched.length
+        totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize))
+        safePage = Math.min(filters.page, totalPages)
+        const startIdx = (safePage - 1) * filters.pageSize
+        auditLogs = matched.slice(startIdx, startIdx + filters.pageSize)
+    }
+
+    return {
+        success: true,
+        data: {
+            auditLogs,
+            totalCount,
+            page: safePage,
+            pageSize: filters.pageSize,
+            totalPages,
+            envReadiness,
+            dbConnected,
+            dbPingMs,
+            keyPairStatus,
+            statusDriftCount,
+            recentCronRuns,
+        },
+    }
+}
+
+export async function exportAdminAuditCsv(
+    rawFilters?: Partial<AdminAuditFilterInput>,
+): Promise<ActionResult<AdminAuditCsvExportData>> {
+    const guard = await requirePlatformAdminAction('audit:read')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsed = parseAuditFilters({ ...rawFilters, page: 1, pageSize: 100 })
+    if (!parsed.success) {
+        return { success: false, error: parsed.error.issues[0]?.message ?? 'Invalid audit filters' }
+    }
+    const filters = parsed.data
+    const needle = filters.search?.toLowerCase() ?? ''
+    const { serviceSupabase, userId, email } = guard.context
+
+    const [auditRes, clinicNameById] = await Promise.all([
+        fetchAllRows<Record<string, unknown>>(
+            (from, to) => {
+                let query = serviceSupabase
+                    .from('audit_logs')
+                    .select('id, clinic_id, action, resource_type, resource_id, metadata, created_at')
+                    .order('created_at', { ascending: false })
+                    .order('id', { ascending: true })
+                if (filters.action) query = query.eq('action', filters.action)
+                if (filters.resourceType) query = query.eq('resource_type', filters.resourceType)
+                if (filters.clinicId) query = query.eq('clinic_id', filters.clinicId)
+                if (filters.dateFrom) query = query.gte('created_at', normalizeAuditDateBound(filters.dateFrom, 'start'))
+                if (filters.dateTo) query = query.lte('created_at', normalizeAuditDateBound(filters.dateTo, 'end'))
+                return query.range(from, to)
+            },
+            { pageSize: FETCH_PAGE_SIZE, maxRows: AUDIT_CSV_MAX_ROWS },
+        ),
+        fetchClinicNamesMap(serviceSupabase),
     ])
 
     if (auditRes.error) {
-        logSaasAdminError('admin_audit_list_failed', auditRes.error.code)
-        return { success: false, error: 'Failed to load audit log entries' }
+        logSaasAdminError('admin_audit_export_failed', auditRes.error.code)
+        return { success: false, error: 'Failed to export audit logs' }
     }
 
-    const clinicNameById = new Map<string, string>()
-    for (const row of clinicsRes.data ?? []) {
-        clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
-    }
+    const mapped = auditRes.data.map((row) => mapAuditRow(row, clinicNameById))
+    const filtered = needle ? mapped.filter((entry) => matchesAuditSearch(entry, needle)) : mapped
+    const rows: AdminAuditCsvRow[] = filtered.map((entry) => ({
+        createdAt: entry.createdAt,
+        action: entry.action,
+        resourceType: entry.resourceType,
+        resourceId: entry.resourceId ?? '',
+        clinicName: entry.clinicName ?? 'Platform',
+        actorEmail: entry.actorEmail ?? 'System',
+        metadataSummary: entry.metadataSummary,
+    }))
 
-    const auditLogs: AdminAuditEntryDTO[] = (auditRes.data ?? []).map((row) => {
-        const meta =
-            row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
-                ? (row.metadata as Record<string, unknown>)
-                : {}
-        return {
-            id: String(row.id),
-            clinicId: row.clinic_id ? String(row.clinic_id) : null,
-            clinicName: row.clinic_id ? clinicNameById.get(String(row.clinic_id)) ?? null : null,
-            action: String(row.action ?? ''),
-            resourceType: String(row.resource_type ?? ''),
-            resourceId: row.resource_id ? String(row.resource_id) : null,
-            actorEmail: typeof meta.actor_email === 'string' ? meta.actor_email : null,
-            metadataSummary: formatAuditMetadataSummary(meta),
-            createdAt: String(row.created_at),
-        }
+    const csvContent = generateCSVContent(
+        AUDIT_CSV_HEADERS,
+        rows as unknown as Record<string, unknown>[],
+    )
+    const filename = `doctors-pro-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+
+    await logAuditEvent(serviceSupabase, {
+        clinicId: filters.clinicId ?? null,
+        actorUserId: userId,
+        action: 'export',
+        resourceType: 'audit_log_export',
+        resourceId: null,
+        metadata: {
+            actor_email: email,
+            row_count: rows.length,
+            truncated: auditRes.truncated,
+        },
     })
 
     return {
         success: true,
-        data: { auditLogs, envReadiness },
+        data: {
+            filename,
+            rows,
+            csvContent,
+            truncated: auditRes.truncated,
+        },
     }
 }

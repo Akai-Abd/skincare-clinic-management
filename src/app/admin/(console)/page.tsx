@@ -1,7 +1,10 @@
 import Link from 'next/link'
 import {
+    Activity,
     AlertTriangle,
     ArrowRight,
+    BarChart3,
+    BellRing,
     Building2,
     Clock,
     IndianRupee,
@@ -29,11 +32,18 @@ export const metadata = {
     title: 'SaaS Admin Overview',
 }
 
-function formatInr(amount: number): string {
-    return `₹${new Intl.NumberFormat('en-IN', {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-    }).format(amount)}`
+function formatCurrency(amount: number, currency = 'INR'): string {
+    const code = currency.trim().toUpperCase() || 'INR'
+    try {
+        return new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en-US', {
+            style: 'currency',
+            currency: code,
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+        }).format(amount)
+    } catch {
+        return `${code} ${amount.toFixed(2)}`
+    }
 }
 
 function formatDateTime(iso: string): string {
@@ -50,6 +60,12 @@ const ORDER_STATUS_CLASS: Record<string, string> = {
     approved: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
     rejected: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
     cancelled: 'border-border bg-muted text-muted-foreground',
+}
+
+const CRON_STATUS_CLASS: Record<'ok' | 'partial_error' | 'error', string> = {
+    ok: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    partial_error: 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    error: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
 }
 
 export default async function AdminOverviewPage() {
@@ -83,22 +99,62 @@ export default async function AdminOverviewPage() {
         )
     }
 
-    const { metrics, recentOrders, recentAudit, missingRequiredEnvCount } = result.data
+    const {
+        metrics,
+        currencyBreakdowns,
+        statusDriftCount,
+        expiringIn14DaysCount,
+        lastCronRun,
+        stuckClinicsCount,
+        recentOrders,
+        recentAudit,
+        missingRequiredEnvCount,
+    } = result.data
+
+    const hasMultipleMrrCurrencies = currencyBreakdowns.mrrByCurrency.length > 1
+    const hasMultipleRevCurrencies = currencyBreakdowns.revenueByCurrency.length > 1
+    const primaryMrrCurrency = currencyBreakdowns.mrrByCurrency[0]?.currency ?? 'INR'
+    const primaryRevCurrency = currencyBreakdowns.revenueByCurrency[0]?.currency ?? primaryMrrCurrency
+
+    const mrrValue = hasMultipleMrrCurrencies
+        ? `${currencyBreakdowns.mrrByCurrency.length} currencies`
+        : formatCurrency(
+              currencyBreakdowns.mrrByCurrency[0]?.estimatedMrrBase ?? metrics.estimatedMrr,
+              primaryMrrCurrency,
+          )
+
+    const revenueSub = hasMultipleRevCurrencies
+        ? `${currencyBreakdowns.revenueByCurrency.reduce((sum, item) => sum + item.orderCount, 0)} approved orders this month (multi-currency)`
+        : `${formatCurrency(metrics.revenueThisMonthBase, primaryRevCurrency)} base + ${formatCurrency(metrics.revenueThisMonthGst, primaryRevCurrency)} GST this month`
 
     const statCards = [
         {
-            label: 'Estimated MRR',
-            value: formatInr(metrics.estimatedMrr),
-            sub: `${formatInr(metrics.revenueThisMonth)} collected this month`,
+            label: 'Estimated MRR (excl. GST)',
+            value: mrrValue,
+            sub: revenueSub,
             icon: IndianRupee,
             tone: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30',
+            currencyBadges:
+                hasMultipleMrrCurrencies || hasMultipleRevCurrencies
+                    ? [
+                          ...currencyBreakdowns.mrrByCurrency.map((item) => ({
+                              key: `mrr-${item.currency}`,
+                              label: `MRR ${formatCurrency(item.estimatedMrrBase, item.currency)}`,
+                          })),
+                          ...currencyBreakdowns.revenueByCurrency.map((item) => ({
+                              key: `rev-${item.currency}`,
+                              label: `Rev ${formatCurrency(item.baseAmount, item.currency)} + ${formatCurrency(item.gstAmount, item.currency)} GST`,
+                          })),
+                      ]
+                    : [],
         },
         {
             label: 'Active / Trial Clinics',
             value: `${metrics.activeCount} / ${metrics.trialCount}`,
-            sub: `${metrics.totalClinics} total clinics (${metrics.suspendedCount} suspended)`,
+            sub: `${metrics.totalClinics} total · ${metrics.noSubscriptionCount} no sub · ${metrics.suspendedCount} suspended`,
             icon: Building2,
             tone: 'text-teal-700 bg-teal-50 border-teal-200 dark:text-teal-300 dark:bg-teal-500/15 dark:border-teal-500/30',
+            currencyBadges: [],
         },
         {
             label: 'Pending UTR Reviews',
@@ -109,16 +165,18 @@ export default async function AdminOverviewPage() {
                 metrics.pendingOrdersCount > 0
                     ? 'text-blue-700 bg-blue-50 border-blue-200 dark:text-blue-300 dark:bg-blue-500/15 dark:border-blue-500/30'
                     : 'text-muted-foreground bg-muted border-border',
+            currencyBadges: [],
         },
         {
-            label: 'Expiring in 7 Days',
-            value: String(metrics.expiringIn7DaysCount),
+            label: 'Expiring in 7d / 14d',
+            value: `${metrics.expiringIn7DaysCount} / ${expiringIn14DaysCount}`,
             sub: `${metrics.graceCount} grace · ${metrics.expiredCount} expired`,
             icon: Clock,
             tone:
                 metrics.expiringIn7DaysCount > 0
                     ? 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30'
                     : 'text-muted-foreground bg-muted border-border',
+            currencyBadges: [],
         },
     ]
 
@@ -135,15 +193,27 @@ export default async function AdminOverviewPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button asChild size="sm" variant="outline">
+                        <Link href="/admin/renewals">
+                            <BellRing className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            Renewals &amp; Radar
+                        </Link>
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
+                        <Link href="/admin/analytics">
+                            <BarChart3 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            Analytics
+                        </Link>
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
                         <Link href="/admin/plans">
                             <Package className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Manage Plans
+                            Plans
                         </Link>
                     </Button>
                     <Button asChild size="sm" variant="outline">
                         <Link href="/admin/coupons">
                             <TicketPercent className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Manage Coupons
+                            Coupons
                         </Link>
                     </Button>
                     <Button asChild size="sm" className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
@@ -173,6 +243,24 @@ export default async function AdminOverviewPage() {
                 </div>
             )}
 
+            {statusDriftCount > 0 && (
+                <div
+                    role="alert"
+                    className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+                        <span>
+                            {statusDriftCount} subscription{statusDriftCount === 1 ? ' has' : 's have'} drifted from
+                            their expiry-evaluated status.
+                        </span>
+                    </div>
+                    <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
+                        <Link href="/admin/audit">Reconcile Status Drift</Link>
+                    </Button>
+                </div>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {statCards.map((stat) => {
                     const Icon = stat.icon
@@ -191,10 +279,80 @@ export default async function AdminOverviewPage() {
                                     {stat.value}
                                 </div>
                                 <p className="mt-1 text-xs text-muted-foreground">{stat.sub}</p>
+                                {stat.currencyBadges.length > 0 && (
+                                    <div className="mt-2 flex flex-wrap gap-1.5">
+                                        {stat.currencyBadges.map((badge) => (
+                                            <Badge key={badge.key} variant="outline" className="text-[11px] font-normal">
+                                                {badge.label}
+                                            </Badge>
+                                        ))}
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                     )
                 })}
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+                <Card>
+                    <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3">
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
+                                <BellRing className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <div>
+                                <div className="text-sm font-medium text-foreground">
+                                    {stuckClinicsCount} clinic{stuckClinicsCount === 1 ? '' : 's'} flagged in onboarding radar
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                    Missing subscription, no specialty, stale invites, or solo &gt;3 days.
+                                </div>
+                            </div>
+                        </div>
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/renewals">
+                                Open radar
+                                <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                        </Button>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3">
+                            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-muted-foreground">
+                                <Activity className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            <div>
+                                <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+                                    <span>Last Reminder Cron Run</span>
+                                    {lastCronRun ? (
+                                        <Badge variant="outline" className={CRON_STATUS_CLASS[lastCronRun.status]}>
+                                            {lastCronRun.status.replace(/_/g, ' ')}
+                                        </Badge>
+                                    ) : (
+                                        <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                                            none
+                                        </Badge>
+                                    )}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                    {lastCronRun
+                                        ? `${formatDateTime(lastCronRun.startedAt)}${lastCronRun.durationMs !== null ? ` · ${lastCronRun.durationMs}ms` : ''}`
+                                        : 'No cron executions recorded yet.'}
+                                </div>
+                            </div>
+                        </div>
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/audit">
+                                View health
+                                <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                        </Button>
+                    </CardContent>
+                </Card>
             </div>
 
             <div className="grid gap-6 xl:grid-cols-2">
@@ -238,7 +396,7 @@ export default async function AdminOverviewPage() {
                                                 <div className="text-xs text-muted-foreground">{order.planName}</div>
                                             </TableCell>
                                             <TableCell className="text-sm text-foreground">
-                                                {formatInr(order.totalAmount)}
+                                                {formatCurrency(order.totalAmount, order.currency)}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge

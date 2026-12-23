@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { isMissingRelationError } from '@/lib/auth/admin-query-helpers'
 import {
     buildDueReminderBatch,
     chunkIds,
@@ -14,6 +15,70 @@ export const dynamic = 'force-dynamic'
 const MAX_ROWS_PER_RUN = 500
 const UPDATE_CHUNK_SIZE = 50
 const MS_PER_DAY = 86_400_000
+const GRACE_PERIOD_DAYS = 7
+const CRON_JOB_NAME = 'reminders'
+
+async function recordCronRun(
+    supabase: SupabaseClient,
+    params: {
+        status: 'ok' | 'partial_error' | 'error'
+        startedAt: string
+        startedMs: number
+        metrics: Record<string, number | string | boolean | null>
+        errorSummary: string | null
+    },
+): Promise<void> {
+    try {
+        const finishedMs = Date.now()
+        const { error } = await supabase.from('cron_runs').insert({
+            job_name: CRON_JOB_NAME,
+            status: params.status,
+            started_at: params.startedAt,
+            finished_at: new Date(finishedMs).toISOString(),
+            duration_ms: Math.max(0, finishedMs - params.startedMs),
+            metrics: params.metrics,
+            error_summary: params.errorSummary,
+        })
+        if (error && !isMissingRelationError(error)) {
+            console.error(
+                JSON.stringify({
+                    level: 'error',
+                    event: 'cron_runs_insert_failed',
+                    code: error.code ?? null,
+                }),
+            )
+        }
+    } catch {
+        // Best-effort observability: never fail the cron job if cron_runs cannot be written.
+    }
+}
+
+async function countDriftedSubscriptions(
+    supabase: SupabaseClient,
+    nowIso: string,
+    sevenDaysAgoIso: string,
+): Promise<number> {
+    try {
+        const [pastDueRes, pastGraceRes] = await Promise.all([
+            supabase
+                .from('clinic_subscriptions')
+                .select('id', { count: 'exact', head: true })
+                .in('status', ['active', 'trial'])
+                .lte('expires_at', nowIso),
+            supabase
+                .from('clinic_subscriptions')
+                .select('id', { count: 'exact', head: true })
+                .eq('status', 'grace_read_only')
+                .lt('expires_at', sevenDaysAgoIso),
+        ])
+        if (pastDueRes.error && pastGraceRes.error) {
+            return 0
+        }
+        return (pastDueRes.count ?? 0) + (pastGraceRes.count ?? 0)
+    } catch {
+        return 0
+    }
+}
 
 export async function POST(request: Request) {
     const auth = verifyCronBearerToken(
@@ -36,9 +101,11 @@ export async function POST(request: Request) {
         )
     }
 
-    const nowIso = new Date().toISOString()
+    const startedMs = Date.now()
+    const nowIso = new Date(startedMs).toISOString()
     const nowMs = Date.parse(nowIso)
-    const sevenDaysLaterIso = new Date(nowMs + 7 * MS_PER_DAY).toISOString()
+    const sevenDaysLaterIso = new Date(nowMs + GRACE_PERIOD_DAYS * MS_PER_DAY).toISOString()
+    const sevenDaysAgoIso = new Date(nowMs - GRACE_PERIOD_DAYS * MS_PER_DAY).toISOString()
     const todayUtc = nowIso.slice(0, 10)
     const tomorrowUtc = new Date(Date.parse(`${todayUtc}T00:00:00.000Z`) + MS_PER_DAY)
         .toISOString()
@@ -56,6 +123,7 @@ export async function POST(request: Request) {
             { data: recallRows, error: recallsError },
             { data: appointmentRows, error: appointmentsError },
             { data: subscriptionRows, error: subscriptionsError },
+            driftedSubscriptionsCount,
         ] = await Promise.all([
             supabase
                 .from('follow_up_recalls')
@@ -81,6 +149,7 @@ export async function POST(request: Request) {
                 .lte('expires_at', sevenDaysLaterIso)
                 .order('expires_at', { ascending: true })
                 .limit(MAX_ROWS_PER_RUN),
+            countDriftedSubscriptions(supabase, nowIso, sevenDaysAgoIso),
         ])
 
         if (recallsError || appointmentsError) {
@@ -93,6 +162,16 @@ export async function POST(request: Request) {
                     appointmentsCode: appointmentsError?.code ?? null,
                 })
             )
+            await recordCronRun(supabase, {
+                status: 'error',
+                startedAt: nowIso,
+                startedMs,
+                metrics: {
+                    date: todayUtc,
+                    driftedSubscriptionsCount,
+                },
+                errorSummary: 'reminders_query_failed',
+            })
             return NextResponse.json(
                 { ok: false, error: 'Failed to load due reminders' },
                 { status: 500 }
@@ -146,6 +225,7 @@ export async function POST(request: Request) {
         const appointmentsFound = batch.appointmentIds.length
 
         let expiringSubscriptionsFound = 0
+        let subUpdateFailedChunks = 0
         if (subscriptionsError) {
             console.error(
                 JSON.stringify({
@@ -186,6 +266,7 @@ export async function POST(request: Request) {
                         .select('id')
 
                     if (subUpdateError) {
+                        subUpdateFailedChunks += 1
                         console.error(
                             JSON.stringify({
                                 level: 'error',
@@ -203,34 +284,56 @@ export async function POST(request: Request) {
             }
         }
 
+        const runMetrics = {
+            date: todayUtc,
+            recallsMarked,
+            appointmentsFound,
+            dispatched,
+            expiringSubscriptionsFound,
+            driftedSubscriptionsCount,
+            failedChunks,
+            subUpdateFailedChunks,
+        }
+
         if (failedChunks > 0) {
             console.error(
                 JSON.stringify({
                     level: 'error',
                     event: 'cron_reminders_completed_with_errors',
-                    date: todayUtc,
-                    recallsMarked,
-                    failedChunks,
-                    appointmentsFound,
-                    dispatched,
-                    expiringSubscriptionsFound,
+                    ...runMetrics,
                 })
             )
+            await recordCronRun(supabase, {
+                status: 'partial_error',
+                startedAt: nowIso,
+                startedMs,
+                metrics: runMetrics,
+                errorSummary: 'recall_update_failed',
+            })
             return NextResponse.json(
                 { ok: false, error: 'Failed to mark reminders' },
                 { status: 500 }
             )
         }
 
+        const partialError = Boolean(subscriptionsError) || subUpdateFailedChunks > 0
+        await recordCronRun(supabase, {
+            status: partialError ? 'partial_error' : 'ok',
+            startedAt: nowIso,
+            startedMs,
+            metrics: runMetrics,
+            errorSummary: subscriptionsError
+                ? 'subscription_expiry_query_failed'
+                : subUpdateFailedChunks > 0
+                    ? 'subscription_expiry_update_failed'
+                    : null,
+        })
+
         console.info(
             JSON.stringify({
                 level: 'info',
                 event: 'cron_reminders_completed',
-                date: todayUtc,
-                recallsMarked,
-                appointmentsFound,
-                dispatched,
-                expiringSubscriptionsFound,
+                ...runMetrics,
             })
         )
 
@@ -240,6 +343,7 @@ export async function POST(request: Request) {
             appointmentsFound,
             dispatched,
             expiringSubscriptionsFound,
+            driftedSubscriptionsCount,
             date: todayUtc,
         })
     } catch {
@@ -250,6 +354,13 @@ export async function POST(request: Request) {
                 date: todayUtc,
             })
         )
+        await recordCronRun(supabase, {
+            status: 'error',
+            startedAt: nowIso,
+            startedMs,
+            metrics: { date: todayUtc },
+            errorSummary: 'cron_reminders_exception',
+        })
         return NextResponse.json(
             { ok: false, error: 'Failed to process reminders' },
             { status: 500 }

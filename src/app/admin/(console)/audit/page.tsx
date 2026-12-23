@@ -10,7 +10,7 @@ export const metadata = {
 
 export default async function AdminAuditPage() {
     await requirePlatformAdminPage()
-    const result = await listAdminAuditAndHealth()
+    const result = await listAdminAuditAndHealth({ page: 1, pageSize: 25 })
 
     return (
         <div className="space-y-6">
@@ -19,11 +19,27 @@ export default async function AdminAuditPage() {
                     Audit &amp; Health
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                    Immutable operator event history and deployment environment readiness checks.
+                    Live health diagnostics, cron execution history, immutable operator event log, and environment readiness checks.
                 </p>
             </div>
             <AuditHealthClient
-                initialData={result.success ? result.data : { auditLogs: [], envReadiness: [] }}
+                initialData={
+                    result.success
+                        ? result.data
+                        : {
+                              auditLogs: [],
+                              totalCount: 0,
+                              page: 1,
+                              pageSize: 25,
+                              totalPages: 1,
+                              envReadiness: [],
+                              dbConnected: false,
+                              dbPingMs: null,
+                              keyPairStatus: { configured: false, matches: null },
+                              statusDriftCount: 0,
+                              recentCronRuns: [],
+                          }
+                }
                 initialError={result.success ? null : result.error}
             />
         </div>

@@ -1,11 +1,38 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { AlertCircle, CheckCircle2, Search } from 'lucide-react'
-import type { AdminAuditAndHealthData } from '@/actions/saas-admin'
+import { useState, useTransition } from 'react'
+import {
+    Activity,
+    AlertCircle,
+    CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
+    Database,
+    Download,
+    KeyRound,
+    Loader2,
+    RefreshCw,
+    Search,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import {
+    exportAdminAuditCsv,
+    listAdminAuditAndHealth,
+    reconcileDriftedSubscriptionStatuses,
+    type AdminAuditAndHealthData,
+} from '@/actions/saas-admin'
+import { exportToCSV } from '@/lib/export-csv'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select'
 import {
     Table,
     TableBody,
@@ -20,6 +47,35 @@ interface AuditHealthClientProps {
     initialError?: string | null
 }
 
+const AUDIT_ACTIONS = [
+    'view',
+    'create',
+    'update',
+    'delete',
+    'export',
+    'sign',
+    'print',
+    'invite',
+    'login',
+    'override',
+] as const
+
+const CRON_STATUS_CLASS: Record<'ok' | 'partial_error' | 'error', string> = {
+    ok: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    partial_error: 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    error: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
+}
+
+const AUDIT_CSV_HEADERS = [
+    { label: 'Timestamp (UTC)', key: 'createdAt' },
+    { label: 'Action', key: 'action' },
+    { label: 'Resource Type', key: 'resourceType' },
+    { label: 'Resource ID', key: 'resourceId' },
+    { label: 'Clinic', key: 'clinicName' },
+    { label: 'Actor Email', key: 'actorEmail' },
+    { label: 'Summary', key: 'metadataSummary' },
+]
+
 function formatDateTime(iso: string): string {
     return new Intl.DateTimeFormat('en-IN', {
         dateStyle: 'medium',
@@ -28,31 +84,286 @@ function formatDateTime(iso: string): string {
     }).format(new Date(iso))
 }
 
+function formatCronMetricsSummary(metrics: Record<string, number | string | boolean | null>): string {
+    const parts: string[] = []
+    if (typeof metrics.recallsMarked === 'number') parts.push(`recalls: ${metrics.recallsMarked}`)
+    if (typeof metrics.appointmentsFound === 'number') parts.push(`appts: ${metrics.appointmentsFound}`)
+    if (typeof metrics.expiringSubscriptionsFound === 'number') parts.push(`expiring: ${metrics.expiringSubscriptionsFound}`)
+    if (typeof metrics.driftedSubscriptionsCount === 'number') parts.push(`drifted: ${metrics.driftedSubscriptionsCount}`)
+    return parts.length > 0 ? parts.join(' · ') : '—'
+}
+
 export function AuditHealthClient({ initialData, initialError }: AuditHealthClientProps) {
+    const [data, setData] = useState<AdminAuditAndHealthData>(initialData)
+    const [error, setError] = useState<string | null>(initialError ?? null)
+
     const [search, setSearch] = useState('')
+    const [actionFilter, setActionFilter] = useState('all')
+    const [resourceType, setResourceType] = useState('')
+    const [dateFrom, setDateFrom] = useState('')
+    const [dateTo, setDateTo] = useState('')
+    const [appliedFilters, setAppliedFilters] = useState({
+        search: '',
+        action: 'all',
+        resourceType: '',
+        dateFrom: '',
+        dateTo: '',
+    })
 
-    const filteredLogs = useMemo(() => {
-        const needle = search.trim().toLowerCase()
-        if (!needle) return initialData.auditLogs
-        return initialData.auditLogs.filter(
-            (entry) =>
-                entry.action.toLowerCase().includes(needle) ||
-                entry.resourceType.toLowerCase().includes(needle) ||
-                (entry.clinicName?.toLowerCase().includes(needle) ?? false) ||
-                (entry.actorEmail?.toLowerCase().includes(needle) ?? false) ||
-                entry.metadataSummary.toLowerCase().includes(needle),
-        )
-    }, [initialData.auditLogs, search])
+    const [isPending, startTransition] = useTransition()
+    const [isReconciling, setIsReconciling] = useState(false)
+    const [isExporting, setIsExporting] = useState(false)
 
-    const missingRequired = initialData.envReadiness.filter((i) => i.required && !i.configured)
+    const buildQueryFilters = (page: number, filters = appliedFilters) => ({
+        page,
+        pageSize: data.pageSize,
+        search: filters.search.trim() || undefined,
+        action: filters.action !== 'all' ? filters.action : undefined,
+        resourceType: filters.resourceType.trim() || undefined,
+        dateFrom: filters.dateFrom || undefined,
+        dateTo: filters.dateTo || undefined,
+    })
+
+    const loadPage = (page: number, filters = appliedFilters) => {
+        startTransition(async () => {
+            const res = await listAdminAuditAndHealth(buildQueryFilters(page, filters))
+            if (res.success) {
+                setData(res.data)
+                setError(null)
+            } else {
+                setError(res.error)
+                toast.error(res.error)
+            }
+        })
+    }
+
+    const handleApplyFilters = (e: React.FormEvent) => {
+        e.preventDefault()
+        const nextFilters = {
+            search: search.trim(),
+            action: actionFilter,
+            resourceType: resourceType.trim(),
+            dateFrom,
+            dateTo,
+        }
+        setAppliedFilters(nextFilters)
+        loadPage(1, nextFilters)
+    }
+
+    const handleResetFilters = () => {
+        const empty = { search: '', action: 'all', resourceType: '', dateFrom: '', dateTo: '' }
+        setSearch('')
+        setActionFilter('all')
+        setResourceType('')
+        setDateFrom('')
+        setDateTo('')
+        setAppliedFilters(empty)
+        loadPage(1, empty)
+    }
+
+    const handleReconcile = async () => {
+        setIsReconciling(true)
+        try {
+            const res = await reconcileDriftedSubscriptionStatuses()
+            if (!res.success) {
+                toast.error(res.error)
+                return
+            }
+            const { updatedCount, toGraceCount, toExpiredCount, failedCount } = res.data
+            if (failedCount > 0) {
+                toast.warning(
+                    `Reconciled ${updatedCount} subscription(s) (${toGraceCount} grace, ${toExpiredCount} expired); ${failedCount} failed.`,
+                )
+            } else {
+                toast.success(
+                    `Reconciled ${updatedCount} subscription(s) (${toGraceCount} grace, ${toExpiredCount} expired).`,
+                )
+            }
+            loadPage(data.page)
+        } finally {
+            setIsReconciling(false)
+        }
+    }
+
+    const handleExportCsv = async () => {
+        setIsExporting(true)
+        try {
+            const res = await exportAdminAuditCsv(buildQueryFilters(1, appliedFilters))
+            if (!res.success) {
+                toast.error(res.error)
+                return
+            }
+            exportToCSV(
+                res.data.filename,
+                AUDIT_CSV_HEADERS,
+                res.data.rows as unknown as Record<string, unknown>[],
+            )
+            toast.success(
+                res.data.truncated
+                    ? `Exported ${res.data.rows.length} rows (capped at maximum export limit).`
+                    : `Exported ${res.data.rows.length} audit row(s).`,
+            )
+        } finally {
+            setIsExporting(false)
+        }
+    }
+
+    const missingRequired = data.envReadiness.filter((i) => i.required && !i.configured)
+    const startRow = data.totalCount === 0 ? 0 : (data.page - 1) * data.pageSize + 1
+    const endRow = Math.min(data.page * data.pageSize, data.totalCount)
 
     return (
         <div className="space-y-6">
-            {initialError && (
+            {error && (
                 <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
-                    {initialError}
+                    {error}
                 </div>
             )}
+
+            <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <CardTitle className="text-base">Live Health Diagnostics</CardTitle>
+                        <CardDescription>
+                            Real-time database latency, ECDSA key-pair match, subscription drift reconciliation, and cron history.
+                        </CardDescription>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => loadPage(data.page)} disabled={isPending}>
+                        <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
+                        Refresh
+                    </Button>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                                    <Database className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    Database Ping
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                    {data.dbConnected
+                                        ? `${data.dbPingMs ?? 0} ms response`
+                                        : 'Unavailable or service key missing'}
+                                </div>
+                            </div>
+                            <Badge
+                                variant="outline"
+                                className={
+                                    data.dbConnected
+                                        ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                        : 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300'
+                                }
+                            >
+                                {data.dbConnected ? 'Online' : 'Offline'}
+                            </Badge>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                                    <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    ECDSA Key Pair
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                    {!data.keyPairStatus.configured
+                                        ? 'Private or public key missing'
+                                        : data.keyPairStatus.matches
+                                            ? 'Derived public key matches env'
+                                            : 'Keys do not match'}
+                                </div>
+                            </div>
+                            <Badge
+                                variant="outline"
+                                className={
+                                    !data.keyPairStatus.configured
+                                        ? 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                                        : data.keyPairStatus.matches
+                                            ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                            : 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300'
+                                }
+                            >
+                                {!data.keyPairStatus.configured
+                                    ? 'Unset'
+                                    : data.keyPairStatus.matches
+                                        ? 'Match'
+                                        : 'Mismatch'}
+                            </Badge>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                                    <Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    Drifted Subscriptions
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                    {data.statusDriftCount} stored status{data.statusDriftCount === 1 ? '' : 'es'} behind expiry
+                                </div>
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={data.statusDriftCount > 0 ? 'default' : 'outline'}
+                                disabled={isReconciling || !data.dbConnected || data.statusDriftCount === 0}
+                                onClick={handleReconcile}
+                                className={data.statusDriftCount > 0 ? 'bg-teal-700 text-white hover:bg-teal-800' : ''}
+                            >
+                                {isReconciling && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                                Reconcile
+                            </Button>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="text-sm font-medium text-foreground">Cron Run History</div>
+                        <div className="overflow-x-auto rounded-lg border border-border">
+                            {data.recentCronRuns.length === 0 ? (
+                                <p className="py-6 text-center text-sm text-muted-foreground">
+                                    No cron runs recorded yet (migration 20261244 enables run logging).
+                                </p>
+                            ) : (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Job</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            <TableHead>Started (IST)</TableHead>
+                                            <TableHead>Duration</TableHead>
+                                            <TableHead>Metrics</TableHead>
+                                            <TableHead>Error</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {data.recentCronRuns.map((run) => (
+                                            <TableRow key={run.id}>
+                                                <TableCell className="font-mono text-xs text-foreground">{run.jobName}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant="outline" className={CRON_STATUS_CLASS[run.status]}>
+                                                        {run.status.replace(/_/g, ' ')}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                                    {formatDateTime(run.startedAt)}
+                                                </TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">
+                                                    {run.durationMs !== null ? `${run.durationMs} ms` : '—'}
+                                                </TableCell>
+                                                <TableCell className="font-mono text-xs text-muted-foreground">
+                                                    {formatCronMetricsSummary(run.metrics)}
+                                                </TableCell>
+                                                <TableCell className="font-mono text-xs text-muted-foreground">
+                                                    {run.errorSummary ?? '—'}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            )}
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
 
             <Card>
                 <CardHeader>
@@ -65,7 +376,7 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {initialData.envReadiness.map((item) => (
+                    {data.envReadiness.map((item) => (
                         <div
                             key={item.key}
                             className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3"
@@ -103,56 +414,144 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="text-base">Immutable Audit Log ({filteredLogs.length})</CardTitle>
-                        <CardDescription>Recent platform &amp; clinic events (secrets and raw UTRs omitted).</CardDescription>
+                        <CardTitle className="text-base">Immutable Audit Log ({data.totalCount})</CardTitle>
+                        <CardDescription>Server-filtered platform &amp; clinic events (secrets and raw UTRs omitted).</CardDescription>
                     </div>
-                    <div className="relative w-full sm:w-72">
-                        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                        <Input
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Filter action, resource, clinic..."
-                            className="pl-9"
-                        />
-                    </div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isExporting || !data.dbConnected}
+                        onClick={handleExportCsv}
+                    >
+                        {isExporting ? (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                            <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        Export CSV
+                    </Button>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
-                    {filteredLogs.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-muted-foreground">
-                            No audit entries match the current filter.
-                        </p>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Time (IST)</TableHead>
-                                    <TableHead>Action</TableHead>
-                                    <TableHead>Scope / Actor</TableHead>
-                                    <TableHead>Summary</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {filteredLogs.map((entry) => (
-                                    <TableRow key={entry.id}>
-                                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                                            {formatDateTime(entry.createdAt)}
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="text-sm font-medium text-foreground">{entry.action}</div>
-                                            <div className="font-mono text-xs text-muted-foreground">{entry.resourceType}</div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div className="text-sm text-foreground">{entry.clinicName ?? 'Platform'}</div>
-                                            <div className="text-xs text-muted-foreground">{entry.actorEmail ?? 'System'}</div>
-                                        </TableCell>
-                                        <TableCell className="font-mono text-xs text-muted-foreground">
-                                            {entry.metadataSummary}
-                                        </TableCell>
-                                    </TableRow>
+                <CardContent className="space-y-4">
+                    <form onSubmit={handleApplyFilters} className="grid gap-3 md:grid-cols-6">
+                        <div className="relative md:col-span-2">
+                            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                            <Input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Search clinic, actor, summary..."
+                                className="pl-9"
+                            />
+                        </div>
+                        <Select value={actionFilter} onValueChange={setActionFilter}>
+                            <SelectTrigger>
+                                <SelectValue placeholder="All actions" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All actions</SelectItem>
+                                {AUDIT_ACTIONS.map((action) => (
+                                    <SelectItem key={action} value={action}>
+                                        {action}
+                                    </SelectItem>
                                 ))}
-                            </TableBody>
-                        </Table>
-                    )}
+                            </SelectContent>
+                        </Select>
+                        <Input
+                            value={resourceType}
+                            onChange={(e) => setResourceType(e.target.value)}
+                            placeholder="Resource type"
+                        />
+                        <Input
+                            type="date"
+                            value={dateFrom}
+                            aria-label="Date from"
+                            onChange={(e) => setDateFrom(e.target.value)}
+                        />
+                        <Input
+                            type="date"
+                            value={dateTo}
+                            aria-label="Date to"
+                            onChange={(e) => setDateTo(e.target.value)}
+                        />
+                        <div className="flex gap-2 md:col-span-6">
+                            <Button type="submit" size="sm" variant="outline" disabled={isPending}>
+                                Apply Filters
+                            </Button>
+                            <Button type="button" size="sm" variant="ghost" disabled={isPending} onClick={handleResetFilters}>
+                                Reset
+                            </Button>
+                        </div>
+                    </form>
+
+                    <div className="overflow-x-auto">
+                        {data.auditLogs.length === 0 ? (
+                            <p className="py-10 text-center text-sm text-muted-foreground">
+                                No audit entries match the current filters.
+                            </p>
+                        ) : (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Time (IST)</TableHead>
+                                        <TableHead>Action</TableHead>
+                                        <TableHead>Scope / Actor</TableHead>
+                                        <TableHead>Summary</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {data.auditLogs.map((entry) => (
+                                        <TableRow key={entry.id}>
+                                            <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                                {formatDateTime(entry.createdAt)}
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="text-sm font-medium text-foreground">{entry.action}</div>
+                                                <div className="font-mono text-xs text-muted-foreground">{entry.resourceType}</div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="text-sm text-foreground">{entry.clinicName ?? 'Platform'}</div>
+                                                <div className="text-xs text-muted-foreground">{entry.actorEmail ?? 'System'}</div>
+                                            </TableCell>
+                                            <TableCell className="font-mono text-xs text-muted-foreground">
+                                                {entry.metadataSummary}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
+                    </div>
+
+                    <div className="flex flex-col gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            Showing {startRow}–{endRow} of {data.totalCount} event{data.totalCount === 1 ? '' : 's'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isPending || data.page <= 1}
+                                onClick={() => loadPage(data.page - 1)}
+                            >
+                                <ChevronLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                Previous
+                            </Button>
+                            <span className="min-w-[84px] text-center font-medium text-foreground">
+                                Page {data.page} of {data.totalPages}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isPending || data.page >= data.totalPages}
+                                onClick={() => loadPage(data.page + 1)}
+                            >
+                                Next
+                                <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
         </div>

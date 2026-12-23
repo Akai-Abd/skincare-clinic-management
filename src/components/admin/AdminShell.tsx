@@ -6,12 +6,15 @@ import { usePathname, useRouter } from 'next/navigation'
 import {
     Activity,
     ArrowLeft,
+    BarChart3,
+    BellRing,
     Building2,
     KeyRound,
     LayoutDashboard,
     LogOut,
     Menu,
     Package,
+    Settings,
     ShieldCheck,
     TicketPercent,
     X,
@@ -31,9 +34,12 @@ const ADMIN_NAV_ITEMS = [
     { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
     { href: '/admin/subscriptions', label: 'Subscriptions & Licenses', icon: KeyRound, exact: false },
     { href: '/admin/clinics', label: 'Clinics', icon: Building2, exact: false },
+    { href: '/admin/renewals', label: 'Renewals & Radar', icon: BellRing, exact: false },
+    { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, exact: false },
     { href: '/admin/plans', label: 'Plans & Pricing', icon: Package, exact: false },
     { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, exact: false },
     { href: '/admin/audit', label: 'Audit & Health', icon: Activity, exact: false },
+    { href: '/admin/settings', label: 'Governance & Keys', icon: Settings, exact: false },
 ] as const
 
 export function AdminShell({ adminEmail, children }: AdminShellProps) {

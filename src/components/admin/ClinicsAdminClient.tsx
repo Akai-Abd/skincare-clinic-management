@@ -1,7 +1,16 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
-import { CalendarPlus, Loader2, RefreshCw, Search, ShieldAlert } from 'lucide-react'
+import { useState, useTransition } from 'react'
+import Link from 'next/link'
+import {
+    CalendarPlus,
+    ChevronLeft,
+    ChevronRight,
+    Loader2,
+    RefreshCw,
+    Search,
+    ShieldAlert,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import {
     extendClinicSubscription,
@@ -69,6 +78,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
     const [data, setData] = useState<AdminClinicsData>(initialData)
     const [error, setError] = useState<string | null>(initialError ?? null)
     const [search, setSearch] = useState('')
+    const [appliedSearch, setAppliedSearch] = useState('')
     const [statusFilter, setStatusFilter] = useState<string>('all')
     const [isPending, startTransition] = useTransition()
 
@@ -84,26 +94,14 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
     const [nextStatus, setNextStatus] = useState<ClinicSubscriptionStatusValue>('suspended')
     const [statusReason, setStatusReason] = useState('')
 
-    const filteredClinics = useMemo(() => {
-        const needle = search.trim().toLowerCase()
-        return data.clinics.filter((clinic) => {
-            if (statusFilter !== 'all') {
-                if (statusFilter === 'none' && clinic.status !== null) return false
-                if (statusFilter !== 'none' && clinic.status !== statusFilter) return false
-            }
-            if (!needle) return true
-            return (
-                clinic.name.toLowerCase().includes(needle) ||
-                clinic.slug.toLowerCase().includes(needle) ||
-                (clinic.email?.toLowerCase().includes(needle) ?? false) ||
-                (clinic.installationId?.toLowerCase().includes(needle) ?? false)
-            )
-        })
-    }, [data.clinics, search, statusFilter])
-
-    const refresh = () => {
+    const fetchPage = (nextPage: number, nextSearch = appliedSearch, nextStatusFilter = statusFilter) => {
         startTransition(async () => {
-            const res = await listAdminClinics()
+            const res = await listAdminClinics({
+                page: nextPage,
+                pageSize: data.pageSize,
+                search: nextSearch,
+                statusFilter: nextStatusFilter,
+            })
             if (res.success) {
                 setData(res.data)
                 setError(null)
@@ -114,17 +112,40 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
         })
     }
 
+    const handleSearchSubmit = (e: React.FormEvent) => {
+        e.preventDefault()
+        const trimmed = search.trim()
+        setAppliedSearch(trimmed)
+        fetchPage(1, trimmed, statusFilter)
+    }
+
+    const handleStatusFilterChange = (value: string) => {
+        setStatusFilter(value)
+        fetchPage(1, appliedSearch, value)
+    }
+
+    const handleResetFilters = () => {
+        setSearch('')
+        setAppliedSearch('')
+        setStatusFilter('all')
+        fetchPage(1, '', 'all')
+    }
+
+    const refresh = () => {
+        fetchPage(data.page, appliedSearch, statusFilter)
+    }
+
     const openExtendDialog = (clinic: AdminClinicDirectoryRow) => {
         setExtendClinic(clinic)
         setExtendPlanId(clinic.planId || data.plans[0]?.id || '')
         setExtendDays('30')
-        setExtendStatus(clinic.status === 'trial' ? 'trial' : 'active')
+        setExtendStatus(clinic.effectiveStatus === 'trial' ? 'trial' : 'active')
         setExtendReason('')
     }
 
     const openStatusDialog = (clinic: AdminClinicDirectoryRow) => {
         setStatusClinic(clinic)
-        setNextStatus(clinic.status === 'suspended' ? 'active' : 'suspended')
+        setNextStatus(clinic.effectiveStatus === 'suspended' ? 'active' : 'suspended')
         setStatusReason('')
     }
 
@@ -145,7 +166,12 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
             }
             toast.success(`Updated ${extendClinic.name} subscription`)
             setExtendClinic(null)
-            const refreshed = await listAdminClinics()
+            const refreshed = await listAdminClinics({
+                page: data.page,
+                pageSize: data.pageSize,
+                search: appliedSearch,
+                statusFilter,
+            })
             if (refreshed.success) setData(refreshed.data)
         })
     }
@@ -165,10 +191,18 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
             }
             toast.success(`Set ${statusClinic.name} to ${nextStatus.replace(/_/g, ' ')}`)
             setStatusClinic(null)
-            const refreshed = await listAdminClinics()
+            const refreshed = await listAdminClinics({
+                page: data.page,
+                pageSize: data.pageSize,
+                search: appliedSearch,
+                statusFilter,
+            })
             if (refreshed.success) setData(refreshed.data)
         })
     }
+
+    const startRow = data.totalCount === 0 ? 0 : (data.page - 1) * data.pageSize + 1
+    const endRow = Math.min(data.page * data.pageSize, data.totalCount)
 
     return (
         <div className="space-y-6">
@@ -181,8 +215,8 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="text-base">Clinic Tenants ({filteredClinics.length})</CardTitle>
-                        <CardDescription>Search clinics, inspect usage, extend subscriptions, or suspend access.</CardDescription>
+                        <CardTitle className="text-base">Clinic Tenants ({data.totalCount})</CardTitle>
+                        <CardDescription>Server-paginated directory with effective status, drift detection, quotas, and overrides.</CardDescription>
                     </div>
                     <Button variant="outline" size="sm" onClick={refresh} disabled={isPending}>
                         <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -190,17 +224,17 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                     </Button>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <div className="flex flex-col gap-3 sm:flex-row">
+                    <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row">
                         <div className="relative flex-1">
                             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search by clinic name, slug, email, or Subscription ID..."
+                                placeholder="Search by clinic name, slug, email, owner email, or Subscription ID..."
                                 className="pl-9"
                             />
                         </div>
-                        <Select value={statusFilter} onValueChange={setStatusFilter}>
+                        <Select value={statusFilter} onValueChange={handleStatusFilterChange}>
                             <SelectTrigger className="w-full sm:w-48">
                                 <SelectValue placeholder="Filter status" />
                             </SelectTrigger>
@@ -211,13 +245,24 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                                         {status.replace(/_/g, ' ')}
                                     </SelectItem>
                                 ))}
+                                <SelectItem value="drift">Status drift</SelectItem>
                                 <SelectItem value="none">No subscription</SelectItem>
                             </SelectContent>
                         </Select>
-                    </div>
+                        <div className="flex gap-2">
+                            <Button type="submit" size="sm" variant="outline" disabled={isPending} className="h-9">
+                                Search
+                            </Button>
+                            {(appliedSearch || statusFilter !== 'all') && (
+                                <Button type="button" size="sm" variant="ghost" disabled={isPending} onClick={handleResetFilters} className="h-9">
+                                    Reset
+                                </Button>
+                            )}
+                        </div>
+                    </form>
 
                     <div className="overflow-x-auto">
-                        {filteredClinics.length === 0 ? (
+                        {data.clinics.length === 0 ? (
                             <p className="py-10 text-center text-sm text-muted-foreground">
                                 No clinics match the current filters.
                             </p>
@@ -226,77 +271,138 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Clinic</TableHead>
-                                        <TableHead>Plan &amp; Status</TableHead>
-                                        <TableHead>Seats</TableHead>
+                                        <TableHead>Plan &amp; Effective Status</TableHead>
+                                        <TableHead>Usage / Quotas</TableHead>
                                         <TableHead>Expires</TableHead>
                                         <TableHead className="text-right">Actions</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {filteredClinics.map((clinic) => (
-                                        <TableRow key={clinic.id}>
-                                            <TableCell>
-                                                <div className="font-medium text-foreground">{clinic.name}</div>
-                                                <div className="text-xs text-muted-foreground">
-                                                    {clinic.city ? `${clinic.city} · ` : ''}
-                                                    {clinic.email ?? clinic.slug}
-                                                </div>
-                                                {clinic.installationId && (
-                                                    <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                                                        {clinic.installationId}
-                                                    </div>
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="space-y-1">
-                                                    <div className="text-sm text-foreground">{clinic.planName ?? '—'}</div>
-                                                    {clinic.status ? (
-                                                        <Badge variant="outline" className={STATUS_BADGE_CLASS[clinic.status]}>
-                                                            {clinic.status.replace(/_/g, ' ')}
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
-                                                            none
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="text-xs text-muted-foreground">
-                                                {clinic.providerCount} providers · {clinic.staffCount} staff
-                                            </TableCell>
-                                            <TableCell className="text-sm text-foreground">
-                                                {formatDate(clinic.expiresAt)}
-                                            </TableCell>
-                                            <TableCell className="text-right">
-                                                <div className="inline-flex flex-wrap justify-end gap-1.5">
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="outline"
-                                                        disabled={data.plans.length === 0}
-                                                        onClick={() => openExtendDialog(clinic)}
+                                    {data.clinics.map((clinic) => {
+                                        const displayStatus = clinic.effectiveStatus ?? clinic.status
+                                        return (
+                                            <TableRow key={clinic.id}>
+                                                <TableCell>
+                                                    <Link
+                                                        href={`/admin/clinics/${clinic.id}`}
+                                                        className="font-medium text-foreground hover:text-teal-700 hover:underline dark:hover:text-teal-300"
                                                     >
-                                                        <CalendarPlus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                                                        Extend
-                                                    </Button>
-                                                    {clinic.subscriptionId && (
+                                                        {clinic.name}
+                                                    </Link>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {clinic.city ? `${clinic.city} · ` : ''}
+                                                        {clinic.ownerEmail ?? clinic.email ?? clinic.slug}
+                                                    </div>
+                                                    {clinic.installationId && (
+                                                        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                                                            {clinic.installationId}
+                                                        </div>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="space-y-1">
+                                                        <div className="text-sm text-foreground">{clinic.planName ?? '—'}</div>
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            {displayStatus ? (
+                                                                <Badge variant="outline" className={STATUS_BADGE_CLASS[displayStatus]}>
+                                                                    {displayStatus.replace(/_/g, ' ')}
+                                                                </Badge>
+                                                            ) : (
+                                                                <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                                                                    none
+                                                                </Badge>
+                                                            )}
+                                                            {clinic.isDrifted && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    title={`Stored: ${clinic.status ?? 'none'} → Effective: ${clinic.effectiveStatus ?? 'none'}`}
+                                                                    className="border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                                                                >
+                                                                    Drift
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-xs text-muted-foreground">
+                                                    <div>
+                                                        {clinic.providerCount}
+                                                        {clinic.quotas ? `/${clinic.quotas.maxProviders}` : ''} providers ·{' '}
+                                                        {clinic.staffCount}
+                                                        {clinic.quotas ? `/${clinic.quotas.maxStaff}` : ''} staff
+                                                    </div>
+                                                    <div className="mt-0.5 text-[11px]">
+                                                        {clinic.locationsCount}
+                                                        {clinic.quotas ? `/${clinic.quotas.maxLocations}` : ''} loc ·{' '}
+                                                        {clinic.specialtiesCount}
+                                                        {clinic.quotas ? `/${clinic.quotas.maxSpecialties}` : ''} spec
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-sm text-foreground">
+                                                    {formatDate(clinic.expiresAt)}
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <div className="inline-flex flex-wrap justify-end gap-1.5">
                                                         <Button
                                                             type="button"
                                                             size="sm"
                                                             variant="outline"
-                                                            onClick={() => openStatusDialog(clinic)}
+                                                            disabled={data.plans.length === 0}
+                                                            onClick={() => openExtendDialog(clinic)}
                                                         >
-                                                            <ShieldAlert className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                                                            Status
+                                                            <CalendarPlus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                            Extend
                                                         </Button>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
+                                                        {clinic.subscriptionId && (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => openStatusDialog(clinic)}
+                                                            >
+                                                                <ShieldAlert className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                                Status
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        )
+                                    })}
                                 </TableBody>
                             </Table>
                         )}
+                    </div>
+
+                    <div className="flex flex-col gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            Showing {startRow}–{endRow} of {data.totalCount} clinic{data.totalCount === 1 ? '' : 's'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isPending || data.page <= 1}
+                                onClick={() => fetchPage(data.page - 1)}
+                            >
+                                <ChevronLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                Previous
+                            </Button>
+                            <span className="min-w-[84px] text-center font-medium text-foreground">
+                                Page {data.page} of {data.totalPages}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={isPending || data.page >= data.totalPages}
+                                onClick={() => fetchPage(data.page + 1)}
+                            >
+                                Next
+                                <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+                            </Button>
+                        </div>
                     </div>
                 </CardContent>
             </Card>
