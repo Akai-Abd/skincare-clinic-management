@@ -3,8 +3,10 @@ import { createClient } from '@supabase/supabase-js'
 import {
     buildDueReminderBatch,
     chunkIds,
+    findExpiringSubscriptions,
     noopReminderDispatcher,
     verifyCronBearerToken,
+    type SubscriptionReminderBucket,
 } from '@/lib/notifications/reminder-dispatcher'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +53,7 @@ export async function POST(request: Request) {
         const [
             { data: recallRows, error: recallsError },
             { data: appointmentRows, error: appointmentsError },
+            { data: subscriptionRows, error: subscriptionsError },
         ] = await Promise.all([
             supabase
                 .from('follow_up_recalls')
@@ -66,6 +69,12 @@ export async function POST(request: Request) {
                 .neq('status', 'cancelled')
                 .neq('status', 'no-show')
                 .neq('status', 'completed')
+                .limit(MAX_ROWS_PER_RUN),
+            supabase
+                .from('clinic_subscriptions')
+                .select('id, status, expires_at, last_reminded_bucket')
+                .in('status', ['active', 'trial'])
+                .not('expires_at', 'is', null)
                 .limit(MAX_ROWS_PER_RUN),
         ])
 
@@ -131,6 +140,59 @@ export async function POST(request: Request) {
         const recallsMarked = claimedRecallIds.size
         const appointmentsFound = batch.appointmentIds.length
 
+        let expiringSubscriptionsFound = 0
+        if (subscriptionsError) {
+            console.error(
+                JSON.stringify({
+                    level: 'error',
+                    event: 'cron_subscription_expiry_query_failed',
+                    date: todayUtc,
+                    code: subscriptionsError.code ?? null,
+                })
+            )
+        } else {
+            const expiringMatches = findExpiringSubscriptions(subscriptionRows, nowIso)
+            const bucketGroups = new Map<SubscriptionReminderBucket, string[]>()
+            for (const match of expiringMatches) {
+                const existing = bucketGroups.get(match.bucket) ?? []
+                existing.push(match.id)
+                bucketGroups.set(match.bucket, existing)
+            }
+
+            for (const bucket of [7, 3, 1] as const) {
+                const ids = bucketGroups.get(bucket)
+                if (!ids || ids.length === 0) continue
+
+                for (const idChunk of chunkIds(ids, UPDATE_CHUNK_SIZE)) {
+                    const { data: updatedSubs, error: subUpdateError } = await supabase
+                        .from('clinic_subscriptions')
+                        .update({
+                            last_reminded_bucket: bucket,
+                            last_reminded_at: nowIso,
+                        })
+                        .in('id', idChunk)
+                        .in('status', ['active', 'trial'])
+                        .or(`last_reminded_bucket.is.null,last_reminded_bucket.neq.${bucket}`)
+                        .select('id')
+
+                    if (subUpdateError) {
+                        console.error(
+                            JSON.stringify({
+                                level: 'error',
+                                event: 'cron_subscription_expiry_update_failed',
+                                date: todayUtc,
+                                bucket,
+                                code: subUpdateError.code ?? null,
+                            })
+                        )
+                        continue
+                    }
+
+                    expiringSubscriptionsFound += updatedSubs?.length ?? 0
+                }
+            }
+        }
+
         if (failedChunks > 0) {
             console.error(
                 JSON.stringify({
@@ -141,6 +203,7 @@ export async function POST(request: Request) {
                     failedChunks,
                     appointmentsFound,
                     dispatched,
+                    expiringSubscriptionsFound,
                 })
             )
             return NextResponse.json(
@@ -157,6 +220,7 @@ export async function POST(request: Request) {
                 recallsMarked,
                 appointmentsFound,
                 dispatched,
+                expiringSubscriptionsFound,
             })
         )
 
@@ -165,6 +229,7 @@ export async function POST(request: Request) {
             recallsMarked,
             appointmentsFound,
             dispatched,
+            expiringSubscriptionsFound,
             date: todayUtc,
         })
     } catch {

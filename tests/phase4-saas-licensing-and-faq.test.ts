@@ -996,3 +996,75 @@ describe('Task 15: platform operator approval console', () => {
         assert.doesNotMatch(client, /LICENSE_SIGNING_PRIVATE_KEY_PEM|SUPABASE_SERVICE_ROLE_KEY|PLATFORM_ADMIN_EMAILS/)
     })
 })
+
+describe('Task 16: subscription expiry reminders (7/3/1 days)', () => {
+    it('should match exact 7, 3, and 1-day remaining active/trial subscriptions and enforce bucket idempotency', async () => {
+        const { findExpiringSubscriptions } = await import('../src/lib/notifications/reminder-dispatcher.ts')
+        assert.equal(typeof findExpiringSubscriptions, 'function')
+
+        const nowIso = '2026-12-23T09:00:00.000Z'
+        const matches = findExpiringSubscriptions(
+            [
+                // Valid matches (exact 7, 3, 1 + fractional ceil cases + bucket progression)
+                { id: 'active-7d', status: 'active', expires_at: '2026-12-30T09:00:00.000Z', last_reminded_bucket: null },
+                { id: 'trial-7d-ceil', status: 'trial', expires_at: '2026-12-29T21:00:00.000Z', last_reminded_bucket: undefined },
+                { id: 'active-3d', status: 'active', expires_at: '2026-12-26T09:00:00.000Z', last_reminded_bucket: 7 },
+                { id: 'trial-1d', status: 'trial', expires_at: '2026-12-24T09:00:00.000Z', last_reminded_bucket: 3 },
+                { id: 'active-1d-soon', status: 'active', expires_at: '2026-12-23T12:00:00.000Z', last_reminded_bucket: null },
+
+                // Already reminded for the same bucket (idempotent skip)
+                { id: 'dup-7d', status: 'active', expires_at: '2026-12-30T09:00:00.000Z', last_reminded_bucket: 7 },
+                { id: 'dup-3d', status: 'trial', expires_at: '2026-12-26T09:00:00.000Z', last_reminded_bucket: 3 },
+                { id: 'dup-1d', status: 'active', expires_at: '2026-12-24T09:00:00.000Z', last_reminded_bucket: 1 },
+
+                // Excluded statuses
+                { id: 'suspended-3d', status: 'suspended', expires_at: '2026-12-26T09:00:00.000Z', last_reminded_bucket: null },
+                { id: 'expired-1d', status: 'expired', expires_at: '2026-12-24T09:00:00.000Z', last_reminded_bucket: null },
+                { id: 'grace-1d', status: 'grace_read_only', expires_at: '2026-12-24T09:00:00.000Z', last_reminded_bucket: null },
+
+                // Excluded non-target days, null, invalid, and already expired
+                { id: 'active-10d', status: 'active', expires_at: '2027-01-02T09:00:00.000Z', last_reminded_bucket: null },
+                { id: 'active-5d', status: 'active', expires_at: '2026-12-28T09:00:00.000Z', last_reminded_bucket: null },
+                { id: 'active-2d', status: 'active', expires_at: '2026-12-25T09:00:00.000Z', last_reminded_bucket: null },
+                { id: 'null-expiry', status: 'active', expires_at: null, last_reminded_bucket: null },
+                { id: 'bad-expiry', status: 'active', expires_at: 'not-a-timestamp', last_reminded_bucket: null },
+                { id: 'at-expiry', status: 'active', expires_at: nowIso, last_reminded_bucket: null },
+                { id: 'past-expiry', status: 'active', expires_at: '2026-12-22T09:00:00.000Z', last_reminded_bucket: null },
+            ],
+            nowIso,
+        )
+
+        assert.deepEqual(matches, [
+            { id: 'active-7d', bucket: 7 },
+            { id: 'trial-7d-ceil', bucket: 7 },
+            { id: 'active-3d', bucket: 3 },
+            { id: 'trial-1d', bucket: 1 },
+            { id: 'active-1d-soon', bucket: 1 },
+        ])
+
+        assert.deepEqual(findExpiringSubscriptions(null, nowIso), [])
+        assert.deepEqual(findExpiringSubscriptions(undefined, nowIso), [])
+        assert.throws(() => findExpiringSubscriptions([], 'invalid-date'), RangeError)
+    })
+
+    it('should extend /api/cron/reminders with idempotent expiry tracking and aggregate-only output', () => {
+        const route = readRepoFile('src/app/api/cron/reminders/route.ts')
+        assert.match(route, /findExpiringSubscriptions\(/)
+        assert.match(route, /\.from\('clinic_subscriptions'\)/)
+        assert.match(route, /\.in\('status',\s*\['active',\s*'trial'\]\)/)
+        assert.match(route, /\.not\('expires_at',\s*'is',\s*null\)/)
+        assert.match(route, /last_reminded_bucket/)
+        assert.match(route, /last_reminded_at/)
+        assert.match(route, /last_reminded_bucket\.is\.null,last_reminded_bucket\.neq\.\$\{bucket\}/)
+        assert.match(route, /expiringSubscriptionsFound/)
+        // Graceful handling when clinic_subscriptions query fails (e.g. migration not yet applied)
+        assert.match(route, /cron_subscription_expiry_query_failed/)
+        assert.match(route, /cron_subscription_expiry_update_failed/)
+        // Zero PHI / zero emails / zero raw DB error messages
+        assert.doesNotMatch(route, /full_name/)
+        assert.doesNotMatch(route, /\bphone\b/)
+        assert.doesNotMatch(route, /\bemail\b/)
+        assert.doesNotMatch(route, /\.message\b/)
+        assert.doesNotMatch(route, /clinic_name|contact_whatsapp/)
+    })
+})

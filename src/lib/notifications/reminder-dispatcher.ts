@@ -33,8 +33,25 @@ export interface ReminderDispatcher {
     dispatch(batch: DueReminderBatch): Promise<ReminderDispatchResult>
 }
 
+export type SubscriptionReminderBucket = 7 | 3 | 1
+
+export interface SubscriptionExpiryCandidate {
+    id: string
+    status: string
+    expires_at: string | null
+    last_reminded_bucket?: number | null
+}
+
+export interface ExpiringSubscriptionMatch {
+    id: string
+    bucket: SubscriptionReminderBucket
+}
+
 const BEARER_PREFIX = 'Bearer '
+const MS_PER_DAY = 86_400_000
 const EXCLUDED_APPOINTMENT_STATUSES = new Set(['cancelled', 'no-show', 'completed'])
+const REMINDABLE_SUBSCRIPTION_STATUSES = new Set(['active', 'trial'])
+const EXPIRY_REMINDER_BUCKETS = new Set<number>([7, 3, 1])
 
 function toUtcDateString(value: string): string | null {
     const parsed = new Date(value)
@@ -122,6 +139,42 @@ export function chunkIds<T>(items: readonly T[], size: number): T[][] {
         chunks.push(items.slice(i, i + size))
     }
     return chunks
+}
+
+/**
+ * Matches active/trial subscriptions expiring in exactly 7, 3, or 1 ceil days.
+ * Skips rows already reminded for the matching bucket so repeat cron runs are idempotent.
+ */
+export function findExpiringSubscriptions(
+    subs: readonly SubscriptionExpiryCandidate[] | null | undefined,
+    nowIso: string
+): ExpiringSubscriptionMatch[] {
+    const nowMs = Date.parse(nowIso)
+    if (!Number.isFinite(nowMs)) {
+        throw new RangeError('nowIso must be a valid ISO timestamp')
+    }
+
+    const matches: ExpiringSubscriptionMatch[] = []
+    for (const sub of subs ?? []) {
+        if (!REMINDABLE_SUBSCRIPTION_STATUSES.has(sub.status)) continue
+        if (!sub.expires_at) continue
+
+        const expiresMs = Date.parse(sub.expires_at)
+        if (!Number.isFinite(expiresMs)) continue
+
+        const diffMs = expiresMs - nowMs
+        if (diffMs <= 0) continue
+
+        const daysRemaining = Math.ceil(diffMs / MS_PER_DAY)
+        if (!EXPIRY_REMINDER_BUCKETS.has(daysRemaining)) continue
+
+        const bucket = daysRemaining as SubscriptionReminderBucket
+        if (sub.last_reminded_bucket === bucket) continue
+
+        matches.push({ id: sub.id, bucket })
+    }
+
+    return matches
 }
 
 /** Default no-op dispatcher until an outbound WhatsApp/SMS/email provider is configured. */

@@ -9,12 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - 2026-12-23
 
+### ✨ Phase 4 Complete — SaaS Growth, Direct UPI/UTR Payments, Licensing & Expiry Reminders
+- **SaaS Schema & Atomic Approval RPC (`20261241_phase4_saas_subscriptions_and_licenses.sql`):** Added `subscription_plans` (3 seeded tiers), `subscription_coupons` (`service_role`-only), `clinic_subscriptions`, `subscription_orders` (normalized unique UTR partial index blocking replay), `clinic_licenses`, and `service_role`-only `approve_subscription_order_atomic` RPC with row locking, coupon cap checks, and expiry stacking.
+- **ECDSA P-256 Licensing & GST Policy:** Added `src/lib/licensing/ecdsa-license.ts` (deterministic canonicalization, native `node:crypto` ECDSA P-256 sign/verify, `LicenseVerifier` adapter), `src/lib/licensing/subscription-policy.ts` (18% GST pricing math, coupon clamping, 7-day read-only grace mode evaluator), and `src/lib/licensing/subscription-schema.ts`.
+- **Public Pricing & FAQ (`/#pricing`, `/pricing`, `/faq`):** Added `PricingSection` with interval filters, GST transparency, honest coupon note, and WhatsApp-linked CTAs; registered `/pricing` and `/faq` in `PUBLIC_INFO_PAGES`; added `src/lib/faq-data.ts` with 6 categories and XSS-safe `FAQPage` JSON-LD.
+- **Clinic Subscription & Activation UI (`/settings/subscription`):** Added `src/actions/subscriptions.ts`, `SubscriptionManager`, and dashboard `SubscriptionBanner` supporting server-priced orders, UTR submission, ECDSA key activation (with downgrade & suspended guards), license transfer requests, and read-only grace prompts.
+- **Platform Operator Approval Console (`/admin/subscriptions`):** Added `src/lib/auth/platform-admin.ts` (fail-closed verified-email allowlist), `src/actions/platform-admin.ts`, and `SubscriptionAdminClient` for approving orders (signing ECDSA keys atomically), rejecting orders, and revoking licenses.
+- **Subscription Expiry Reminders (`7/3/1` Days):** Extended `src/lib/notifications/reminder-dispatcher.ts` (`findExpiringSubscriptions`) and `src/app/api/cron/reminders/route.ts` to scan active/trial subscriptions expiring in `7`, `3`, or `1` days, mark `last_reminded_bucket` + `last_reminded_at` idempotently in chunks, degrade cleanly if `clinic_subscriptions` is unavailable, and report `expiringSubscriptionsFound` (zero PHI / zero emails).
+
 ### ✨ Phase 3 Complete — Revenue, Inventory, ANC & Custom Form Builder
 - **Atomic Ops RPCs & RLS (`20261240_phase3_ops_rpcs_and_rls.sql`):** Aligned `payments`, `patient_packages`, `insurance_claims`, and `inventory_movements` RLS with `20261238`, attached cross-tenant FK triggers, and added `record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, and `record_inventory_movement_atomic` RPCs.
 - **Revenue Operations (`/billing`, `/billing/[id]`):** Added `src/actions/revenue-ops.ts`, `src/lib/billing/revenue-ops-schema.ts`, `PaymentsPanel`, `PackagesPanel`, and `InsuranceClaimsPanel` with RBAC gating and surfaced query errors.
 - **Append-Only Inventory Ledger (`/medicines`):** Added `src/actions/inventory-ledger.ts`, `src/lib/inventory/ledger-schema.ts`, and `InventoryLedgerPanel` backed by atomic stock updates.
 - **OB/GYN ANC Follow-Up Visits (`/patients/[id]`):** Added `src/actions/anc-visits.ts`, `src/lib/clinical/anc-schema.ts`, and lazy-loading `AncVisitsPanel` inside `PatientClinicalRecords`.
 - **Custom Form Builder & Encounter Runtime Rendering (`/settings`, `/encounters`):** Added `src/lib/forms/custom-form-schema.ts`, `src/actions/custom-forms.ts`, and `CustomFormsBuilder` under `/settings`, and wired active `encounter`-scoped custom forms into `EncounterWorkspaceClient` via `DynamicFieldRenderer` with prototype-pollution-safe storage under `specialty_data.custom_forms[formId]`.
+
+### ✨ Phase 2 Complete — Production Operations, Cron Automation & Smoke Tests
+- **Reminder Cron (`/api/cron/reminders`):** Added constant-time SHA-256 `CRON_SECRET` auth (`verifyCronBearerToken`), `buildDueReminderBatch`, chunked idempotent recall marking, `vercel.json` daily cron schedule, and aggregate-only JSON output.
+- **PHI-Scrubbed Error Tracking & Smoke Tests:** Added `src/instrumentation.ts`, `sentry.client.config.ts`, `sentry.server.config.ts` wired to `sentryBeforeSendPhiScrubber`, middleware CSP DSN origin parsing, and Playwright smoke tests (`e2e/smoke.spec.ts`, `playwright.config.ts`).
+
+### ✨ Phase 1 Complete — Core Clinical Wiring & Docs Sync
+- **Clinical Records & ICD-10 Search:** Added `IcdCodeSearch` (`code_catalog` lookup) inside `/encounters` and wired `PatientClinicalRecords` on `/patients/[id]` (dental charting, immunizations, pregnancy tracking, printable medical certificates, and specialist referrals).
 
 ---
 
