@@ -128,6 +128,7 @@ describe('adaptive clinical, billing, and print views', () => {
         const portal = readRepoFile('src/components/portal/PatientPortalClient.tsx')
         assert.match(portal, /href="\/"/)
         assert.match(portal, /Back to Home/)
+        assert.match(portal, /dark:hover:text-teal-300/)
         assert.equal((portal.match(/\{backHomeLink\}/g) ?? []).length, 2)
     })
 })

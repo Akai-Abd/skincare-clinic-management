@@ -143,7 +143,7 @@ export function PatientPortalClient() {
     const backHomeLink = (
         <Link
             href="/"
-            className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-teal-500/10 hover:text-teal-600 dark:hover:bg-white/5 dark:hover:text-teal-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
         >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to Home
