@@ -80,6 +80,7 @@ interface ClinicDetailClientProps {
     canManage: boolean
     canDelete: boolean
     canViewBilling: boolean
+    canViewAudit: boolean
 }
 
 const PRESET_TAGS = [
@@ -214,6 +215,7 @@ export function ClinicDetailClient({
     canManage,
     canDelete,
     canViewBilling,
+    canViewAudit,
 }: ClinicDetailClientProps) {
     const router = useRouter()
     const [data, setData] = useState<AdminClinicDetailDTO>(initialData)
@@ -335,7 +337,11 @@ export function ClinicDetailClient({
             setExtendOpen(false)
             setExtendReason('')
             const refreshed = await getAdminClinicDetail(clinic.id)
-            if (refreshed.success) setData(refreshed.data)
+            if (refreshed.success) {
+                setData(refreshed.data)
+            } else {
+                toast.warning('Subscription updated, but refreshing clinic details failed. Click Refresh to reload.')
+            }
         })
     }
 
@@ -355,7 +361,11 @@ export function ClinicDetailClient({
             setStatusOpen(false)
             setStatusReason('')
             const refreshed = await getAdminClinicDetail(clinic.id)
-            if (refreshed.success) setData(refreshed.data)
+            if (refreshed.success) {
+                setData(refreshed.data)
+            } else {
+                toast.warning('Status updated, but refreshing clinic details failed. Click Refresh to reload.')
+            }
         })
     }
 
@@ -398,6 +408,7 @@ export function ClinicDetailClient({
             precheck.hasValidSlug &&
             precheck.clinicSlug &&
             !precheck.immutableCheckIncomplete &&
+            !precheck.hasImmutableRecords &&
             confirmSlug.trim() === precheck.clinicSlug &&
             offboardReason.trim().length >= 5 &&
             (precheck.patientCount === 0 || allowWithPatients),
@@ -685,7 +696,7 @@ export function ClinicDetailClient({
                                             <div className="flex items-center justify-between gap-2">
                                                 <span className="text-xs text-muted-foreground">Last Reminder</span>
                                                 <span className="text-foreground">
-                                                    {subscription.lastRemindedBucket
+                                                    {subscription.lastRemindedBucket !== null
                                                         ? `${subscription.lastRemindedBucket}d (${formatDate(subscription.lastRemindedAt)})`
                                                         : 'None'}
                                                 </span>
@@ -1067,6 +1078,13 @@ export function ClinicDetailClient({
 
                 {/* Audit Log Tab */}
                 <TabsContent value="audit">
+                    {!canViewAudit ? (
+                        <Card>
+                            <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                                Viewing the clinic audit log requires the audit read permission.
+                            </CardContent>
+                        </Card>
+                    ) : (
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-base">
@@ -1116,6 +1134,7 @@ export function ClinicDetailClient({
                             )}
                         </CardContent>
                     </Card>
+                    )}
                 </TabsContent>
 
                 {/* Operator Notes Tab */}
@@ -1273,7 +1292,7 @@ export function ClinicDetailClient({
                         Danger Zone — Safe Offboarding
                     </CardTitle>
                     <CardDescription>
-                        Permanently removes this clinic and orphan owner auth accounts after pre-check verification and step-up MFA (AAL2 if enabled).
+                        Permanently removes this clinic and orphan owner auth accounts after pre-check verification and step-up MFA (AAL2 required).
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -1380,6 +1399,14 @@ export function ClinicDetailClient({
 
                                     {precheck.hasValidSlug && precheck.clinicSlug && !precheck.immutableCheckIncomplete && (
                                         <form onSubmit={handleOffboardSubmit} className="space-y-3 border-t border-red-200 pt-3 dark:border-red-500/30">
+                                            {precheck.hasImmutableRecords && (
+                                                <div
+                                                    role="alert"
+                                                    className="rounded-md border border-red-300 bg-red-100/80 px-3 py-2 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-950/60 dark:text-red-200"
+                                                >
+                                                    Immutable clinical, consent, or inventory records block automated deletion. Archive or handle legally retained records before offboarding.
+                                                </div>
+                                            )}
                                             <div className="space-y-1.5">
                                                 <Label htmlFor="offboard-confirm-slug">
                                                     Type <span className="font-mono font-semibold">{precheck.clinicSlug}</span> to confirm
@@ -1410,7 +1437,7 @@ export function ClinicDetailClient({
                                             )}
 
                                             <div className="space-y-1.5">
-                                                <Label htmlFor="offboard-reason">Reason (audited)</Label>
+                                                <Label htmlFor="offboard-reason">Reason (length audited)</Label>
                                                 <Textarea
                                                     id="offboard-reason"
                                                     value={offboardReason}

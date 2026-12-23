@@ -61,6 +61,7 @@ export default async function AdminClinicDetailPage({ params }: AdminClinicDetai
     const canManage = resolveAdminRolePermission(admin.role, 'clinics:manage')
     const canDelete = resolveAdminRolePermission(admin.role, 'clinics:delete')
     const canViewBilling = resolveAdminRolePermission(admin.role, 'subscriptions:read')
+    const canViewAudit = resolveAdminRolePermission(admin.role, 'audit:read')
 
     return (
         <ClinicDetailClient
@@ -68,6 +69,7 @@ export default async function AdminClinicDetailPage({ params }: AdminClinicDetai
             canManage={canManage}
             canDelete={canDelete}
             canViewBilling={canViewBilling}
+            canViewAudit={canViewAudit}
         />
     )
 }

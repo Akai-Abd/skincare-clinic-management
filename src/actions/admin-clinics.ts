@@ -355,6 +355,7 @@ export async function getAdminClinicDetail(
     const validClinicId = parsedId.data
     const { serviceSupabase, role } = guard.context
     const canViewBilling = resolveAdminRolePermission(role, 'subscriptions:read')
+    const canViewAudit = resolveAdminRolePermission(role, 'audit:read')
     const nowMs = Date.now()
     const warnings: string[] = []
 
@@ -452,12 +453,14 @@ export async function getAdminClinicDetail(
                   .order('issued_at', { ascending: false })
                   .limit(LICENSES_LIMIT)
             : Promise.resolve({ data: [], error: null }),
-        serviceSupabase
-            .from('audit_logs')
-            .select('id, action, resource_type, resource_id, metadata, created_at')
-            .eq('clinic_id', validClinicId)
-            .order('created_at', { ascending: false })
-            .limit(AUDIT_LIMIT),
+        canViewAudit
+            ? serviceSupabase
+                  .from('audit_logs')
+                  .select('id, action, resource_type, resource_id, metadata, created_at')
+                  .eq('clinic_id', validClinicId)
+                  .order('created_at', { ascending: false })
+                  .limit(AUDIT_LIMIT)
+            : Promise.resolve({ data: [], error: null }),
         serviceSupabase
             .from('admin_clinic_notes')
             .select('id, clinic_id, author_email, note, tags, created_at')
@@ -1021,7 +1024,7 @@ export async function getClinicOffboardPrecheck(
             .from('consent_forms')
             .select('id', { count: 'exact', head: true })
             .eq('clinic_id', validClinicId)
-            .not('signed_at', 'is', null),
+            .or('status.eq.signed,signed_at.not.is.null'),
         serviceSupabase
             .from('encounter_addenda')
             .select('id', { count: 'exact', head: true })
