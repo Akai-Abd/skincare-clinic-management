@@ -176,3 +176,92 @@ describe('cron reminder route, middleware, vercel.json, and env contracts', () =
         assert.match(envExample, /SUPABASE_SERVICE_ROLE_KEY=/)
     })
 })
+
+describe('Sentry PHI-scrubbed configuration and Playwright smoke contracts', () => {
+    it('should guard sentry.client.config.ts on NEXT_PUBLIC_SENTRY_DSN and scrub events without default PII', () => {
+        const src = read('sentry.client.config.ts')
+        assert.match(src, /process\.env\.NEXT_PUBLIC_SENTRY_DSN/)
+        assert.match(src, /if\s*\(\s*dsn\s*\)\s*\{[\s\S]*Sentry\.init\(/)
+        assert.match(src, /sentryBeforeSendPhiScrubber/)
+        assert.match(src, /beforeSend:\s*\([^)]*\)\s*=>[\s\S]*sentryBeforeSendPhiScrubber\(/)
+        assert.match(src, /dataCollection:\s*\{/)
+        assert.match(src, /userInfo:\s*false/)
+        assert.match(src, /cookies:\s*false/)
+        assert.match(src, /httpHeaders:\s*false/)
+        assert.match(src, /httpBodies:\s*\[\]/)
+        assert.match(src, /urlQueryParams:\s*false/)
+        assert.match(src, /databaseQueryData:\s*false/)
+        assert.match(src, /stackFrameVariables:\s*false/)
+        assert.doesNotMatch(src, /sendDefaultPii:\s*true/)
+        assert.doesNotMatch(src, /\bas\s+any\b|:\s*any\b/)
+    })
+
+    it('should guard sentry.server.config.ts on SENTRY_DSN or NEXT_PUBLIC_SENTRY_DSN and scrub events without default PII', () => {
+        const src = read('sentry.server.config.ts')
+        assert.match(src, /process\.env\.SENTRY_DSN\s*\|\|\s*process\.env\.NEXT_PUBLIC_SENTRY_DSN/)
+        assert.match(src, /if\s*\(\s*dsn\s*\)\s*\{[\s\S]*Sentry\.init\(/)
+        assert.match(src, /sentryBeforeSendPhiScrubber/)
+        assert.match(src, /beforeSend:\s*\([^)]*\)\s*=>[\s\S]*sentryBeforeSendPhiScrubber\(/)
+        assert.match(src, /dataCollection:\s*\{/)
+        assert.match(src, /userInfo:\s*false/)
+        assert.match(src, /cookies:\s*false/)
+        assert.match(src, /httpHeaders:\s*false/)
+        assert.match(src, /httpBodies:\s*\[\]/)
+        assert.match(src, /urlQueryParams:\s*false/)
+        assert.match(src, /databaseQueryData:\s*false/)
+        assert.match(src, /stackFrameVariables:\s*false/)
+        assert.doesNotMatch(src, /sendDefaultPii:\s*true/)
+        assert.doesNotMatch(src, /\bas\s+any\b|:\s*any\b/)
+    })
+
+    it('should conditionally import sentry.server.config only on nodejs runtime when DSN is set in src/instrumentation.ts', () => {
+        const src = read('src/instrumentation.ts')
+        assert.match(src, /export\s+async\s+function\s+register\s*\(\)/)
+        assert.match(src, /process\.env\.NEXT_RUNTIME\s*===\s*['"]nodejs['"]/)
+        assert.match(src, /process\.env\.SENTRY_DSN/)
+        assert.match(src, /process\.env\.NEXT_PUBLIC_SENTRY_DSN/)
+        assert.match(src, /import\(['"]\.\.\/sentry\.server\.config['"]\)/)
+    })
+
+    it('should safely parse NEXT_PUBLIC_SENTRY_DSN origin in middleware CSP without adding wildcard origins', () => {
+        const src = read('src/lib/supabase/middleware.ts')
+        assert.match(src, /process\.env\.NEXT_PUBLIC_SENTRY_DSN/)
+        assert.match(src, /try\s*\{[\s\S]*new URL\([\s\S]*\.origin[\s\S]*\}\s*catch/)
+        assert.match(src, /sentryOrigin/)
+        assert.doesNotMatch(src, /['"]\*['"]/)
+        assert.doesNotMatch(src, /https:\/\/\*(?!\.supabase\.co)/)
+        assert.doesNotMatch(src, /wss:\/\/\*(?!\.supabase\.co)/)
+        assert.doesNotMatch(src, /sentry\.io/)
+    })
+
+    it('should declare @sentry/nextjs, @playwright/test, and test:e2e script in package.json', () => {
+        const pkg = JSON.parse(read('package.json')) as {
+            scripts?: Record<string, string>
+            dependencies?: Record<string, string>
+            devDependencies?: Record<string, string>
+        }
+        assert.ok(pkg.dependencies?.['@sentry/nextjs'], 'Expected @sentry/nextjs in dependencies')
+        assert.ok(pkg.devDependencies?.['@playwright/test'], 'Expected @playwright/test in devDependencies')
+        assert.equal(pkg.scripts?.['test:e2e'], 'playwright test')
+    })
+
+    it('should configure Playwright baseURL and Chromium project in playwright.config.ts', () => {
+        const src = read('playwright.config.ts')
+        assert.match(src, /process\.env\.BASE_URL\s*\|\|\s*['"]http:\/\/localhost:3000['"]/)
+        assert.match(src, /chromium/i)
+    })
+
+    it('should cover public smoke routes and env-gated authenticated checks in e2e/smoke.spec.ts', () => {
+        const src = read('e2e/smoke.spec.ts')
+        assert.match(src, /page\.goto\(['"]\/['"]\)/)
+        assert.match(src, /page\.goto\(['"]\/login['"]\)/)
+        assert.match(src, /\/api\/health/)
+        assert.match(src, /\/rx\/verify\/INVALID/)
+        assert.match(src, /process\.env\.E2E_EMAIL/)
+        assert.match(src, /process\.env\.E2E_PASSWORD/)
+        assert.match(src, /test\.skip\(/)
+        assert.match(src, /\/dashboard/)
+        assert.match(src, /\/encounters/)
+        assert.match(src, /\/billing/)
+    })
+})

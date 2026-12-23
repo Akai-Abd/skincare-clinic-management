@@ -2,16 +2,20 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { PUBLIC_INFO_PATHS } from '@/lib/public-pages'
 
+function parseOrigin(value: string | undefined): string {
+    if (!value) return ''
+    try {
+        const parsed = new URL(value)
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return ''
+        return parsed.origin === 'null' ? '' : parsed.origin
+    } catch {
+        return ''
+    }
+}
+
 function buildContentSecurityPolicy(): string {
-    const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL
-        ? (() => {
-              try {
-                  return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin
-              } catch {
-                  return ''
-              }
-          })()
-        : ''
+    const supabaseOrigin = parseOrigin(process.env.NEXT_PUBLIC_SUPABASE_URL)
+    const sentryOrigin = parseOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN)
     const isDev = process.env.NODE_ENV !== 'production'
     const scriptSrc = [
         "'self'",
@@ -24,6 +28,7 @@ function buildContentSecurityPolicy(): string {
         'https://*.supabase.co',
         'wss://*.supabase.co',
         ...(supabaseOrigin ? [supabaseOrigin, supabaseOrigin.replace(/^http/, 'ws')] : []),
+        ...(sentryOrigin ? [sentryOrigin] : []),
         'https://vitals.vercel-insights.com',
     ].join(' ')
     return [
