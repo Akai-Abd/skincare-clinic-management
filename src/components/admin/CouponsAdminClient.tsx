@@ -1,14 +1,27 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { Loader2, Pencil, Plus } from 'lucide-react'
+import { useRef, useState, useTransition } from 'react'
+import { AlertTriangle, History, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+    deleteAdminCoupon,
+    listAdminCouponRedemptions,
     listAdminCoupons,
     toggleAdminCouponActive,
     upsertAdminCoupon,
     type AdminCouponDTO,
+    type AdminCouponRedemptionDTO,
 } from '@/actions/saas-admin'
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -80,12 +93,99 @@ function formatDate(iso: string | null): string {
     }).format(new Date(iso))
 }
 
+function formatMoney(amount: number, currency: string): string {
+    const locale = currency === 'INR' ? 'en-IN' : 'en-US'
+    try {
+        return new Intl.NumberFormat(locale, {
+            style: 'currency',
+            currency,
+            maximumFractionDigits: 2,
+        }).format(amount)
+    } catch {
+        return `${currency} ${amount.toFixed(2)}`
+    }
+}
+
+function canDeleteCoupon(coupon: AdminCouponDTO): boolean {
+    return coupon.redemptionsCount === 0 && coupon.orderCount === 0
+}
+
+function getDeleteCouponDisabledReason(coupon: AdminCouponDTO): string | undefined {
+    if (coupon.orderCount === null) {
+        return 'Order usage counts are currently unavailable; deletion is disabled for safety.'
+    }
+    if (coupon.redemptionsCount > 0 || coupon.orderCount > 0) {
+        return `Cannot delete: ${coupon.redemptionsCount} redemption(s) and ${coupon.orderCount} order(s) reference this coupon. Disable it instead.`
+    }
+    return undefined
+}
+
 export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdminClientProps) {
     const [coupons, setCoupons] = useState<AdminCouponDTO[]>(initialCoupons)
     const [error, setError] = useState<string | null>(initialError ?? null)
     const [dialogOpen, setDialogOpen] = useState(false)
     const [form, setForm] = useState<CouponFormState>(EMPTY_COUPON)
+    const [couponPendingDelete, setCouponPendingDelete] = useState<AdminCouponDTO | null>(null)
+    const [redemptionsCoupon, setRedemptionsCoupon] = useState<AdminCouponDTO | null>(null)
+    const [redemptions, setRedemptions] = useState<AdminCouponRedemptionDTO[]>([])
+    const [redemptionsTruncated, setRedemptionsTruncated] = useState(false)
+    const [redemptionsLoading, setRedemptionsLoading] = useState(false)
+    const [redemptionsError, setRedemptionsError] = useState<string | null>(null)
     const [isPending, startTransition] = useTransition()
+    const redemptionsRequestRef = useRef(0)
+
+    const countsError = coupons.find((coupon) => Boolean(coupon.countsError))?.countsError ?? null
+
+    const openRedemptions = (coupon: AdminCouponDTO) => {
+        const requestId = redemptionsRequestRef.current + 1
+        redemptionsRequestRef.current = requestId
+        setRedemptionsCoupon(coupon)
+        setRedemptions([])
+        setRedemptionsTruncated(false)
+        setRedemptionsError(null)
+        setRedemptionsLoading(true)
+        void listAdminCouponRedemptions(coupon.id)
+            .then((res) => {
+                if (redemptionsRequestRef.current !== requestId) return
+                if (!res.success) {
+                    setRedemptionsError(res.error)
+                    return
+                }
+                setRedemptions(res.data.redemptions)
+                setRedemptionsTruncated(res.data.truncated)
+            })
+            .catch(() => {
+                if (redemptionsRequestRef.current !== requestId) return
+                setRedemptionsError('Unable to load redemption history right now.')
+            })
+            .finally(() => {
+                if (redemptionsRequestRef.current !== requestId) return
+                setRedemptionsLoading(false)
+            })
+    }
+
+    const handleConfirmDelete = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault()
+        if (!couponPendingDelete || isPending) return
+        const target = couponPendingDelete
+        startTransition(async () => {
+            const res = await deleteAdminCoupon(target.id)
+            if (!res.success) {
+                toast.error(res.error)
+                setCouponPendingDelete(null)
+                return
+            }
+            toast.success(`Deleted coupon ${target.code}`)
+            setCouponPendingDelete(null)
+            const refreshed = await listAdminCoupons()
+            if (refreshed.success) {
+                setCoupons(refreshed.data)
+                setError(null)
+            } else {
+                setCoupons((prev) => prev.filter((item) => item.id !== target.id))
+            }
+        })
+    }
 
     const openCreate = () => {
         setForm(EMPTY_COUPON)
@@ -159,6 +259,13 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                 </div>
             )}
 
+            {countsError && (
+                <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{countsError}</span>
+                </div>
+            )}
+
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -204,7 +311,14 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                             )}
                                         </TableCell>
                                         <TableCell className="text-sm text-foreground">
-                                            {coupon.redemptionsCount} / {coupon.maxRedemptions ?? '∞'}
+                                            <div>
+                                                {coupon.redemptionsCount} / {coupon.maxRedemptions ?? '∞'}
+                                            </div>
+                                            <div className="text-[11px] text-muted-foreground">
+                                                {coupon.orderCount === null
+                                                    ? 'Orders unavailable'
+                                                    : `${coupon.orderCount} order${coupon.orderCount === 1 ? '' : 's'}`}
+                                            </div>
                                         </TableCell>
                                         <TableCell className="text-xs text-muted-foreground">
                                             {formatDate(coupon.validFrom)} → {formatDate(coupon.validUntil)}
@@ -218,10 +332,31 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                             />
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            <Button size="sm" variant="outline" onClick={() => openEdit(coupon)}>
-                                                <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                                                Edit
-                                            </Button>
+                                            <div className="inline-flex items-center justify-end gap-2">
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => openRedemptions(coupon)}
+                                                >
+                                                    <History className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                    Redemptions
+                                                </Button>
+                                                <Button size="sm" variant="outline" onClick={() => openEdit(coupon)}>
+                                                    <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                    Edit
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={isPending || !canDeleteCoupon(coupon)}
+                                                    title={getDeleteCouponDisabledReason(coupon)}
+                                                    aria-label={`Delete coupon ${coupon.code}`}
+                                                    onClick={() => setCouponPendingDelete(coupon)}
+                                                    className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -341,6 +476,128 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <Dialog
+                open={redemptionsCoupon !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        redemptionsRequestRef.current += 1
+                        setRedemptionsCoupon(null)
+                    }
+                }}
+            >
+                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Redemptions for{' '}
+                            <span className="font-mono">{redemptionsCoupon?.code}</span>
+                        </DialogTitle>
+                        <DialogDescription>
+                            Subscription orders referencing this coupon (payment UTRs are omitted for privacy).
+                        </DialogDescription>
+                    </DialogHeader>
+                    {redemptionsTruncated && (
+                        <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                            Showing the most recent 1,000 orders referencing this coupon.
+                        </div>
+                    )}
+                    {redemptionsLoading ? (
+                        <div className="flex items-center justify-center py-10 text-sm text-muted-foreground">
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                            Loading redemptions...
+                        </div>
+                    ) : redemptionsError ? (
+                        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
+                            {redemptionsError}
+                        </div>
+                    ) : redemptions.length === 0 ? (
+                        <p className="py-10 text-center text-sm text-muted-foreground">
+                            No orders have used this coupon yet.
+                        </p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Order</TableHead>
+                                        <TableHead>Clinic</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead className="text-right">Base</TableHead>
+                                        <TableHead className="text-right">Discount</TableHead>
+                                        <TableHead className="text-right">Total</TableHead>
+                                        <TableHead>Date</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {redemptions.map((item) => (
+                                        <TableRow key={item.orderId}>
+                                            <TableCell className="font-mono text-xs text-foreground">
+                                                {item.orderNumber}
+                                            </TableCell>
+                                            <TableCell className="text-sm text-foreground">
+                                                {item.clinicName}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant="outline" className="whitespace-nowrap">
+                                                    {item.status}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
+                                                {formatMoney(item.baseAmount, item.currency)}
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums text-xs text-emerald-700 dark:text-emerald-400">
+                                                -{formatMoney(item.discountAmount, item.currency)}
+                                            </TableCell>
+                                            <TableCell className="text-right tabular-nums text-xs font-medium text-foreground">
+                                                {formatMoney(item.totalAmount, item.currency)}
+                                            </TableCell>
+                                            <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                                {formatDate(item.createdAt)}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setRedemptionsCoupon(null)}>
+                            Close
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog
+                open={couponPendingDelete !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isPending) setCouponPendingDelete(null)
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete unused coupon?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This permanently deletes coupon{' '}
+                            <span className="font-mono font-medium text-foreground">
+                                {couponPendingDelete?.code}
+                            </span>
+                            . Only coupons with zero redemptions and zero linked orders can be deleted.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            disabled={isPending}
+                            onClick={handleConfirmDelete}
+                            className="bg-red-600 text-white hover:bg-red-700"
+                        >
+                            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                            Delete Coupon
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     )
 }

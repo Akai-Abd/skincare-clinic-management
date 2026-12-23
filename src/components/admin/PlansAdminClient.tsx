@@ -1,9 +1,24 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Loader2, Pencil, Plus } from 'lucide-react'
+import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { listAdminPlans, upsertAdminPlan, type AdminPlanDTO } from '@/actions/saas-admin'
+import {
+    deleteAdminPlan,
+    listAdminPlans,
+    upsertAdminPlan,
+    type AdminPlanDTO,
+} from '@/actions/saas-admin'
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -104,21 +119,84 @@ function toFormState(plan: AdminPlanDTO): PlanFormState {
     }
 }
 
+function hasSensitivePlanChanges(plan: AdminPlanDTO | null, form: PlanFormState): boolean {
+    if (!plan) return false
+    return (
+        form.billingInterval !== plan.billingInterval ||
+        Number(form.durationDays) !== plan.durationDays ||
+        Number(form.basePrice) !== plan.basePrice ||
+        form.currency.trim().toUpperCase() !== plan.currency.trim().toUpperCase() ||
+        Number(form.gstPercent) !== plan.gstPercent ||
+        Number(form.maxProviders) !== plan.maxProviders ||
+        Number(form.maxStaff) !== plan.maxStaff ||
+        Number(form.maxLocations) !== plan.maxLocations ||
+        Number(form.maxSpecialties) !== plan.maxSpecialties ||
+        Number(form.maxTransfers) !== plan.maxTransfers
+    )
+}
+
+function canDeletePlan(plan: AdminPlanDTO): boolean {
+    return plan.totalSubscriptionCount === 0 && plan.orderCount === 0
+}
+
+function getDeletePlanDisabledReason(plan: AdminPlanDTO): string | undefined {
+    if (plan.totalSubscriptionCount === null || plan.orderCount === null) {
+        return 'Usage counts are currently unavailable; deletion is disabled for safety.'
+    }
+    if (plan.totalSubscriptionCount > 0 || plan.orderCount > 0) {
+        return `Cannot delete: ${plan.totalSubscriptionCount} subscription(s) and ${plan.orderCount} order(s) reference this plan. Hide it instead.`
+    }
+    return undefined
+}
+
 export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClientProps) {
     const [plans, setPlans] = useState<AdminPlanDTO[]>(initialPlans)
     const [error, setError] = useState<string | null>(initialError ?? null)
     const [dialogOpen, setDialogOpen] = useState(false)
+    const [editingPlan, setEditingPlan] = useState<AdminPlanDTO | null>(null)
+    const [planPendingDelete, setPlanPendingDelete] = useState<AdminPlanDTO | null>(null)
     const [form, setForm] = useState<PlanFormState>(EMPTY_PLAN_FORM)
     const [isPending, startTransition] = useTransition()
 
+    const countsError = plans.find((plan) => Boolean(plan.countsError))?.countsError ?? null
+    const showSubscriberWarning =
+        editingPlan !== null &&
+        (editingPlan.subscriberCount ?? 0) > 0 &&
+        hasSensitivePlanChanges(editingPlan, form)
+
     const openCreate = () => {
+        setEditingPlan(null)
         setForm(EMPTY_PLAN_FORM)
         setDialogOpen(true)
     }
 
     const openEdit = (plan: AdminPlanDTO) => {
+        setEditingPlan(plan)
         setForm(toFormState(plan))
         setDialogOpen(true)
+    }
+
+    const handleConfirmDelete = (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.preventDefault()
+        if (!planPendingDelete || isPending) return
+        const target = planPendingDelete
+        startTransition(async () => {
+            const res = await deleteAdminPlan(target.id)
+            if (!res.success) {
+                toast.error(res.error)
+                setPlanPendingDelete(null)
+                return
+            }
+            toast.success(`Deleted plan "${target.name}"`)
+            setPlanPendingDelete(null)
+            const refreshed = await listAdminPlans()
+            if (refreshed.success) {
+                setPlans(refreshed.data)
+                setError(null)
+            } else {
+                setPlans((prev) => prev.filter((item) => item.id !== target.id))
+            }
+        })
     }
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -173,6 +251,13 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                 </div>
             )}
 
+            {countsError && (
+                <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{countsError}</span>
+                </div>
+            )}
+
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -198,6 +283,7 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                     <TableHead>Plan</TableHead>
                                     <TableHead>Pricing</TableHead>
                                     <TableHead>Quotas</TableHead>
+                                    <TableHead>Subscribers</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead className="text-right">Action</TableHead>
                                 </TableRow>
@@ -228,6 +314,29 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                             {plan.maxProviders} providers · {plan.maxStaff} staff · {plan.maxLocations} locs · {plan.maxTransfers} transfers
                                         </TableCell>
                                         <TableCell>
+                                            {plan.subscriberCount === null ? (
+                                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                                    Unavailable
+                                                </Badge>
+                                            ) : (
+                                                <Badge
+                                                    variant="outline"
+                                                    className={
+                                                        plan.subscriberCount > 0
+                                                            ? 'border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300'
+                                                            : 'border-border bg-muted text-muted-foreground'
+                                                    }
+                                                >
+                                                    {plan.subscriberCount} active
+                                                </Badge>
+                                            )}
+                                            <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                                {plan.orderCount === null
+                                                    ? 'Orders unavailable'
+                                                    : `${plan.orderCount} order${plan.orderCount === 1 ? '' : 's'}`}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
                                             <Badge
                                                 variant="outline"
                                                 className={
@@ -240,10 +349,23 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            <Button size="sm" variant="outline" onClick={() => openEdit(plan)}>
-                                                <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                                                Edit
-                                            </Button>
+                                            <div className="inline-flex items-center justify-end gap-2">
+                                                <Button size="sm" variant="outline" onClick={() => openEdit(plan)}>
+                                                    <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                    Edit
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={isPending || !canDeletePlan(plan)}
+                                                    title={getDeletePlanDisabledReason(plan)}
+                                                    aria-label={`Delete plan ${plan.name}`}
+                                                    onClick={() => setPlanPendingDelete(plan)}
+                                                    className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))}
@@ -253,13 +375,43 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                 </CardContent>
             </Card>
 
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <Dialog
+                open={dialogOpen}
+                onOpenChange={(open) => {
+                    setDialogOpen(open)
+                    if (!open) setEditingPlan(null)
+                }}
+            >
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle>{form.id ? 'Edit Subscription Plan' : 'Create Subscription Plan'}</DialogTitle>
-                        <DialogDescription>All fields are validated server-side before saving.</DialogDescription>
+                        <DialogDescription>
+                            All fields are validated server-side before saving.
+                            {editingPlan && editingPlan.subscriberCount !== null && (
+                                <>
+                                    {' '}
+                                    Currently {editingPlan.subscriberCount} active/trial/grace subscriber
+                                    {editingPlan.subscriberCount === 1 ? '' : 's'} on this plan.
+                                </>
+                            )}
+                        </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleSubmit} className="space-y-4">
+                        {showSubscriberWarning && editingPlan && (
+                            <div
+                                role="alert"
+                                className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200"
+                            >
+                                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span>
+                                    <strong>Active subscribers affected:</strong>{' '}
+                                    {editingPlan.subscriberCount} clinic
+                                    {editingPlan.subscriberCount === 1 ? '' : 's'} currently hold this plan.
+                                    Changes to price, duration, GST, or quotas apply immediately to new/renewal
+                                    checkouts and quota enforcement.
+                                </span>
+                            </div>
+                        )}
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="plan-name">Name</Label>
@@ -434,6 +586,36 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                     </form>
                 </DialogContent>
             </Dialog>
+
+            <AlertDialog
+                open={planPendingDelete !== null}
+                onOpenChange={(open) => {
+                    if (!open && !isPending) setPlanPendingDelete(null)
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Delete unused plan?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This permanently deletes{' '}
+                            <span className="font-medium text-foreground">{planPendingDelete?.name}</span>{' '}
+                            (<span className="font-mono text-xs">{planPendingDelete?.slug}</span>). Only plans
+                            with zero subscriptions and zero orders can be deleted.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            disabled={isPending}
+                            onClick={handleConfirmDelete}
+                            className="bg-red-600 text-white hover:bg-red-700"
+                        >
+                            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+                            Delete Plan
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     )
 }

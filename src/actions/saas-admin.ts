@@ -670,6 +670,10 @@ export interface AdminPlanDTO {
     isHighlighted: boolean
     isActive: boolean
     sortOrder: number
+    subscriberCount: number | null
+    totalSubscriptionCount: number | null
+    orderCount: number | null
+    countsError?: string | null
 }
 
 export interface ListAdminClinicsParams {
@@ -1268,39 +1272,193 @@ export async function listAdminPlans(): Promise<ActionResult<AdminPlanDTO[]>> {
     if (!guard.ok) return { success: false, error: guard.error }
     const { serviceSupabase } = guard.context
 
-    const { data, error } = await serviceSupabase
-        .from('subscription_plans')
-        .select('*')
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true })
+    const [plansRes, subsRes, ordersRes] = await Promise.all([
+        serviceSupabase
+            .from('subscription_plans')
+            .select('*')
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: true }),
+        fetchAllRows<{ plan_id: string; status: string }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('clinic_subscriptions')
+                    .select('plan_id, status')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+        fetchAllRows<{ plan_id: string }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('subscription_orders')
+                    .select('plan_id')
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+    ])
 
-    if (error) {
-        logSaasAdminError('admin_plans_list_failed', error.code)
+    if (plansRes.error) {
+        logSaasAdminError('admin_plans_list_failed', plansRes.error.code)
         return { success: false, error: 'Failed to load subscription plans' }
     }
 
-    const plans: AdminPlanDTO[] = (data ?? []).map((row) => ({
-        id: String(row.id),
-        slug: String(row.slug),
-        name: String(row.name),
-        description: String(row.description ?? ''),
-        billingInterval: String(row.billing_interval) as AdminPlanDTO['billingInterval'],
-        durationDays: toNumber(row.duration_days, 30),
-        basePrice: toNumber(row.base_price),
-        currency: String(row.currency ?? 'INR'),
-        gstPercent: toNumber(row.gst_percent, 18),
-        features: toStringArray(row.features),
-        maxProviders: toNumber(row.max_providers, 1),
-        maxStaff: toNumber(row.max_staff, 1),
-        maxLocations: toNumber(row.max_locations, 1),
-        maxSpecialties: toNumber(row.max_specialties, 1),
-        maxTransfers: toNumber(row.max_transfers, 1),
-        isHighlighted: Boolean(row.is_highlighted),
-        isActive: Boolean(row.is_active),
-        sortOrder: toNumber(row.sort_order, 0),
-    }))
+    const subsUnavailable = Boolean(subsRes.error) || subsRes.truncated
+    const ordersUnavailable = Boolean(ordersRes.error) || ordersRes.truncated
+    if (subsRes.error) {
+        logSaasAdminError('admin_plans_subs_count_failed', subsRes.error.code)
+    } else if (subsRes.truncated) {
+        logSaasAdminError('admin_plans_subs_count_truncated', null)
+    }
+    if (ordersRes.error) {
+        logSaasAdminError('admin_plans_orders_count_failed', ordersRes.error.code)
+    } else if (ordersRes.truncated) {
+        logSaasAdminError('admin_plans_orders_count_truncated', null)
+    }
+
+    const countErrorMessages: string[] = []
+    if (subsUnavailable) countErrorMessages.push('subscriber counts unavailable')
+    if (ordersUnavailable) countErrorMessages.push('order counts unavailable')
+    const countsError =
+        countErrorMessages.length > 0
+            ? `Unable to verify exact plan usage (${countErrorMessages.join(', ')}); plan deletion is temporarily disabled.`
+            : null
+
+    const activeSubsByPlan = new Map<string, number>()
+    const totalSubsByPlan = new Map<string, number>()
+    if (!subsUnavailable) {
+        for (const row of subsRes.data) {
+            const planId = String(row.plan_id)
+            totalSubsByPlan.set(planId, (totalSubsByPlan.get(planId) ?? 0) + 1)
+            const status = String(row.status ?? '')
+            if (status === 'active' || status === 'trial' || status === 'grace_read_only') {
+                activeSubsByPlan.set(planId, (activeSubsByPlan.get(planId) ?? 0) + 1)
+            }
+        }
+    }
+
+    const ordersByPlan = new Map<string, number>()
+    if (!ordersUnavailable) {
+        for (const row of ordersRes.data) {
+            const planId = String(row.plan_id)
+            ordersByPlan.set(planId, (ordersByPlan.get(planId) ?? 0) + 1)
+        }
+    }
+
+    const plans: AdminPlanDTO[] = (plansRes.data ?? []).map((row) => {
+        const id = String(row.id)
+        return {
+            id,
+            slug: String(row.slug),
+            name: String(row.name),
+            description: String(row.description ?? ''),
+            billingInterval: String(row.billing_interval) as AdminPlanDTO['billingInterval'],
+            durationDays: toNumber(row.duration_days, 30),
+            basePrice: toNumber(row.base_price),
+            currency: String(row.currency ?? 'INR'),
+            gstPercent: toNumber(row.gst_percent, 18),
+            features: toStringArray(row.features),
+            maxProviders: toNumber(row.max_providers, 1),
+            maxStaff: toNumber(row.max_staff, 1),
+            maxLocations: toNumber(row.max_locations, 1),
+            maxSpecialties: toNumber(row.max_specialties, 1),
+            maxTransfers: toNumber(row.max_transfers, 1),
+            isHighlighted: Boolean(row.is_highlighted),
+            isActive: Boolean(row.is_active),
+            sortOrder: toNumber(row.sort_order, 0),
+            subscriberCount: subsUnavailable ? null : (activeSubsByPlan.get(id) ?? 0),
+            totalSubscriptionCount: subsUnavailable ? null : (totalSubsByPlan.get(id) ?? 0),
+            orderCount: ordersUnavailable ? null : (ordersByPlan.get(id) ?? 0),
+            countsError,
+        }
+    })
 
     return { success: true, data: plans }
+}
+
+export async function deleteAdminPlan(planId: string): Promise<ActionResult<{ id: string }>> {
+    const guard = await requirePlatformAdminAction('plans:manage')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsedId = uuidSchema.safeParse(planId)
+    if (!parsedId.success) {
+        return { success: false, error: 'Invalid plan ID' }
+    }
+
+    const { serviceSupabase, userId, email } = guard.context
+    const [planRes, subsCountRes, ordersCountRes] = await Promise.all([
+        serviceSupabase
+            .from('subscription_plans')
+            .select('id, slug')
+            .eq('id', parsedId.data)
+            .maybeSingle(),
+        serviceSupabase
+            .from('clinic_subscriptions')
+            .select('id', { count: 'exact', head: true })
+            .eq('plan_id', parsedId.data),
+        serviceSupabase
+            .from('subscription_orders')
+            .select('id', { count: 'exact', head: true })
+            .eq('plan_id', parsedId.data),
+    ])
+
+    if (planRes.error) {
+        logSaasAdminError('admin_plan_delete_lookup_failed', planRes.error.code)
+        return { success: false, error: 'Failed to verify plan before deleting' }
+    }
+    if (!planRes.data) {
+        return { success: false, error: 'Subscription plan was not found' }
+    }
+    if (subsCountRes.error || subsCountRes.count === null) {
+        logSaasAdminError('admin_plan_delete_subs_count_failed', subsCountRes.error?.code)
+        return { success: false, error: 'Unable to verify plan subscribers before deletion' }
+    }
+    if (ordersCountRes.error || ordersCountRes.count === null) {
+        logSaasAdminError('admin_plan_delete_orders_count_failed', ordersCountRes.error?.code)
+        return { success: false, error: 'Unable to verify plan orders before deletion' }
+    }
+    if (subsCountRes.count > 0 || ordersCountRes.count > 0) {
+        return {
+            success: false,
+            error: `Cannot delete plan while ${subsCountRes.count} subscription(s) and ${ordersCountRes.count} order(s) reference it. Hide the plan instead.`,
+        }
+    }
+
+    const { data: deleted, error: deleteError } = await serviceSupabase
+        .from('subscription_plans')
+        .delete()
+        .eq('id', parsedId.data)
+        .select('id')
+        .maybeSingle()
+
+    if (deleteError) {
+        logSaasAdminError('admin_plan_delete_failed', deleteError.code)
+        return {
+            success: false,
+            error:
+                deleteError.code === '23503'
+                    ? 'Cannot delete plan because subscriptions or orders still reference it.'
+                    : 'Failed to delete subscription plan',
+        }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Subscription plan was already removed' }
+    }
+
+    await logAuditEvent(serviceSupabase, {
+        clinicId: null,
+        actorUserId: userId,
+        action: 'delete',
+        resourceType: 'subscription_plan',
+        resourceId: String(deleted.id),
+        metadata: {
+            actor_email: email,
+            plan_slug: String(planRes.data.slug),
+        },
+    })
+
+    revalidateAdminPaths()
+    return { success: true, data: { id: String(deleted.id) } }
 }
 
 export async function upsertAdminPlan(
@@ -1394,6 +1552,8 @@ export interface AdminCouponDTO {
     discountValue: number
     maxRedemptions: number | null
     redemptionsCount: number
+    orderCount: number | null
+    countsError?: string | null
     minBaseAmount: number
     validFrom: string | null
     validUntil: string | null
@@ -1401,37 +1561,239 @@ export interface AdminCouponDTO {
     createdAt: string
 }
 
+export interface AdminCouponRedemptionDTO {
+    orderId: string
+    orderNumber: string
+    clinicId: string
+    clinicName: string
+    status: string
+    baseAmount: number
+    discountAmount: number
+    totalAmount: number
+    currency: string
+    createdAt: string
+}
+
+export interface AdminCouponRedemptionsResult {
+    redemptions: AdminCouponRedemptionDTO[]
+    truncated: boolean
+}
+
 export async function listAdminCoupons(): Promise<ActionResult<AdminCouponDTO[]>> {
     const guard = await requirePlatformAdminAction('coupons:manage')
     if (!guard.ok) return { success: false, error: guard.error }
     const { serviceSupabase } = guard.context
 
-    const { data, error } = await serviceSupabase
-        .from('subscription_coupons')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(100)
+    const [couponsRes, ordersRes] = await Promise.all([
+        serviceSupabase
+            .from('subscription_coupons')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .limit(100),
+        fetchAllRows<{ coupon_id: string | null }>(
+            (from, to) =>
+                serviceSupabase
+                    .from('subscription_orders')
+                    .select('coupon_id')
+                    .not('coupon_id', 'is', null)
+                    .order('id', { ascending: true })
+                    .range(from, to),
+            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
+        ),
+    ])
 
-    if (error) {
-        logSaasAdminError('admin_coupons_list_failed', error.code)
+    if (couponsRes.error) {
+        logSaasAdminError('admin_coupons_list_failed', couponsRes.error.code)
         return { success: false, error: 'Failed to load coupons' }
     }
 
-    const coupons: AdminCouponDTO[] = (data ?? []).map((row) => ({
-        id: String(row.id),
-        code: String(row.code),
-        discountType: row.discount_type === 'percent' ? 'percent' : 'flat',
-        discountValue: toNumber(row.discount_value),
-        maxRedemptions: row.max_redemptions === null || row.max_redemptions === undefined ? null : toNumber(row.max_redemptions),
-        redemptionsCount: toNumber(row.redemptions_count, 0),
-        minBaseAmount: toNumber(row.min_base_amount, 0),
-        validFrom: row.valid_from ? String(row.valid_from) : null,
-        validUntil: row.valid_until ? String(row.valid_until) : null,
-        isActive: Boolean(row.is_active),
-        createdAt: String(row.created_at),
-    }))
+    const ordersUnavailable = Boolean(ordersRes.error) || ordersRes.truncated
+    if (ordersRes.error) {
+        logSaasAdminError('admin_coupons_orders_count_failed', ordersRes.error.code)
+    } else if (ordersRes.truncated) {
+        logSaasAdminError('admin_coupons_orders_count_truncated', null)
+    }
+    const countsError = ordersUnavailable
+        ? 'Unable to verify exact coupon order usage; coupon deletion is temporarily disabled.'
+        : null
+
+    const ordersByCoupon = new Map<string, number>()
+    if (!ordersUnavailable) {
+        for (const row of ordersRes.data) {
+            if (!row.coupon_id) continue
+            const couponId = String(row.coupon_id)
+            ordersByCoupon.set(couponId, (ordersByCoupon.get(couponId) ?? 0) + 1)
+        }
+    }
+
+    const coupons: AdminCouponDTO[] = (couponsRes.data ?? []).map((row) => {
+        const id = String(row.id)
+        return {
+            id,
+            code: String(row.code),
+            discountType: row.discount_type === 'percent' ? 'percent' : 'flat',
+            discountValue: toNumber(row.discount_value),
+            maxRedemptions:
+                row.max_redemptions === null || row.max_redemptions === undefined
+                    ? null
+                    : toNumber(row.max_redemptions),
+            redemptionsCount: toNumber(row.redemptions_count, 0),
+            orderCount: ordersUnavailable ? null : (ordersByCoupon.get(id) ?? 0),
+            countsError,
+            minBaseAmount: toNumber(row.min_base_amount, 0),
+            validFrom: row.valid_from ? String(row.valid_from) : null,
+            validUntil: row.valid_until ? String(row.valid_until) : null,
+            isActive: Boolean(row.is_active),
+            createdAt: String(row.created_at),
+        }
+    })
 
     return { success: true, data: coupons }
+}
+
+export async function listAdminCouponRedemptions(
+    couponId: string,
+): Promise<ActionResult<AdminCouponRedemptionsResult>> {
+    const guard = await requirePlatformAdminAction('coupons:manage')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsedId = uuidSchema.safeParse(couponId)
+    if (!parsedId.success) {
+        return { success: false, error: 'Invalid coupon ID' }
+    }
+
+    const { serviceSupabase } = guard.context
+    const ordersRes = await fetchAllRows<{
+        id: string
+        order_number: string | null
+        clinic_id: string
+        status: string | null
+        base_amount: number | string | null
+        discount_amount: number | string | null
+        total_amount: number | string | null
+        currency: string | null
+        created_at: string
+    }>(
+        (from, to) =>
+            serviceSupabase
+                .from('subscription_orders')
+                .select(
+                    'id, order_number, clinic_id, status, base_amount, discount_amount, total_amount, currency, created_at',
+                )
+                .eq('coupon_id', parsedId.data)
+                .order('created_at', { ascending: false })
+                .order('id', { ascending: true })
+                .range(from, to),
+        { pageSize: 200, maxRows: 1_000 },
+    )
+
+    if (ordersRes.error) {
+        logSaasAdminError('admin_coupon_redemptions_failed', ordersRes.error.code)
+        return { success: false, error: 'Failed to load coupon redemption history' }
+    }
+
+    const clinicIds = ordersRes.data
+        .map((row) => String(row.clinic_id))
+        .filter((id) => id.trim().length > 0)
+    const clinicNameById = await fetchClinicNamesMap(serviceSupabase, clinicIds)
+
+    const redemptions: AdminCouponRedemptionDTO[] = ordersRes.data.map((row) => {
+        const clinicId = String(row.clinic_id)
+        return {
+            orderId: String(row.id),
+            orderNumber: String(row.order_number ?? ''),
+            clinicId,
+            clinicName: clinicNameById.get(clinicId) ?? 'Clinic',
+            status: String(row.status ?? 'pending_payment'),
+            baseAmount: toNumber(row.base_amount),
+            discountAmount: toNumber(row.discount_amount),
+            totalAmount: toNumber(row.total_amount),
+            currency: String(row.currency ?? 'INR'),
+            createdAt: String(row.created_at),
+        }
+    })
+
+    return {
+        success: true,
+        data: {
+            redemptions,
+            truncated: ordersRes.truncated,
+        },
+    }
+}
+
+export async function deleteAdminCoupon(couponId: string): Promise<ActionResult<{ id: string }>> {
+    const guard = await requirePlatformAdminAction('coupons:manage')
+    if (!guard.ok) return { success: false, error: guard.error }
+
+    const parsedId = uuidSchema.safeParse(couponId)
+    if (!parsedId.success) {
+        return { success: false, error: 'Invalid coupon ID' }
+    }
+
+    const { serviceSupabase, userId, email } = guard.context
+    const [couponRes, ordersCountRes] = await Promise.all([
+        serviceSupabase
+            .from('subscription_coupons')
+            .select('id, code, redemptions_count')
+            .eq('id', parsedId.data)
+            .maybeSingle(),
+        serviceSupabase
+            .from('subscription_orders')
+            .select('id', { count: 'exact', head: true })
+            .eq('coupon_id', parsedId.data),
+    ])
+
+    if (couponRes.error) {
+        logSaasAdminError('admin_coupon_delete_lookup_failed', couponRes.error.code)
+        return { success: false, error: 'Failed to verify coupon before deleting' }
+    }
+    if (!couponRes.data) {
+        return { success: false, error: 'Coupon was not found' }
+    }
+    if (ordersCountRes.error || ordersCountRes.count === null) {
+        logSaasAdminError('admin_coupon_delete_orders_count_failed', ordersCountRes.error?.code)
+        return { success: false, error: 'Unable to verify coupon orders before deletion' }
+    }
+
+    const redemptionsCount = toNumber(couponRes.data.redemptions_count, 0)
+    if (redemptionsCount > 0 || ordersCountRes.count > 0) {
+        return {
+            success: false,
+            error: `Cannot delete coupon with ${redemptionsCount} redemption(s) and ${ordersCountRes.count} order(s). Disable it instead.`,
+        }
+    }
+
+    const { data: deleted, error: deleteError } = await serviceSupabase
+        .from('subscription_coupons')
+        .delete()
+        .eq('id', parsedId.data)
+        .eq('redemptions_count', 0)
+        .select('id')
+        .maybeSingle()
+
+    if (deleteError) {
+        logSaasAdminError('admin_coupon_delete_failed', deleteError.code)
+        return { success: false, error: 'Failed to delete coupon' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Coupon could not be deleted (it may have just been redeemed)' }
+    }
+
+    await logAuditEvent(serviceSupabase, {
+        clinicId: null,
+        actorUserId: userId,
+        action: 'delete',
+        resourceType: 'subscription_coupon',
+        resourceId: String(deleted.id),
+        metadata: {
+            actor_email: email,
+            coupon_code: String(couponRes.data.code),
+        },
+    })
+
+    revalidateAdminPaths()
+    return { success: true, data: { id: String(deleted.id) } }
 }
 
 export async function upsertAdminCoupon(
