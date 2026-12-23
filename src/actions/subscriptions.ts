@@ -7,11 +7,14 @@ import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
 import {
+    createKeyringLicenseVerifier,
     createLocalLicenseVerifier,
     generateInstallationId,
     parseLicenseToken,
+    type LicenseVerificationKeyEntry,
     type LicenseVerifier,
 } from '@/lib/licensing/ecdsa-license'
+import { isMissingRelationError } from '@/lib/auth/admin-query-helpers'
 import {
     calculateOrderPricing,
     evaluateSubscriptionAccess,
@@ -43,6 +46,7 @@ import { buildWhatsAppLink, normalizeDialCode } from '@/lib/whatsapp'
 const TRIAL_INIT_DAYS = 14
 const ORDERS_LIMIT = 50
 const LICENSES_LIMIT = 25
+const DEFAULT_LICENSE_KEY_ID = 'dpro-key-1'
 
 function getServiceSupabase(): SupabaseClient | null {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
@@ -79,6 +83,76 @@ function resolveLicenseVerifier():
     }
     const publicKeyPem = normalizePemEnv(process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM)
     return { ok: true, verifier: createLocalLicenseVerifier(publicKeyPem) }
+}
+
+function isValidKeyStatus(value: unknown): value is 'active' | 'retiring' | 'retired' {
+    return value === 'active' || value === 'retiring' || value === 'retired'
+}
+
+/**
+ * Loads the DB `license_signing_keys` keyring (including explicitly `retired` entries
+ * so env fallback can never resurrect a retired key_id), merges env
+ * `LICENSE_SIGNING_PUBLIC_KEY_PEM` when its key_id is absent from DB, and returns a
+ * rotation-aware verifier. Gracefully skips when the table is not yet migrated.
+ */
+async function resolveLicenseVerifierWithKeyring(
+    serviceSupabase: SupabaseClient,
+): Promise<{ ok: true; verifier: LicenseVerifier } | { ok: false; error: string }> {
+    const base = resolveLicenseVerifier()
+    if (!base.ok) {
+        return base
+    }
+
+    const envPublicKeyPem = normalizePemEnv(process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM)
+    const envKeyId = process.env.LICENSE_KEY_ID?.trim() || DEFAULT_LICENSE_KEY_ID
+
+    const keyring: LicenseVerificationKeyEntry[] = []
+    const seenKeyIds = new Set<string>()
+    let dbReadSucceeded = false
+
+    try {
+        const { data, error } = await serviceSupabase
+            .from('license_signing_keys')
+            .select('key_id, public_key_pem, status')
+            .in('status', ['active', 'retiring', 'retired'])
+
+        if (error) {
+            if (!isMissingRelationError(error)) {
+                logSubError('license_keyring_load_failed', error.code)
+            }
+        } else {
+            dbReadSucceeded = true
+            for (const row of data ?? []) {
+                const keyId = typeof row.key_id === 'string' ? row.key_id.trim() : ''
+                const publicKeyPem =
+                    typeof row.public_key_pem === 'string' ? normalizePemEnv(row.public_key_pem) : ''
+                const status = isValidKeyStatus(row.status) ? row.status : null
+                if (!keyId || !status) continue
+                seenKeyIds.add(keyId)
+                keyring.push({
+                    keyId,
+                    publicKeyPem,
+                    status,
+                })
+            }
+        }
+    } catch {
+        logSubError('license_keyring_load_exception')
+    }
+
+    if (envPublicKeyPem && !seenKeyIds.has(envKeyId)) {
+        keyring.push({
+            keyId: envKeyId,
+            publicKeyPem: envPublicKeyPem,
+            status: 'active',
+        })
+    }
+
+    if (keyring.length === 0 && !dbReadSucceeded) {
+        return base
+    }
+
+    return { ok: true, verifier: createKeyringLicenseVerifier(keyring) }
 }
 
 function getUpiConfig(): UpiConfigDTO {
@@ -717,14 +791,19 @@ export async function activateLicenseKey(raw: ActivateLicenseKeyInput) {
         }
     }
 
-    const verifierResolution = resolveLicenseVerifier()
-    if (!verifierResolution.ok) {
-        return { success: false as const, error: verifierResolution.error }
+    const baseVerifierResolution = resolveLicenseVerifier()
+    if (!baseVerifierResolution.ok) {
+        return { success: false as const, error: baseVerifierResolution.error }
     }
 
     const serviceSupabase = getServiceSupabase()
     if (!serviceSupabase) {
         return { success: false as const, error: 'License activation is temporarily unavailable' }
+    }
+
+    const verifierResolution = await resolveLicenseVerifierWithKeyring(serviceSupabase)
+    if (!verifierResolution.ok) {
+        return { success: false as const, error: verifierResolution.error }
     }
 
     const { data: subscription, error: subError } = await serviceSupabase
