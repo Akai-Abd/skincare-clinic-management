@@ -42,7 +42,7 @@ flowchart TB
         Comp["Compliance Utilities\n(Audit Logger, PHI Scrubber, Rate Limiter)"]
     end
 
-    subgraph Data["Supabase PostgreSQL 17 (45 RLS Tables + 16 RPCs)"]
+    subgraph Data["Supabase PostgreSQL 17 (45 RLS Tables + 19 RPCs)"]
         Tenant["Multi-Tenant Core\n(clinics, locations, memberships, invites)"]
         EHR["Universal Core EHR\n(encounters, vitals, allergies, ICD-10, orders)"]
         Ext["Specialty & Ops Tables\n(odontogram, vaccines, ANC, payments, tokens)"]
@@ -96,7 +96,7 @@ flowchart TB
 
 ## 4. Security, Privacy & Compliance Readiness
 
-- **Row Level Security:** Enabled on **45/45** unique tables across the 22 migrations in Supabase (`ap-south-1`, Mumbai).
+- **Row Level Security:** Enabled on **45/45** unique tables across the 23 migrations in Supabase (`ap-south-1`, Mumbai).
 - **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`) with patient clinic ownership checks, `upsert: false`, and upload audit logging.
 - **Immutable & Append-Only Records:** Append-only `audit_logs` (mutation trigger blocked; `20261236` permits only the `auth.users` `ON DELETE SET NULL` FK cascade to anonymize `actor_user_id` after user deletion), signed `encounters` (corrections only via append-only `encounter_addenda`), append-only `inventory_movements`, and immutable signed `consent_forms`.
 - **Hardened Access Control & Anti-Escalation:**
@@ -104,9 +104,9 @@ flowchart TB
   - `trg_prevent_self_clinic_invitation` and TOCTOU-hardened `accept_clinic_invitation` (`FOR UPDATE` + `ROW_COUNT` check) block non-owner self-promotion and concurrent suspension races.
   - `encounters.confidential_notes` is protected by revoked direct `SELECT` + guarded `get_encounter_confidential_notes` RPC.
   - `mark_invoice_paid_atomic` rejects `cancelled`/`void`/`refunded` invoices on both `status` and `payment_status`, and avoids duplicate audit logs for already-paid invoices.
-- **16 Database RPCs (Least-Privilege):**
+- **19 Database RPCs (Least-Privilege):**
   - *Public tokenized (rate-limited):* `get_public_clinic_for_booking`, `get_public_booked_slots`, `create_public_booking`, `get_public_consent_by_token`, `submit_public_consent_by_token`, `verify_prescription_code`.
-  - *Authenticated-only (`anon` revoked):* `accept_clinic_invitation`, `create_clinic_and_onboard`, `create_appointment_atomic`, `reschedule_appointment_atomic`, `create_prescription_atomic`, `create_invoice_atomic`, `mark_invoice_paid_atomic`, `get_encounter_confidential_notes`, `link_patient_portal_user`.
+  - *Authenticated-only (`anon` revoked):* `accept_clinic_invitation`, `create_clinic_and_onboard`, `create_appointment_atomic`, `reschedule_appointment_atomic`, `create_prescription_atomic`, `create_invoice_atomic`, `mark_invoice_paid_atomic`, `record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, `record_inventory_movement_atomic`, `get_encounter_confidential_notes`, `link_patient_portal_user`.
   - *Service-role-only (`PUBLIC`/`anon`/`authenticated` revoked):* `admin_delete_clinic_and_owner` (fails closed when patient records exist unless `p_allow_with_patients => true`).
 - **Clinical Safety & Error Hygiene:** Fail-closed allergy verification (`fetchActivePatientAllergies` in `src/lib/clinical/allergies.ts`) blocks prescription and treatment-medicine saves on database lookup errors; all Server Actions sanitize errors (regression-tested so raw `error.message` never leaks); invalid times are rejected by `findOverlappingAppointment`.
 - **Edge Headers, Setup Guard, Rate Limiting & Error Scrubbing:**
@@ -114,9 +114,8 @@ flowchart TB
   - `/setup` returns `404` in production unless `ALLOW_PUBLIC_SETUP === 'true'`.
   - Upstash / Vercel `KV_REST_API_*` fixed-window limiter (with in-memory fallback) and `sentryBeforeSendPhiScrubber` (redacts emails, phones, names, clinical notes/content/reasons, allergies, license/tax IDs, medicine names, base64 signatures, and scrubs `Error` fields).
 
-### Implementation Status: UI-Wired vs Library-Ready
-- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, ICD-10 `code_catalog` diagnosis search (`IcdCodeSearch` in `/encounters`), Patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker, printable medical certificates with verification codes, and specialist referrals), PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public landing page (`/`) & 7 legal/info/guide pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, and audit logging.
-- **Library-Ready / Schema-Ready:** `sentryBeforeSendPhiScrubber` (pass to Sentry SDK when `SENTRY_DSN` is enabled), plus DB schema & actions for `packages`/`patient_packages`, `insurance_claims`, `inventory_movements` ledger UI, `anc_visits` UI, and `custom_form_definitions` builder UI.
+### Implementation Status: UI-Wired (Phases 1–3 Complete)
+- **UI-Wired:** Clinic onboarding (including `SUPPORTED_DIAL_CODES` + custom dial code validation), RBAC team invites & role editing, encounter draft/sign/addenda, ICD-10 `code_catalog` diagnosis search (`IcdCodeSearch` in `/encounters`), Patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker with lazy-loading **ANC follow-up visits**, printable medical certificates with verification codes, and specialist referrals), PHQ-9/GAD-7 with Q9 safety alert, fail-closed drug-allergy checks across prescriptions & treatment medicines, medicine & treatment CRUD with validation, **split invoice payments, treatment packages & insurance claims** (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), **Custom Form Builder** (`/settings` → Custom Forms tab) with runtime rendering inside encounters via `DynamicFieldRenderer`, atomic Rx + `/rx/verify/[code]` (with `rateLimited` state handling), public landing page (`/`) & 7 legal/info/guide pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`), public booking & remote consent, magic-link patient portal, treatment results gallery (`/results`), signed photo uploads, fixed-window rate limiting, authenticated reminder cron (`/api/cron/reminders`), PHI-scrubbed Sentry error tracking, and audit logging.
 
 > **Compliance Notice:** Legal compliance for **India DPDP Act 2023**, **GDPR**, or **US HIPAA** requires executing vendor DPAs/BAAs and enabling appropriate paid backup/password-security tiers (e.g., Supabase Pro PITR, Vercel Pro/Enterprise for commercial use).
 
@@ -144,14 +143,14 @@ flowchart TB
 
 ---
 
-## 6. Verification Baseline (v1.0.0)
+## 6. Verification Baseline (Phase 3 Complete)
 
 - **TypeScript:** `npx tsc --noEmit` — 0 errors
-- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 117/117 passed (34 suites across 9 test files)
+- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 163/163 passed (48 suites across 11 test files)
 - **Lint:** `npm run lint` — 0 errors
-- **Build:** `npm run build` — passed (exit 0; 60 `page.tsx`/`route.ts` files under `src/app/`)
-- **Database:** 22 ordered migrations (`20260101` → `20261239_backfill_missing_hardening.sql`), 45 RLS tables, and 16 granted RPCs
-- **CI:** `.github/workflows/db-integration.yml` runs all 22 migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
+- **Build:** `npm run build` — passed (exit 0; 62 `page.tsx`/`route.ts` files under `src/app/`)
+- **Database:** 23 ordered migrations (`20260101` → `20261240_phase3_ops_rpcs_and_rls.sql`), 45 RLS tables, and 19 granted RPCs
+- **CI:** `.github/workflows/db-integration.yml` runs all migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
 
 ---
 

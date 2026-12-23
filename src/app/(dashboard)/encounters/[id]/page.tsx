@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getActiveClinicContext } from '@/lib/auth/clinic-context'
 import { EncounterWorkspaceClient } from '@/components/encounters/EncounterWorkspaceClient'
+import { CUSTOM_FORM_LIMIT, type CustomFormDefinitionRecord } from '@/lib/forms/custom-form-schema'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 export const metadata: Metadata = { title: 'Encounter Details' }
@@ -31,7 +32,7 @@ export default async function EncounterDetailPage({
     }
     const supabase = await createClient()
 
-    const [{ data: encounter }, { data: patients }, { data: addenda }, confidentialResult] = await Promise.all([
+    const [{ data: encounter }, { data: patients }, { data: addenda }, confidentialResult, customFormsRes] = await Promise.all([
         supabase
             .from('encounters')
             .select('id, clinic_id, patient_id, doctor_id, appointment_id, location_id, specialty_key, visit_type, encounter_date, chief_complaint, history_of_present_illness, subjective, objective, assessment, plan, specialty_data, status, signed_at, signed_by, follow_up_date, follow_up_instructions, created_by, created_at, updated_at')
@@ -53,7 +54,21 @@ export default async function EncounterDetailPage({
         ctx.permissions.has('encounters:confidential')
             ? supabase.rpc('get_encounter_confidential_notes', { p_encounter_id: id })
             : Promise.resolve({ data: null, error: null }),
+        supabase
+            .from('custom_form_definitions')
+            .select('id, clinic_id, specialty_key, scope, title, fields, is_active, created_at, updated_at')
+            .eq('clinic_id', ctx.clinicId)
+            .eq('scope', 'encounter')
+            .eq('is_active', true)
+            .order('specialty_key', { ascending: true })
+            .order('title', { ascending: true })
+            .limit(CUSTOM_FORM_LIMIT),
     ])
+
+    const customFormsLoadError = customFormsRes.error ? 'Failed to load custom clinic forms.' : null
+    if (customFormsRes.error) {
+        console.error(JSON.stringify({ level: 'error', event: 'encounter_detail_custom_forms_fetch_failed', code: customFormsRes.error.code ?? null }))
+    }
 
     const confidentialLoadFailed = ctx.permissions.has('encounters:confidential') && Boolean(confidentialResult.error)
     if (confidentialLoadFailed) {
@@ -81,6 +96,8 @@ export default async function EncounterDetailPage({
             <EncounterWorkspaceClient
                 patients={patientList}
                 enabledSpecialties={ctx.specialtyKeys}
+                customForms={(customFormsRes.data ?? []) as CustomFormDefinitionRecord[]}
+                customFormsLoadError={customFormsLoadError}
                 canViewConfidential={ctx.permissions.has('encounters:confidential')}
                 confidentialLoadFailed={confidentialLoadFailed}
                 canSign={ctx.permissions.has('encounters:sign')}

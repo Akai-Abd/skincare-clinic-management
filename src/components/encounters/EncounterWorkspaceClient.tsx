@@ -22,19 +22,26 @@ import { SpecialtyWidgetHost } from '@/components/specialties/SpecialtyWidgetHos
 import { IcdCodeSearch } from '@/components/encounters/IcdCodeSearch'
 import { ALL_SPECIALTY_PACKS, getSpecialtyPack } from '@/lib/specialties/registry'
 import {
+    getCustomFormValues,
+    setCustomFormFieldValue,
+    type CustomFormDefinitionRecord,
+} from '@/lib/forms/custom-form-schema'
+import {
     createEncounter,
     updateEncounterDraft,
     signEncounter,
     addEncounterAddendum,
 } from '@/actions/encounters'
 import { toast } from 'sonner'
-import { CheckCircle2, FileBadge2, Loader2, Lock, Save, Send } from 'lucide-react'
+import { AlertCircle, CheckCircle2, FileBadge2, Loader2, Lock, Save, Send } from 'lucide-react'
 
 interface EncounterFormProps {
     patients: { id: string; full_name: string; patient_code?: string }[]
     initialPatientId?: string
     initialAppointmentId?: string
     enabledSpecialties: string[]
+    customForms?: CustomFormDefinitionRecord[]
+    customFormsLoadError?: string | null
     canViewConfidential: boolean
     confidentialLoadFailed?: boolean
     canSign: boolean
@@ -62,6 +69,8 @@ export function EncounterWorkspaceClient({
     initialPatientId = '',
     initialAppointmentId,
     enabledSpecialties,
+    customForms = [],
+    customFormsLoadError = null,
     canViewConfidential,
     confidentialLoadFailed = false,
     canSign,
@@ -102,6 +111,12 @@ export function EncounterWorkspaceClient({
         enabledSpecialties.length > 0
             ? ALL_SPECIALTY_PACKS.filter(p => enabledSpecialties.includes(p.key))
             : ALL_SPECIALTY_PACKS
+    const activeCustomForms = customForms.filter(
+        form =>
+            form.is_active &&
+            form.scope === 'encounter' &&
+            (form.specialty_key === specialtyKey || form.specialty_key === 'custom')
+    )
 
     async function handleSave() {
         if (!patientId) {
@@ -414,6 +429,35 @@ export function EncounterWorkspaceClient({
                             />
                         </CardContent>
                     </Card>
+                    {customFormsLoadError && (
+                        <div
+                            role="alert"
+                            className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+                        >
+                            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                            <span>{customFormsLoadError}</span>
+                        </div>
+                    )}
+                    {activeCustomForms.map(form => (
+                        <Card key={form.id}>
+                            <CardHeader>
+                                <CardTitle className="text-base">{form.title}</CardTitle>
+                                <CardDescription>
+                                    Custom clinic form ({form.specialty_key === 'custom' ? 'All specialties' : pack.shortLabel})
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <DynamicFieldRenderer
+                                    fields={form.fields}
+                                    values={getCustomFormValues(specialtyData, form.id)}
+                                    disabled={isLocked}
+                                    onChange={(k, v) =>
+                                        setSpecialtyData(prev => setCustomFormFieldValue(prev, form.id, k, v))
+                                    }
+                                />
+                            </CardContent>
+                        </Card>
+                    ))}
                 </TabsContent>
 
                 <TabsContent value="followup" className="mt-4">

@@ -38,6 +38,18 @@ import {
     pregnancyIdSchema,
     saveAncVisitSchema,
 } from '../src/lib/clinical/anc-schema.ts'
+import {
+    CUSTOM_FORM_FIELD_TYPES,
+    CUSTOM_FORM_LIMIT,
+    CUSTOM_FORM_SCOPES,
+    MAX_CUSTOM_FORM_FIELDS,
+    getCustomFormDefinitionsSchema,
+    getCustomFormValues,
+    isSafeFormKey,
+    saveCustomFormDefinitionSchema,
+    setCustomFormFieldValue,
+    toggleCustomFormActiveSchema,
+} from '../src/lib/forms/custom-form-schema.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -1121,5 +1133,308 @@ describe('Task 9: OB/GYN ANC visits schema, clinic scoping, RBAC, and lazy UI pa
             records,
             /<AncVisitsPanel[\s\S]*?pregnancyId=\{pregnancy\.id\}[\s\S]*?patientId=\{patientId\}[\s\S]*?canWriteEncounters=\{canWriteEncounters\}/
         )
+    })
+})
+
+describe('Task 10: Custom form builder schema hardening, RBAC, and encounter runtime rendering', () => {
+    const ACTION_PATH = 'src/actions/custom-forms.ts'
+    const BUILDER_PATH = 'src/components/settings/CustomFormsBuilder.tsx'
+    const SETTINGS_PAGE_PATH = 'src/app/(dashboard)/settings/page.tsx'
+    const ENCOUNTER_CLIENT_PATH = 'src/components/encounters/EncounterWorkspaceClient.tsx'
+    const ENCOUNTER_NEW_PATH = 'src/app/(dashboard)/encounters/new/page.tsx'
+    const ENCOUNTER_DETAIL_PATH = 'src/app/(dashboard)/encounters/[id]/page.tsx'
+
+    it('should validate field types, key safety, duplicate keys, select options, field cap, and safe value helpers', () => {
+        const VALID_UUID = '11111111-1111-4111-8111-111111111111'
+
+        assert.deepEqual(CUSTOM_FORM_FIELD_TYPES, [
+            'text',
+            'textarea',
+            'number',
+            'select',
+            'multiselect',
+            'date',
+            'checkbox',
+            'scale',
+        ])
+        assert.deepEqual(CUSTOM_FORM_SCOPES, ['patient', 'encounter'])
+        assert.equal(MAX_CUSTOM_FORM_FIELDS, 40)
+        assert.equal(CUSTOM_FORM_LIMIT, 100)
+
+        // isSafeFormKey
+        assert.equal(isSafeFormKey('pain_score'), true)
+        assert.equal(isSafeFormKey('a'), true)
+        assert.equal(isSafeFormKey('a' + '0'.repeat(49)), true)
+        for (const unsafe of ['__proto__', 'constructor', 'prototype', '', '1abc', 'UpperCase', 'bad-key', 'a' + '0'.repeat(50), 'a b']) {
+            assert.equal(isSafeFormKey(unsafe), false, `Expected key "${unsafe}" to be rejected`)
+        }
+
+        // Valid form definition across all supported DynamicFieldRenderer types
+        const parsedValid = saveCustomFormDefinitionSchema.safeParse({
+            title: '  Derm Follow-up Checklist  ',
+            specialty_key: 'dermatology',
+            scope: 'encounter',
+            is_active: true,
+            fields: [
+                { key: 'lesion_note', label: '  Lesion Note  ', type: 'text', required: true },
+                { key: 'details', label: 'Details', type: 'textarea' },
+                { key: 'area_cm2', label: 'Area', type: 'number', unit: 'cm²', min: 0, max: 500 },
+                { key: 'severity', label: 'Severity', type: 'select', options: [' Mild ', 'Moderate', 'Severe'] },
+                { key: 'sites', label: 'Sites', type: 'multiselect', options: ['Face', 'Scalp'] },
+                { key: 'onset_date', label: 'Onset Date', type: 'date' },
+                { key: 'biopsy_done', label: 'Biopsy Done', type: 'checkbox' },
+                { key: 'itch_scale', label: 'Itch Scale', type: 'scale', min: 0, max: 10 },
+            ],
+        })
+        assert.equal(parsedValid.success, true)
+        if (parsedValid.success) {
+            assert.equal(parsedValid.data.title, 'Derm Follow-up Checklist')
+            assert.equal(parsedValid.data.fields[0]?.label, 'Lesion Note')
+            assert.deepEqual(parsedValid.data.fields[3]?.options, ['Mild', 'Moderate', 'Severe'])
+        }
+
+        // Reject duplicate field keys
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'Dup Form',
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: [
+                    { key: 'notes', label: 'First', type: 'text' },
+                    { key: 'notes', label: 'Second', type: 'textarea' },
+                ],
+            }).success,
+            false
+        )
+
+        // Reject prototype-polluting / unsafe field keys
+        for (const badKey of ['__proto__', 'constructor', 'prototype', 'bad-key', '1field', 'BadCase']) {
+            assert.equal(
+                saveCustomFormDefinitionSchema.safeParse({
+                    title: 'Unsafe Key Form',
+                    specialty_key: 'custom',
+                    scope: 'encounter',
+                    fields: [{ key: badKey, label: 'Field', type: 'text' }],
+                }).success,
+                false,
+                `Expected unsafe field key "${badKey}" to be rejected`
+            )
+        }
+
+        // Reject prototype-polluting specialty_key
+        for (const badSpec of ['__proto__', 'constructor', 'prototype', 'INVALID']) {
+            assert.equal(
+                saveCustomFormDefinitionSchema.safeParse({
+                    title: 'Unsafe Spec Form',
+                    specialty_key: badSpec,
+                    scope: 'encounter',
+                    fields: [{ key: 'note', label: 'Note', type: 'text' }],
+                }).success,
+                false,
+                `Expected unsafe specialty_key "${badSpec}" to be rejected`
+            )
+        }
+
+        // Reject select/multiselect without non-empty options or with duplicate options
+        for (const optType of ['select', 'multiselect'] as const) {
+            for (const badOptions of [undefined, [], ['   '], ['Valid', '   '], ['Dup', ' Dup ']]) {
+                assert.equal(
+                    saveCustomFormDefinitionSchema.safeParse({
+                        title: 'Option Form',
+                        specialty_key: 'custom',
+                        scope: 'encounter',
+                        fields: [{ key: 'choice', label: 'Choice', type: optType, options: badOptions }],
+                    }).success,
+                    false,
+                    `Expected ${optType} with options ${JSON.stringify(badOptions)} to be rejected`
+                )
+            }
+        }
+
+        // Reject unsupported field types (including boolean/html/script)
+        for (const badType of ['boolean', 'html', 'script', 'file', 'password']) {
+            assert.equal(
+                saveCustomFormDefinitionSchema.safeParse({
+                    title: 'Bad Type Form',
+                    specialty_key: 'custom',
+                    scope: 'encounter',
+                    fields: [{ key: 'f1', label: 'F1', type: badType }],
+                }).success,
+                false,
+                `Expected unsupported field type "${badType}" to be rejected`
+            )
+        }
+
+        // Reject empty fields, cap at 40 (40 passes, 41 fails)
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'Empty Form',
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: [],
+            }).success,
+            false
+        )
+        const fortyFields = Array.from({ length: 40 }, (_, i) => ({
+            key: `field_${i}`,
+            label: `Field ${i}`,
+            type: 'text' as const,
+        }))
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'Max Fields Form',
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: fortyFields,
+            }).success,
+            true
+        )
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'Too Many Fields Form',
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: [...fortyFields, { key: 'field_40', label: 'Field 40', type: 'text' as const }],
+            }).success,
+            false
+        )
+
+        // Reject invalid title, scope, min > max
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'A',
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: [{ key: 'note', label: 'Note', type: 'text' }],
+            }).success,
+            false
+        )
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'A'.repeat(121),
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: [{ key: 'note', label: 'Note', type: 'text' }],
+            }).success,
+            false
+        )
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'Bad Scope',
+                specialty_key: 'custom',
+                scope: 'clinic',
+                fields: [{ key: 'note', label: 'Note', type: 'text' }],
+            }).success,
+            false
+        )
+        assert.equal(
+            saveCustomFormDefinitionSchema.safeParse({
+                title: 'Bad Range',
+                specialty_key: 'custom',
+                scope: 'encounter',
+                fields: [{ key: 'score', label: 'Score', type: 'scale', min: 10, max: 2 }],
+            }).success,
+            false
+        )
+
+        // toggleCustomFormActiveSchema & getCustomFormDefinitionsSchema
+        assert.equal(toggleCustomFormActiveSchema.safeParse({ id: VALID_UUID, is_active: false }).success, true)
+        assert.equal(toggleCustomFormActiveSchema.safeParse({ id: 'bad-id', is_active: true }).success, false)
+        assert.equal(
+            getCustomFormDefinitionsSchema.safeParse({ specialtyKey: 'dentistry', scope: 'encounter', activeOnly: true }).success,
+            true
+        )
+        assert.equal(
+            getCustomFormDefinitionsSchema.safeParse({ specialtyKey: '__proto__' }).success,
+            false
+        )
+
+        // Safe nested value helpers prevent prototype pollution and preserve siblings
+        const initial: Record<string, unknown> = {
+            existing_metric: 42,
+            custom_forms: {
+                '22222222-2222-4222-8222-222222222222': { keep_me: 'yes' },
+            },
+        }
+        const next = setCustomFormFieldValue(initial, VALID_UUID, 'pain_score', 7)
+        assert.deepEqual(getCustomFormValues(next, VALID_UUID), { pain_score: 7 })
+        assert.deepEqual(getCustomFormValues(next, '22222222-2222-4222-8222-222222222222'), { keep_me: 'yes' })
+        assert.equal(next.existing_metric, 42)
+        assert.deepEqual(getCustomFormValues(initial, VALID_UUID), {})
+
+        const ignoredProto = setCustomFormFieldValue(next, '__proto__', 'polluted', true)
+        assert.equal(ignoredProto, next)
+        assert.equal(({} as Record<string, unknown>).polluted, undefined)
+
+        const ignoredField = setCustomFormFieldValue(next, VALID_UUID, 'constructor', 'bad')
+        assert.equal(ignoredField, next)
+        assert.deepEqual(getCustomFormValues(next, '__proto__'), {})
+    })
+
+    it('should enforce RBAC, clinic scoping, sanitized errors, audit logging, and revalidation in custom-forms actions', () => {
+        const src = readRepoFile(ACTION_PATH)
+        assert.match(src, /^['"]use server['"]/m)
+        assert.match(src, /from '@\/lib\/forms\/custom-form-schema'/)
+        assert.doesNotMatch(src, /(?:error|fetchError|insertError|updateError)\??\.message\b/)
+
+        const saveBlock = extractActionBlock(src, 'saveCustomFormDefinition')
+        assert.match(saveBlock, /requireClinicContext\('custom_forms:manage'\)/)
+        assert.match(saveBlock, /saveCustomFormDefinitionSchema\.safeParse/)
+        assert.match(saveBlock, /\.from\('custom_form_definitions'\)/)
+        assert.match(saveBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(saveBlock, /logAuditEvent\(/)
+        assert.match(saveBlock, /revalidatePath\('\/settings'\)/)
+        assert.match(saveBlock, /revalidatePath\('\/encounters'\)/)
+
+        const toggleBlock = extractActionBlock(src, 'toggleCustomFormActive')
+        assert.match(toggleBlock, /requireClinicContext\('custom_forms:manage'\)/)
+        assert.match(toggleBlock, /toggleCustomFormActiveSchema\.safeParse/)
+        assert.match(toggleBlock, /\.from\('custom_form_definitions'\)/)
+        assert.match(toggleBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(toggleBlock, /logAuditEvent\(/)
+        assert.match(toggleBlock, /revalidatePath\('\/settings'\)/)
+        assert.match(toggleBlock, /revalidatePath\('\/encounters'\)/)
+
+        const getBlock = extractActionBlock(src, 'getCustomFormDefinitions')
+        assert.match(getBlock, /requireClinicContext\('encounters:read'\)/)
+        assert.match(getBlock, /getCustomFormDefinitionsSchema\.safeParse/)
+        assert.match(getBlock, /\.from\('custom_form_definitions'\)/)
+        assert.match(getBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(getBlock, /\.limit\(CUSTOM_FORM_LIMIT\)/)
+    })
+
+    it('should build CustomFormsBuilder under /settings and render active encounter custom forms via DynamicFieldRenderer', () => {
+        const builder = readRepoFile(BUILDER_PATH)
+        assert.match(builder, /^['"]use client['"]/m)
+        assert.match(builder, /export\s+function\s+CustomFormsBuilder\b/)
+        assert.match(builder, /getCustomFormDefinitions/)
+        assert.match(builder, /saveCustomFormDefinition/)
+        assert.match(builder, /toggleCustomFormActive/)
+        assert.match(builder, /from\s+['"]@\/lib\/forms\/custom-form-schema['"]/)
+        assert.match(builder, /role="alert"/)
+        assert.match(builder, /MAX_CUSTOM_FORM_FIELDS/)
+
+        const settings = readRepoFile(SETTINGS_PAGE_PATH)
+        assert.match(settings, /CustomFormsBuilder/)
+        assert.match(settings, /value="custom-forms"/)
+
+        const encounterClient = readRepoFile(ENCOUNTER_CLIENT_PATH)
+        assert.match(encounterClient, /DynamicFieldRenderer/)
+        assert.match(encounterClient, /getCustomFormValues/)
+        assert.match(encounterClient, /setCustomFormFieldValue/)
+        assert.match(encounterClient, /customFormsLoadError/)
+        assert.match(encounterClient, /role="alert"/)
+        assert.match(encounterClient, /form\.specialty_key === specialtyKey \|\| form\.specialty_key === 'custom'/)
+
+        for (const pagePath of [ENCOUNTER_NEW_PATH, ENCOUNTER_DETAIL_PATH]) {
+            const page = readRepoFile(pagePath)
+            assert.match(page, /\.from\('custom_form_definitions'\)/)
+            assert.match(page, /\.eq\('clinic_id',\s*ctx\.clinicId\)/)
+            assert.match(page, /\.eq\('scope',\s*'encounter'\)/)
+            assert.match(page, /\.eq\('is_active',\s*true\)/)
+            assert.match(page, /customForms=\{/)
+            assert.match(page, /customFormsLoadError=\{/)
+            assert.doesNotMatch(page, /\.error\.message\b/)
+        }
     })
 })

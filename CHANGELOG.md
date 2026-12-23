@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - 2026-12-23
+
+### ✨ Phase 3 Complete — Revenue, Inventory, ANC & Custom Form Builder
+- **Atomic Ops RPCs & RLS (`20261240_phase3_ops_rpcs_and_rls.sql`):** Aligned `payments`, `patient_packages`, `insurance_claims`, and `inventory_movements` RLS with `20261238`, attached cross-tenant FK triggers, and added `record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, and `record_inventory_movement_atomic` RPCs.
+- **Revenue Operations (`/billing`, `/billing/[id]`):** Added `src/actions/revenue-ops.ts`, `src/lib/billing/revenue-ops-schema.ts`, `PaymentsPanel`, `PackagesPanel`, and `InsuranceClaimsPanel` with RBAC gating and surfaced query errors.
+- **Append-Only Inventory Ledger (`/medicines`):** Added `src/actions/inventory-ledger.ts`, `src/lib/inventory/ledger-schema.ts`, and `InventoryLedgerPanel` backed by atomic stock updates.
+- **OB/GYN ANC Follow-Up Visits (`/patients/[id]`):** Added `src/actions/anc-visits.ts`, `src/lib/clinical/anc-schema.ts`, and lazy-loading `AncVisitsPanel` inside `PatientClinicalRecords`.
+- **Custom Form Builder & Encounter Runtime Rendering (`/settings`, `/encounters`):** Added `src/lib/forms/custom-form-schema.ts`, `src/actions/custom-forms.ts`, and `CustomFormsBuilder` under `/settings`, and wired active `encounter`-scoped custom forms into `EncounterWorkspaceClient` via `DynamicFieldRenderer` with prototype-pollution-safe storage under `specialty_data.custom_forms[formId]`.
+
+---
+
 ## [1.0.0] - 2026-12-22
 
 ### 🚀 Platform Transformation — Doctor's Pro

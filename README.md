@@ -46,7 +46,7 @@ Every clinic can enable one or multiple specialties simultaneously — the sideb
 
 ### Operations, Public Flows & Patient Portal
 - **Dashboard & Role-Gated Analytics:** Clean operational dashboard (no revenue clutter) + `/analytics` for owners/admins/accountants (collections, receivables, no-show rate).
-- **Billing, Inventory & Exports:** Multi-currency invoicing (`GST`/tax aware), split payments/packages/insurance tables, pharmacy inventory ledger, and formula-injection-safe CSV exports.
+- **Billing, Inventory & Exports:** Multi-currency invoicing (`GST`/tax aware), atomic **split payments**, **treatment packages** with session tracking, **insurance claims** lifecycle (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), and formula-injection-safe CSV exports.
 - **Public Landing, Legal & Tokenized Flows:** Public landing page (`/`) plus 7 legal/info/guide pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`), online booking (`/book/[clinicSlug]`), remote digital consent signing (`/consent/[token]`), and zero-PHI Rx verification (`/rx/verify/[code]`), all backed by `SECURITY DEFINER` RPCs and rate limiting.
 - **Patient Portal (`/portal`):** Passwordless magic-link login linked via `patients.portal_user_id` for read-only access to Appointments, Prescriptions, Labs, and Invoices.
 - **WhatsApp Reminders:** Zero-dependency click-to-chat links with clinic-configurable dial codes and specialty-neutral aftercare/recall templates.
@@ -127,19 +127,20 @@ CRON_SECRET=
 20. `20261237_add_delete_test_clinic_and_owner_rpc.sql` — Add `service_role`-only `admin_delete_clinic_and_owner` RPC (fails closed if patient records exist unless `p_allow_with_patients => true`)
 21. `20261238_align_rbac_defaults.sql` — Align Postgres RLS policies and `SECURITY DEFINER` RPCs (`create_appointment_atomic`, `reschedule_appointment_atomic`, `create_invoice_atomic`, `mark_invoice_paid_atomic`) with multi-doctor hospital RBAC defaults
 22. `20261239_backfill_missing_hardening.sql` — Forward-only backfill of missing security & integrity hardening (`20261233`–`20261235`) for privilege field protection, cross-tenant FK triggers, encounter immutability, and `confidential_notes` isolation
+23. `20261240_phase3_ops_rpcs_and_rls.sql` — Align `payments`, `patient_packages`, `insurance_claims`, and `inventory_movements` RLS with `20261238`, attach cross-tenant FK triggers, and add atomic RPCs (`record_invoice_payment_atomic`, `consume_patient_package_session_atomic`, `record_inventory_movement_atomic`)
 
 ### 4. Scripts
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (117 tests, 34 suites via node --test)
+npm test         # Run Node test suite (163 tests, 48 suites via node --test)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
 npm run build    # Production Next.js build
 ```
 
 CI workflows in `.github/workflows/`:
-- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 22 migrations in order, and runs `tests/db-security-integration.sql`.
+- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 23 migrations in order, and runs `tests/db-security-integration.sql`.
 - `deploy.yml` — Deploys to Vercel.
 
 ---
@@ -149,7 +150,7 @@ CI workflows in `.github/workflows/`:
 ```bash
 ├── .github/workflows/       # CI DB security integration (Postgres 17) & Vercel deploy
 ├── src/
-│   ├── actions/             # 19 Server Action modules (clinic, team, encounters, clinical, prescriptions, medicines, treatments, treatment-catalog, treatment-medicines, prescription-templates, consent-forms, invoices, public-flows, storage-signed, patients, appointments, ...)
+│   ├── actions/             # 23 Server Action modules (clinic, team, encounters, clinical, revenue-ops, inventory-ledger, anc-visits, custom-forms, prescriptions, medicines, treatments, treatment-catalog, treatment-medicines, prescription-templates, consent-forms, invoices, public-flows, storage-signed, patients, appointments, ...)
 │   ├── app/
 │   │   ├── (dashboard)/     # Role- & specialty-adaptive routes (dashboard, queue, encounters, orders, recalls, results, analytics, team, patients, appointments, treatments, treatment-catalog, prescriptions, prescription-templates, billing, consent-forms, medicines, settings)
 │   │   ├── page.tsx         # Public multi-specialty landing page (authenticated users route to workspace)
@@ -173,17 +174,16 @@ CI workflows in `.github/workflows/`:
 │   │   ├── rate-limit.ts    # Upstash / KV REST / in-memory fixed-window limiter
 │   │   ├── storage-urls.ts  # Private signed URL helpers
 │   │   └── whatsapp.ts      # Dial code validation/normalization & WhatsApp click-to-chat links
-├── supabase/migrations/     # 22 ordered PostgreSQL migrations (45 RLS tables, 16 RPCs)
-├── tests/                   # 9 TypeScript suites (117 tests, 34 suites) + db-security-integration.sql
+├── supabase/migrations/     # 23 ordered PostgreSQL migrations (45 RLS tables, 19 RPCs)
+├── tests/                   # 11 TypeScript suites (163 tests, 48 suites) + db-security-integration.sql
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
 
 ---
 
-## ℹ️ Library-Ready vs UI-Wired Status
+## ℹ️ Implementation Status (Phases 1–3 Complete)
 
-- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), onboarding with `SUPPORTED_DIAL_CODES` & custom dial code validation (`/onboarding`), public landing page (`/`) & 7 legal/info/guide pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`), encounters with draft save/sign/addenda and ICD-10 `code_catalog` diagnosis search (`/encounters`), patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker, printable medical certificates, and specialist referrals), PHQ-9/GAD-7 scales with Q9 safety alert, fail-closed drug-allergy cross-reactivity checks across prescriptions & treatment medicines, medicine & treatment CRUD with strict validation, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), treatment results gallery (`/results`), private signed photo uploads, fixed-window rate limiting (`src/lib/rate-limit.ts`), CSP/HSTS middleware headers, and server-side audit logging (`logAuditEvent`).
-- **Library-Ready / Schema-Ready (Not Yet Wired to UI or External SDK):** Sentry `beforeSend` scrubber (`sentryBeforeSendPhiScrubber` in `src/lib/observability/phi-scrub.ts` — ready to pass into `@sentry/nextjs` once configured), `packages` / `patient_packages`, `insurance_claims`, `inventory_movements` ledger UI, `anc_visits` UI, and `custom_form_definitions` builder UI.
+- **UI-Wired in App:** Multi-tenant RBAC & team role management (`/team`), clinic settings sync (`/settings`), **Custom Form Builder** (`/settings` → Custom Forms tab) with runtime rendering inside encounters via `DynamicFieldRenderer`, onboarding with `SUPPORTED_DIAL_CODES` & custom dial code validation (`/onboarding`), public landing page (`/`) & 7 legal/info/guide pages (`/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide`), encounters with draft save/sign/addenda and ICD-10 `code_catalog` diagnosis search (`/encounters`), patient Clinical Records tab on `/patients/[id]` (dental charting, immunizations, pregnancy tracker with lazy-loading **ANC follow-up visits**, printable medical certificates, and specialist referrals), **split invoice payments, treatment packages & insurance claims** (`/billing`, `/billing/[id]`), **append-only pharmacy inventory movement ledger** (`/medicines`), PHQ-9/GAD-7 scales with Q9 safety alert, fail-closed drug-allergy cross-reactivity checks across prescriptions & treatment medicines, medicine & treatment CRUD with strict validation, atomic prescription issuance & `/rx/verify/[code]`, tokenized public booking & remote consent signing, patient portal (`/portal`), treatment results gallery (`/results`), private signed photo uploads, fixed-window rate limiting (`src/lib/rate-limit.ts`), authenticated daily reminder cron (`/api/cron/reminders`), PHI-scrubbed Sentry error tracking (`src/instrumentation.ts`), CSP/HSTS middleware headers, and server-side audit logging (`logAuditEvent`).
 
 ## 🪪 License
 

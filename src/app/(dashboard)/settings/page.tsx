@@ -23,6 +23,7 @@ import { createClient } from "@/lib/supabase/client"
 import { uploadClinicLogo } from "@/actions/storage"
 import { getActiveClinicSettings, updateClinicSettings } from "@/actions/clinic"
 import { PrintPreview } from "@/components/settings/PrintPreview"
+import { CustomFormsBuilder } from "@/components/settings/CustomFormsBuilder"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SecuritySettings } from "./security-form"
 
@@ -221,9 +222,10 @@ export default function SettingsPage() {
             </div>
 
             <Tabs defaultValue="general" className="w-full">
-                <TabsList>
+                <TabsList className="flex flex-wrap h-auto justify-start">
                     <TabsTrigger value="general">General & Hospital</TabsTrigger>
                     <TabsTrigger value="printing">Printing & Branding</TabsTrigger>
+                    <TabsTrigger value="custom-forms">Custom Forms</TabsTrigger>
                     <TabsTrigger value="security">Security</TabsTrigger>
                 </TabsList>
 
@@ -437,6 +439,10 @@ export default function SettingsPage() {
                             </div>
                         </div>
                     </Form>
+                </TabsContent>
+
+                <TabsContent value="custom-forms" className="mt-6">
+                    <CustomFormsBuilder />
                 </TabsContent>
 
                 <TabsContent value="security" className="mt-6">

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getActiveClinicContext } from '@/lib/auth/clinic-context'
 import { EncounterWorkspaceClient } from '@/components/encounters/EncounterWorkspaceClient'
+import { CUSTOM_FORM_LIMIT, type CustomFormDefinitionRecord } from '@/lib/forms/custom-form-schema'
 
 export const metadata: Metadata = { title: 'New Encounter' }
 
@@ -26,7 +27,7 @@ export default async function NewEncounterPage({
 
     const params = await searchParams
     const supabase = await createClient()
-    const [{ data: patients }, { data: initialPatient }] = await Promise.all([
+    const [{ data: patients }, { data: initialPatient }, customFormsRes] = await Promise.all([
         supabase
             .from('patients')
             .select('id, full_name, patient_code')
@@ -42,7 +43,21 @@ export default async function NewEncounterPage({
                   .eq('clinic_id', ctx.clinicId)
                   .maybeSingle()
             : Promise.resolve({ data: null }),
+        supabase
+            .from('custom_form_definitions')
+            .select('id, clinic_id, specialty_key, scope, title, fields, is_active, created_at, updated_at')
+            .eq('clinic_id', ctx.clinicId)
+            .eq('scope', 'encounter')
+            .eq('is_active', true)
+            .order('specialty_key', { ascending: true })
+            .order('title', { ascending: true })
+            .limit(CUSTOM_FORM_LIMIT),
     ])
+
+    const customFormsLoadError = customFormsRes.error ? 'Failed to load custom clinic forms.' : null
+    if (customFormsRes.error) {
+        console.error(JSON.stringify({ level: 'error', event: 'encounter_new_custom_forms_fetch_failed', code: customFormsRes.error.code ?? null }))
+    }
 
     const patientList = [...(patients ?? [])]
     if (initialPatient && !patientList.some(p => p.id === initialPatient.id)) {
@@ -55,6 +70,8 @@ export default async function NewEncounterPage({
             initialPatientId={initialPatient?.id}
             initialAppointmentId={params.appointmentId}
             enabledSpecialties={ctx.specialtyKeys}
+            customForms={(customFormsRes.data ?? []) as CustomFormDefinitionRecord[]}
+            customFormsLoadError={customFormsLoadError}
             canViewConfidential={ctx.permissions.has('encounters:confidential')}
             canSign={ctx.permissions.has('encounters:sign')}
             canWrite={ctx.permissions.has('encounters:write')}
