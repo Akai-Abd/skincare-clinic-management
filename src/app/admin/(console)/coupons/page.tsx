@@ -15,10 +15,10 @@ export default async function AdminCouponsPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                     Coupons &amp; Discounts
                 </h1>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted-foreground">
                     Create, toggle, and track promo codes enforced server-side during subscription checkout.
                 </p>
             </div>

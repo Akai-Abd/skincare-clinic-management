@@ -135,7 +135,7 @@ export function TransferLicenseTab({
                     {formError ? (
                         <div
                             role="alert"
-                            className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+                            className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200"
                         >
                             {formError}
                         </div>
@@ -151,8 +151,8 @@ export function TransferLicenseTab({
                                 className={cn(
                                     'rounded-full border px-4 py-1.5 text-sm font-medium transition-colors',
                                     sourceMode === 'existing'
-                                        ? 'border-teal-700 bg-teal-700 text-white'
-                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                                        ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-600'
+                                        : 'border-border bg-background text-foreground hover:bg-accent',
                                 )}
                             >
                                 Select Active License
@@ -164,8 +164,8 @@ export function TransferLicenseTab({
                                 className={cn(
                                     'rounded-full border px-4 py-1.5 text-sm font-medium transition-colors',
                                     sourceMode === 'token'
-                                        ? 'border-teal-700 bg-teal-700 text-white'
-                                        : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                                        ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-600'
+                                        : 'border-border bg-background text-foreground hover:bg-accent',
                                 )}
                             >
                                 Paste Existing Key (DPRO1)
@@ -240,8 +240,8 @@ export function TransferLicenseTab({
                                     className={cn(
                                         'rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
                                         transferPolicy === 'keep_original'
-                                            ? 'border-teal-700 bg-teal-700 text-white'
-                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                                            ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-600'
+                                            : 'border-border bg-background text-foreground hover:bg-accent',
                                     )}
                                 >
                                     Keep original expiry
@@ -253,8 +253,8 @@ export function TransferLicenseTab({
                                     className={cn(
                                         'rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors',
                                         transferPolicy === 'reset_remaining'
-                                            ? 'border-teal-700 bg-teal-700 text-white'
-                                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                                            ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-600'
+                                            : 'border-border bg-background text-foreground hover:bg-accent',
                                     )}
                                 >
                                     Reset (remaining days from now)

@@ -50,11 +50,11 @@ interface ClinicsAdminClientProps {
 }
 
 const STATUS_BADGE_CLASS: Record<ClinicSubscriptionStatusValue, string> = {
-    active: 'border-emerald-300 bg-emerald-100 text-emerald-800',
-    trial: 'border-blue-300 bg-blue-100 text-blue-800',
-    grace_read_only: 'border-amber-300 bg-amber-100 text-amber-800',
-    expired: 'border-slate-300 bg-slate-100 text-slate-700',
-    suspended: 'border-red-300 bg-red-100 text-red-800',
+    active: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    trial: 'border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300',
+    grace_read_only: 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    expired: 'border-border bg-muted text-muted-foreground',
+    suspended: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
 }
 
 function formatDate(iso: string | null): string {
@@ -173,12 +173,12 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
     return (
         <div className="space-y-6">
             {error && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
                     {error}
                 </div>
             )}
 
-            <Card className="border-slate-200 bg-white shadow-sm">
+            <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <CardTitle className="text-base">Clinic Tenants ({filteredClinics.length})</CardTitle>
@@ -192,7 +192,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                 <CardContent className="space-y-4">
                     <div className="flex flex-col gap-3 sm:flex-row">
                         <div className="relative flex-1">
-                            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+                            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
@@ -218,7 +218,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
 
                     <div className="overflow-x-auto">
                         {filteredClinics.length === 0 ? (
-                            <p className="py-10 text-center text-sm text-slate-500">
+                            <p className="py-10 text-center text-sm text-muted-foreground">
                                 No clinics match the current filters.
                             </p>
                         ) : (
@@ -236,35 +236,35 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                                     {filteredClinics.map((clinic) => (
                                         <TableRow key={clinic.id}>
                                             <TableCell>
-                                                <div className="font-medium text-slate-900">{clinic.name}</div>
-                                                <div className="text-xs text-slate-500">
+                                                <div className="font-medium text-foreground">{clinic.name}</div>
+                                                <div className="text-xs text-muted-foreground">
                                                     {clinic.city ? `${clinic.city} · ` : ''}
                                                     {clinic.email ?? clinic.slug}
                                                 </div>
                                                 {clinic.installationId && (
-                                                    <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                                                    <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                                                         {clinic.installationId}
                                                     </div>
                                                 )}
                                             </TableCell>
                                             <TableCell>
                                                 <div className="space-y-1">
-                                                    <div className="text-sm text-slate-800">{clinic.planName ?? '—'}</div>
+                                                    <div className="text-sm text-foreground">{clinic.planName ?? '—'}</div>
                                                     {clinic.status ? (
                                                         <Badge variant="outline" className={STATUS_BADGE_CLASS[clinic.status]}>
                                                             {clinic.status.replace(/_/g, ' ')}
                                                         </Badge>
                                                     ) : (
-                                                        <Badge variant="outline" className="border-slate-300 bg-slate-50 text-slate-600">
+                                                        <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
                                                             none
                                                         </Badge>
                                                     )}
                                                 </div>
                                             </TableCell>
-                                            <TableCell className="text-xs text-slate-600">
+                                            <TableCell className="text-xs text-muted-foreground">
                                                 {clinic.providerCount} providers · {clinic.staffCount} staff
                                             </TableCell>
-                                            <TableCell className="text-sm text-slate-700">
+                                            <TableCell className="text-sm text-foreground">
                                                 {formatDate(clinic.expiresAt)}
                                             </TableCell>
                                             <TableCell className="text-right">

@@ -42,10 +42,10 @@ export function ClientDetailsFields({
     }
 
     return (
-        <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+        <div className="space-y-4 rounded-lg border border-border bg-muted/40 p-4">
             <div>
-                <h4 className="text-sm font-medium text-slate-900">Client Details</h4>
-                <p className="text-xs text-slate-500">
+                <h4 className="text-sm font-medium text-foreground">Client Details</h4>
+                <p className="text-xs text-muted-foreground">
                     Stored privately for operator history, CSV backup, and 1-click WhatsApp delivery. Never signed into the license payload.
                 </p>
             </div>

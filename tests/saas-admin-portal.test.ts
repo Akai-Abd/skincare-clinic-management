@@ -292,12 +292,20 @@ describe('SaaS Admin portal security & routing contracts', () => {
         }
     })
 
-    it('isolates the light-surface admin console from .dark theme tokens and variants', () => {
+    it('supports native project dark/light theme with ModeToggle and fast navigation config', () => {
         const shell = readRepoFile('src/components/admin/AdminShell.tsx')
         const globals = readRepoFile('src/app/globals.css')
-        assert.match(shell, /data-admin-surface="light"/)
-        assert.match(globals, /@custom-variant dark \(.*data-admin-surface="light"/)
-        assert.match(globals, /\.dark:not\(:has\(\[data-admin-surface="light"\]\)\)/)
+        const vercel = readRepoFile('vercel.json')
+        const nextConfig = readRepoFile('next.config.ts')
+        assert.doesNotMatch(shell, /data-admin-surface="light"/)
+        assert.match(shell, /ModeToggle/)
+        assert.match(shell, /bg-background/)
+        assert.match(shell, /bg-sidebar/)
+        assert.match(globals, /@custom-variant dark \(&:is\(\.dark \*\)\);/)
+        assert.match(vercel, /"regions":\s*\["bom1"\]/)
+        assert.match(nextConfig, /staleTimes/)
+        assert.equal(fs.existsSync(path.join(process.cwd(), 'src/app/admin/(console)/loading.tsx')), true)
+        assert.equal(fs.existsSync(path.join(process.cwd(), 'src/app/admin/subscriptions/loading.tsx')), true)
     })
 
     it('avoids literal backticks in plans copy and keeps subscription badge on one line', () => {

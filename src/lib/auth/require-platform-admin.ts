@@ -12,18 +12,26 @@ export interface PlatformAdminActionContext extends VerifiedPlatformAdmin {
     serviceSupabase: SupabaseClient
 }
 
+let cachedServiceClient: SupabaseClient | null = null
+let cachedServiceKeyFingerprint = ''
+
 export function getAdminServiceSupabaseClient(): SupabaseClient | null {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
     if (!supabaseUrl || !serviceRoleKey) {
         return null
     }
-    return createSupabaseClient(supabaseUrl, serviceRoleKey, {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-        },
-    })
+    const fingerprint = `${supabaseUrl}:${serviceRoleKey.length}`
+    if (!cachedServiceClient || cachedServiceKeyFingerprint !== fingerprint) {
+        cachedServiceClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
+            auth: {
+                persistSession: false,
+                autoRefreshToken: false,
+            },
+        })
+        cachedServiceKeyFingerprint = fingerprint
+    }
+    return cachedServiceClient
 }
 
 export async function getVerifiedPlatformAdmin(): Promise<VerifiedPlatformAdmin | null> {

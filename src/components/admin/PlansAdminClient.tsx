@@ -168,29 +168,29 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
     return (
         <div className="space-y-6">
             {error && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
                     {error}
                 </div>
             )}
 
-            <Card className="border-slate-200 bg-white shadow-sm">
+            <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <CardTitle className="text-base">Subscription Plans ({plans.length})</CardTitle>
                         <CardDescription>
                             Changes propagate immediately to{' '}
-                            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-700">/pricing</code>{' '}
+                            <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">/pricing</code>{' '}
                             and new checkout orders.
                         </CardDescription>
                     </div>
-                    <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800">
+                    <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
                         <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                         New Plan
                     </Button>
                 </CardHeader>
                 <CardContent className="overflow-x-auto">
                     {plans.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-slate-500">No subscription plans configured yet.</p>
+                        <p className="py-10 text-center text-sm text-muted-foreground">No subscription plans configured yet.</p>
                     ) : (
                         <Table>
                             <TableHeader>
@@ -207,24 +207,24 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                     <TableRow key={plan.id}>
                                         <TableCell>
                                             <div className="flex items-center gap-2">
-                                                <span className="font-medium text-slate-900">{plan.name}</span>
+                                                <span className="font-medium text-foreground">{plan.name}</span>
                                                 {plan.isHighlighted && (
-                                                    <Badge variant="outline" className="border-teal-300 bg-teal-50 text-teal-800">
+                                                    <Badge variant="outline" className="border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
                                                         Popular
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <div className="font-mono text-xs text-slate-500">{plan.slug}</div>
+                                            <div className="font-mono text-xs text-muted-foreground">{plan.slug}</div>
                                         </TableCell>
                                         <TableCell>
-                                            <div className="text-sm font-medium text-slate-900">
+                                            <div className="text-sm font-medium text-foreground">
                                                 {plan.currency} {new Intl.NumberFormat('en-IN').format(plan.basePrice)}
                                             </div>
-                                            <div className="text-xs text-slate-500">
+                                            <div className="text-xs text-muted-foreground">
                                                 {plan.durationDays}d · {plan.gstPercent}% GST
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-xs text-slate-600">
+                                        <TableCell className="text-xs text-muted-foreground">
                                             {plan.maxProviders} providers · {plan.maxStaff} staff · {plan.maxLocations} locs · {plan.maxTransfers} transfers
                                         </TableCell>
                                         <TableCell>
@@ -232,8 +232,8 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                                 variant="outline"
                                                 className={
                                                     plan.isActive
-                                                        ? 'border-emerald-300 bg-emerald-100 text-emerald-800'
-                                                        : 'border-slate-300 bg-slate-100 text-slate-600'
+                                                        ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                        : 'border-border bg-muted text-muted-foreground'
                                                 }
                                             >
                                                 {plan.isActive ? 'Active' : 'Hidden'}
@@ -406,14 +406,14 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                         </div>
 
                         <div className="flex flex-wrap gap-6">
-                            <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <label className="flex items-center gap-2 text-sm text-foreground">
                                 <Switch
                                     checked={form.isActive}
                                     onCheckedChange={(checked) => setForm((f) => ({ ...f, isActive: checked }))}
                                 />
                                 Active (public on /pricing)
                             </label>
-                            <label className="flex items-center gap-2 text-sm text-slate-700">
+                            <label className="flex items-center gap-2 text-sm text-foreground">
                                 <Switch
                                     checked={form.isHighlighted}
                                     onCheckedChange={(checked) => setForm((f) => ({ ...f, isHighlighted: checked }))}

@@ -45,11 +45,11 @@ function formatDateTime(iso: string): string {
 }
 
 const ORDER_STATUS_CLASS: Record<string, string> = {
-    pending_payment: 'border-amber-300 bg-amber-100 text-amber-800',
-    utr_submitted: 'border-blue-300 bg-blue-100 text-blue-800',
-    approved: 'border-emerald-300 bg-emerald-100 text-emerald-800',
-    rejected: 'border-red-300 bg-red-100 text-red-800',
-    cancelled: 'border-slate-300 bg-slate-100 text-slate-700',
+    pending_payment: 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
+    utr_submitted: 'border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300',
+    approved: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
+    rejected: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
+    cancelled: 'border-border bg-muted text-muted-foreground',
 }
 
 export default async function AdminOverviewPage() {
@@ -60,22 +60,22 @@ export default async function AdminOverviewPage() {
         return (
             <div className="space-y-6">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                         Overview
                     </h1>
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-muted-foreground">
                         Platform-wide SaaS metrics, orders, and recent operator activity.
                     </p>
                 </div>
                 <div
                     role="alert"
-                    className="flex flex-col gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200 sm:flex-row sm:items-center sm:justify-between"
                 >
                     <div className="flex items-start gap-2.5">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
                         <span>{result.error}</span>
                     </div>
-                    <Button asChild size="sm" variant="outline" className="border-red-300 bg-white text-red-900 hover:bg-red-100">
+                    <Button asChild size="sm" variant="outline" className="border-red-300 bg-background text-red-900 hover:bg-red-100 dark:border-red-500/40 dark:text-red-200 dark:hover:bg-red-950">
                         <Link href="/admin/audit">Check Audit &amp; Health</Link>
                     </Button>
                 </div>
@@ -91,14 +91,14 @@ export default async function AdminOverviewPage() {
             value: formatInr(metrics.estimatedMrr),
             sub: `${formatInr(metrics.revenueThisMonth)} collected this month`,
             icon: IndianRupee,
-            tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+            tone: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/15 dark:border-emerald-500/30',
         },
         {
             label: 'Active / Trial Clinics',
             value: `${metrics.activeCount} / ${metrics.trialCount}`,
             sub: `${metrics.totalClinics} total clinics (${metrics.suspendedCount} suspended)`,
             icon: Building2,
-            tone: 'text-teal-700 bg-teal-50 border-teal-200',
+            tone: 'text-teal-700 bg-teal-50 border-teal-200 dark:text-teal-300 dark:bg-teal-500/15 dark:border-teal-500/30',
         },
         {
             label: 'Pending UTR Reviews',
@@ -107,8 +107,8 @@ export default async function AdminOverviewPage() {
             icon: KeyRound,
             tone:
                 metrics.pendingOrdersCount > 0
-                    ? 'text-blue-700 bg-blue-50 border-blue-200'
-                    : 'text-slate-700 bg-slate-100 border-slate-200',
+                    ? 'text-blue-700 bg-blue-50 border-blue-200 dark:text-blue-300 dark:bg-blue-500/15 dark:border-blue-500/30'
+                    : 'text-muted-foreground bg-muted border-border',
         },
         {
             label: 'Expiring in 7 Days',
@@ -117,8 +117,8 @@ export default async function AdminOverviewPage() {
             icon: Clock,
             tone:
                 metrics.expiringIn7DaysCount > 0
-                    ? 'text-amber-700 bg-amber-50 border-amber-200'
-                    : 'text-slate-700 bg-slate-100 border-slate-200',
+                    ? 'text-amber-700 bg-amber-50 border-amber-200 dark:text-amber-300 dark:bg-amber-500/15 dark:border-amber-500/30'
+                    : 'text-muted-foreground bg-muted border-border',
         },
     ]
 
@@ -126,10 +126,10 @@ export default async function AdminOverviewPage() {
         <div className="space-y-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                         Overview
                     </h1>
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-muted-foreground">
                         Platform-wide SaaS metrics, orders, clinics, and operational readiness.
                     </p>
                 </div>
@@ -146,7 +146,7 @@ export default async function AdminOverviewPage() {
                             Manage Coupons
                         </Link>
                     </Button>
-                    <Button asChild size="sm" className="bg-teal-700 text-white hover:bg-teal-800">
+                    <Button asChild size="sm" className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
                         <Link href="/admin/subscriptions">
                             <KeyRound className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                             License Console
@@ -158,16 +158,16 @@ export default async function AdminOverviewPage() {
             {missingRequiredEnvCount > 0 && (
                 <div
                     role="alert"
-                    className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
                 >
                     <div className="flex items-start gap-2.5">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
                         <span>
                             {missingRequiredEnvCount} required environment variable
                             {missingRequiredEnvCount === 1 ? ' is' : 's are'} missing in this deployment.
                         </span>
                     </div>
-                    <Button asChild size="sm" variant="outline" className="border-amber-400 bg-white text-amber-900 hover:bg-amber-100">
+                    <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
                         <Link href="/admin/audit">View Readiness Checklist</Link>
                     </Button>
                 </div>
@@ -177,9 +177,9 @@ export default async function AdminOverviewPage() {
                 {statCards.map((stat) => {
                     const Icon = stat.icon
                     return (
-                        <Card key={stat.label} className="border-slate-200 bg-white shadow-sm">
+                        <Card key={stat.label}>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                                <CardTitle className="text-sm font-medium text-slate-600">
+                                <CardTitle className="text-sm font-medium text-muted-foreground">
                                     {stat.label}
                                 </CardTitle>
                                 <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${stat.tone}`}>
@@ -187,10 +187,10 @@ export default async function AdminOverviewPage() {
                                 </span>
                             </CardHeader>
                             <CardContent>
-                                <div className="text-2xl font-semibold tracking-tight text-slate-900">
+                                <div className="text-2xl font-semibold tracking-tight text-foreground">
                                     {stat.value}
                                 </div>
-                                <p className="mt-1 text-xs text-slate-500">{stat.sub}</p>
+                                <p className="mt-1 text-xs text-muted-foreground">{stat.sub}</p>
                             </CardContent>
                         </Card>
                     )
@@ -198,7 +198,7 @@ export default async function AdminOverviewPage() {
             </div>
 
             <div className="grid gap-6 xl:grid-cols-2">
-                <Card className="border-slate-200 bg-white shadow-sm">
+                <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div>
                             <CardTitle className="text-base">Recent Subscription Orders</CardTitle>
@@ -206,7 +206,7 @@ export default async function AdminOverviewPage() {
                         </div>
                         <Link
                             href="/admin/subscriptions"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
                         >
                             Open queue
                             <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -214,7 +214,7 @@ export default async function AdminOverviewPage() {
                     </CardHeader>
                     <CardContent className="overflow-x-auto">
                         {recentOrders.length === 0 ? (
-                            <p className="py-6 text-center text-sm text-slate-500">
+                            <p className="py-6 text-center text-sm text-muted-foreground">
                                 No subscription orders yet.
                             </p>
                         ) : (
@@ -230,20 +230,20 @@ export default async function AdminOverviewPage() {
                                 <TableBody>
                                     {recentOrders.map((order) => (
                                         <TableRow key={order.id}>
-                                            <TableCell className="font-mono text-xs text-slate-700">
+                                            <TableCell className="font-mono text-xs text-muted-foreground">
                                                 {order.orderNumber}
                                             </TableCell>
                                             <TableCell>
-                                                <div className="text-sm font-medium text-slate-900">{order.clinicName}</div>
-                                                <div className="text-xs text-slate-500">{order.planName}</div>
+                                                <div className="text-sm font-medium text-foreground">{order.clinicName}</div>
+                                                <div className="text-xs text-muted-foreground">{order.planName}</div>
                                             </TableCell>
-                                            <TableCell className="text-sm text-slate-800">
+                                            <TableCell className="text-sm text-foreground">
                                                 {formatInr(order.totalAmount)}
                                             </TableCell>
                                             <TableCell>
                                                 <Badge
                                                     variant="outline"
-                                                    className={ORDER_STATUS_CLASS[order.status] ?? 'border-slate-300 bg-slate-100 text-slate-700'}
+                                                    className={ORDER_STATUS_CLASS[order.status] ?? 'border-border bg-muted text-muted-foreground'}
                                                 >
                                                     {order.status.replace(/_/g, ' ')}
                                                 </Badge>
@@ -256,7 +256,7 @@ export default async function AdminOverviewPage() {
                     </CardContent>
                 </Card>
 
-                <Card className="border-slate-200 bg-white shadow-sm">
+                <Card>
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div>
                             <CardTitle className="text-base">Recent Audit Activity</CardTitle>
@@ -264,7 +264,7 @@ export default async function AdminOverviewPage() {
                         </div>
                         <Link
                             href="/admin/audit"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
                         >
                             View all
                             <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -272,24 +272,24 @@ export default async function AdminOverviewPage() {
                     </CardHeader>
                     <CardContent className="space-y-3">
                         {recentAudit.length === 0 ? (
-                            <p className="py-6 text-center text-sm text-slate-500">
+                            <p className="py-6 text-center text-sm text-muted-foreground">
                                 No audit events recorded yet.
                             </p>
                         ) : (
                             recentAudit.map((entry) => (
                                 <div
                                     key={entry.id}
-                                    className="flex items-start justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2.5"
+                                    className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5"
                                 >
                                     <div className="min-w-0">
-                                        <div className="text-sm font-medium text-slate-900">
-                                            {entry.action} · <span className="font-mono text-xs text-slate-600">{entry.resourceType}</span>
+                                        <div className="text-sm font-medium text-foreground">
+                                            {entry.action} · <span className="font-mono text-xs text-muted-foreground">{entry.resourceType}</span>
                                         </div>
-                                        <div className="truncate text-xs text-slate-500">
+                                        <div className="truncate text-xs text-muted-foreground">
                                             {entry.clinicName ?? 'Platform'} · {entry.actorEmail ?? 'System'}
                                         </div>
                                     </div>
-                                    <div className="shrink-0 text-right text-[11px] text-slate-500">
+                                    <div className="shrink-0 text-right text-[11px] text-muted-foreground">
                                         {formatDateTime(entry.createdAt)}
                                     </div>
                                 </div>

@@ -154,25 +154,25 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
     return (
         <div className="space-y-6">
             {error && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
                     {error}
                 </div>
             )}
 
-            <Card className="border-slate-200 bg-white shadow-sm">
+            <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <CardTitle className="text-base">Promo Coupons ({coupons.length})</CardTitle>
                         <CardDescription>Server-enforced discount codes for subscription checkout.</CardDescription>
                     </div>
-                    <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800">
+                    <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
                         <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                         New Coupon
                     </Button>
                 </CardHeader>
                 <CardContent className="overflow-x-auto">
                     {coupons.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-slate-500">No coupons created yet.</p>
+                        <p className="py-10 text-center text-sm text-muted-foreground">No coupons created yet.</p>
                     ) : (
                         <Table>
                             <TableHeader>
@@ -188,25 +188,25 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                             <TableBody>
                                 {coupons.map((coupon) => (
                                     <TableRow key={coupon.id}>
-                                        <TableCell className="font-mono text-sm font-medium text-slate-900">
+                                        <TableCell className="font-mono text-sm font-medium text-foreground">
                                             {coupon.code}
                                         </TableCell>
                                         <TableCell>
-                                            <Badge variant="outline" className="border-teal-200 bg-teal-50 text-teal-800">
+                                            <Badge variant="outline" className="border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
                                                 {coupon.discountType === 'percent'
                                                     ? `${coupon.discountValue}% off`
                                                     : `₹${coupon.discountValue} off`}
                                             </Badge>
                                             {coupon.minBaseAmount > 0 && (
-                                                <div className="mt-0.5 text-[11px] text-slate-500">
+                                                <div className="mt-0.5 text-[11px] text-muted-foreground">
                                                     Min base ₹{coupon.minBaseAmount}
                                                 </div>
                                             )}
                                         </TableCell>
-                                        <TableCell className="text-sm text-slate-700">
+                                        <TableCell className="text-sm text-foreground">
                                             {coupon.redemptionsCount} / {coupon.maxRedemptions ?? '∞'}
                                         </TableCell>
-                                        <TableCell className="text-xs text-slate-600">
+                                        <TableCell className="text-xs text-muted-foreground">
                                             {formatDate(coupon.validFrom)} → {formatDate(coupon.validUntil)}
                                         </TableCell>
                                         <TableCell>
@@ -322,7 +322,7 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                 />
                             </div>
                         </div>
-                        <label className="flex items-center gap-2 text-sm text-slate-700">
+                        <label className="flex items-center gap-2 text-sm text-foreground">
                             <Switch
                                 checked={form.isActive}
                                 onCheckedChange={(checked) => setForm((f) => ({ ...f, isActive: checked }))}

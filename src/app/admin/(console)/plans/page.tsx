@@ -15,10 +15,10 @@ export default async function AdminPlansPage() {
     return (
         <div className="space-y-6">
             <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                     Plans &amp; Pricing
                 </h1>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted-foreground">
                     Configure public subscription tiers, GST rates, durations, quotas, and feature lists.
                 </p>
             </div>

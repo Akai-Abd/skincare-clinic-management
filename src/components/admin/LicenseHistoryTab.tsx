@@ -45,19 +45,19 @@ const HISTORY_FILTERS: { value: LicenseHistoryFilter; label: string }[] = [
 const STATUS_BADGE_META: Record<LicenseHistoryStatus, { label: string; className: string }> = {
     active: {
         label: 'Active',
-        className: 'border-emerald-300 bg-emerald-100 text-emerald-800',
+        className: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
     },
     expiring_soon: {
         label: 'Expiring ≤7d',
-        className: 'border-amber-300 bg-amber-100 text-amber-800',
+        className: 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
     },
     expired: {
         label: 'Expired',
-        className: 'border-slate-300 bg-slate-100 text-slate-700',
+        className: 'border-border bg-muted text-muted-foreground',
     },
     revoked: {
         label: 'Revoked',
-        className: 'border-red-300 bg-red-100 text-red-800',
+        className: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
     },
 }
 
@@ -162,13 +162,13 @@ export function LicenseHistoryTab({
                 <Card>
                     <CardHeader className="pb-2">
                         <CardDescription>Active (not expired)</CardDescription>
-                        <CardTitle className="text-2xl text-emerald-700">{kpis.active}</CardTitle>
+                        <CardTitle className="text-2xl text-emerald-700 dark:text-emerald-400">{kpis.active}</CardTitle>
                     </CardHeader>
                 </Card>
                 <Card>
                     <CardHeader className="pb-2">
                         <CardDescription>Transfers</CardDescription>
-                        <CardTitle className="text-2xl text-indigo-700">{kpis.transfers}</CardTitle>
+                        <CardTitle className="text-2xl text-indigo-700 dark:text-indigo-400">{kpis.transfers}</CardTitle>
                     </CardHeader>
                 </Card>
             </div>
@@ -189,7 +189,7 @@ export function LicenseHistoryTab({
                 <CardContent className="space-y-4">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                         <div className="relative w-full max-w-md">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -214,8 +214,8 @@ export function LicenseHistoryTab({
                                         className={cn(
                                             'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
                                             isActive
-                                                ? 'border-teal-700 bg-teal-700 text-white'
-                                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                                                ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-600'
+                                                : 'border-border bg-background text-foreground hover:bg-accent',
                                         )}
                                     >
                                         {option.label} ({count})
@@ -227,7 +227,7 @@ export function LicenseHistoryTab({
 
                     <div className="max-h-[540px] overflow-auto rounded-md border">
                         <Table>
-                            <TableHeader className="sticky top-0 z-10 bg-slate-50">
+                            <TableHeader className="sticky top-0 z-10 bg-muted">
                                 <TableRow>
                                     <TableHead>Issued</TableHead>
                                     <TableHead>Subscription ID</TableHead>
@@ -249,7 +249,7 @@ export function LicenseHistoryTab({
                                     <TableRow>
                                         <TableCell
                                             colSpan={13}
-                                            className="py-10 text-center text-sm text-slate-500"
+                                            className="py-10 text-center text-sm text-muted-foreground"
                                         >
                                             No licenses match your search or status filter.
                                         </TableCell>
@@ -266,7 +266,7 @@ export function LicenseHistoryTab({
                                         ].join(' ')
                                         return (
                                             <TableRow key={license.id}>
-                                                <TableCell className="text-xs text-slate-600 whitespace-nowrap">
+                                                <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                                     {formatDateTime(license.issuedAt)}
                                                 </TableCell>
                                                 <TableCell className="font-mono text-xs whitespace-nowrap">
@@ -276,11 +276,11 @@ export function LicenseHistoryTab({
                                                     {license.clientMetadata.planName || license.planSlug || '—'}
                                                 </TableCell>
                                                 <TableCell className="min-w-[150px]">
-                                                    <div className="text-sm font-medium text-slate-900">
+                                                    <div className="text-sm font-medium text-foreground">
                                                         {license.clinicName}
                                                     </div>
                                                     {license.orderNumber ? (
-                                                        <div className="font-mono text-[11px] text-slate-500">
+                                                        <div className="font-mono text-[11px] text-muted-foreground">
                                                             {license.orderNumber}
                                                         </div>
                                                     ) : null}
@@ -300,7 +300,7 @@ export function LicenseHistoryTab({
                                                 <TableCell className="max-w-[160px] truncate text-xs" title={license.clientMetadata.notes}>
                                                     {license.clientMetadata.notes || '—'}
                                                 </TableCell>
-                                                <TableCell className="text-xs text-slate-600 whitespace-nowrap">
+                                                <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                                     {formatDateTime(license.expiresAt)}
                                                 </TableCell>
                                                 <TableCell className="whitespace-nowrap">
@@ -309,7 +309,7 @@ export function LicenseHistoryTab({
                                                     </Badge>
                                                     {isRevoked && license.revokedReason ? (
                                                         <div
-                                                            className="mt-1 max-w-[160px] truncate text-[11px] text-red-700"
+                                                            className="mt-1 max-w-[160px] truncate text-[11px] text-red-700 dark:text-red-400"
                                                             title={license.revokedReason}
                                                         >
                                                             {license.revokedReason}
@@ -339,7 +339,7 @@ export function LicenseHistoryTab({
                                                                     target="_blank"
                                                                     rel="noopener noreferrer"
                                                                 >
-                                                                    <MessageCircle className="h-4 w-4 text-emerald-700" />
+                                                                    <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
                                                                 </a>
                                                             </Button>
                                                         ) : null}
@@ -348,7 +348,7 @@ export function LicenseHistoryTab({
                                                                 type="button"
                                                                 size="sm"
                                                                 variant="outline"
-                                                                className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                                                                className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
                                                                 onClick={() => onRevoke(license)}
                                                                 disabled={isMutating}
                                                             >
@@ -356,7 +356,7 @@ export function LicenseHistoryTab({
                                                                 Revoke
                                                             </Button>
                                                         ) : (
-                                                            <span className="text-[11px] text-slate-400">
+                                                            <span className="text-[11px] text-muted-foreground">
                                                                 {formatDateTime(license.revokedAt)}
                                                             </span>
                                                         )}

@@ -79,23 +79,23 @@ interface IssuedLicenseModalState {
 const ORDER_STATUS_META: Record<SubscriptionOrderStatus, { label: string; className: string }> = {
     pending_payment: {
         label: 'Awaiting Payment',
-        className: 'border-amber-300 bg-amber-100 text-amber-800',
+        className: 'border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300',
     },
     utr_submitted: {
         label: 'Under Review',
-        className: 'border-blue-300 bg-blue-100 text-blue-800',
+        className: 'border-blue-300 bg-blue-100 text-blue-800 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300',
     },
     approved: {
         label: 'Approved',
-        className: 'border-emerald-300 bg-emerald-100 text-emerald-800',
+        className: 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300',
     },
     rejected: {
         label: 'Rejected',
-        className: 'border-red-300 bg-red-100 text-red-800',
+        className: 'border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300',
     },
     cancelled: {
         label: 'Cancelled',
-        className: 'border-slate-300 bg-slate-100 text-slate-700',
+        className: 'border-border bg-muted text-muted-foreground',
     },
 }
 
@@ -298,9 +298,9 @@ export function SubscriptionAdminClient({
             {loadError ? (
                 <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+                    className="flex items-start gap-2.5 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200"
                 >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400" />
                     <span>{loadError}</span>
                 </div>
             ) : null}
@@ -420,7 +420,7 @@ export function SubscriptionAdminClient({
                                             <TableRow>
                                                 <TableCell
                                                     colSpan={8}
-                                                    className="py-8 text-center text-sm text-slate-500"
+                                                    className="py-8 text-center text-sm text-muted-foreground"
                                                 >
                                                     No subscription orders match this filter.
                                                 </TableCell>
@@ -429,7 +429,7 @@ export function SubscriptionAdminClient({
                                             filteredOrders.map((order) => {
                                                 const meta = ORDER_STATUS_META[order.status] ?? {
                                                     label: order.status,
-                                                    className: 'border-slate-300 bg-slate-100 text-slate-700',
+                                                    className: 'border-border bg-muted text-muted-foreground',
                                                 }
                                                 const isApproving = isMutating && activeOrderId === order.id
                                                 return (
@@ -438,21 +438,21 @@ export function SubscriptionAdminClient({
                                                             {order.orderNumber}
                                                         </TableCell>
                                                         <TableCell className="min-w-[160px]">
-                                                            <div className="font-medium text-slate-900">
+                                                            <div className="font-medium text-foreground">
                                                                 {order.clinicName}
                                                             </div>
                                                             {order.clinicSlug ? (
-                                                                <div className="text-xs text-slate-500">
+                                                                <div className="text-xs text-muted-foreground">
                                                                     {order.clinicSlug}
                                                                 </div>
                                                             ) : null}
                                                         </TableCell>
                                                         <TableCell className="whitespace-nowrap">
-                                                            <div className="text-sm text-slate-900">
+                                                            <div className="text-sm text-foreground">
                                                                 {order.planName ?? order.planSlug ?? '—'}
                                                             </div>
                                                             {order.planDurationDays ? (
-                                                                <div className="text-xs text-slate-500">
+                                                                <div className="text-xs text-muted-foreground">
                                                                     {order.planDurationDays} days
                                                                 </div>
                                                             ) : null}
@@ -465,17 +465,17 @@ export function SubscriptionAdminClient({
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleCopyText(order.utrNumber!, 'UTR')}
-                                                                    className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800 hover:bg-slate-200"
+                                                                    className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 font-mono text-xs text-foreground hover:bg-accent"
                                                                     title="Copy UTR"
                                                                 >
                                                                     {order.utrNumber}
-                                                                    <Copy className="h-3 w-3 text-slate-500" />
+                                                                    <Copy className="h-3 w-3 text-muted-foreground" />
                                                                 </button>
                                                             ) : (
-                                                                <span className="text-xs text-slate-400">—</span>
+                                                                <span className="text-xs text-muted-foreground">—</span>
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="text-xs text-slate-600 whitespace-nowrap">
+                                                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                                                             {formatDateTime(order.utrSubmittedAt ?? order.createdAt)}
                                                         </TableCell>
                                                         <TableCell className="whitespace-nowrap">
@@ -484,7 +484,7 @@ export function SubscriptionAdminClient({
                                                             </Badge>
                                                             {order.status === 'rejected' && order.rejectionReason ? (
                                                                 <div
-                                                                    className="mt-1 max-w-[200px] truncate text-xs text-red-700"
+                                                                    className="mt-1 max-w-[200px] truncate text-xs text-red-700 dark:text-red-400"
                                                                     title={order.rejectionReason}
                                                                 >
                                                                     {order.rejectionReason}
@@ -511,7 +511,7 @@ export function SubscriptionAdminClient({
                                                                         type="button"
                                                                         size="sm"
                                                                         variant="outline"
-                                                                        className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                                                                        className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
                                                                         onClick={() => openRejectDialog(order)}
                                                                         disabled={isMutating}
                                                                     >
@@ -534,13 +534,13 @@ export function SubscriptionAdminClient({
                                                                                 target="_blank"
                                                                                 rel="noopener noreferrer"
                                                                             >
-                                                                                <MessageCircle className="h-4 w-4 text-emerald-700" />
+                                                                                <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
                                                                             </a>
                                                                         </Button>
                                                                     ) : null}
                                                                 </div>
                                                             ) : (
-                                                                <span className="text-xs text-slate-400">
+                                                                <span className="text-xs text-muted-foreground">
                                                                     {order.reviewedByEmail ?? '—'}
                                                                 </span>
                                                             )}
@@ -607,16 +607,16 @@ export function SubscriptionAdminClient({
                 <DialogContent className="sm:max-w-xl">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
-                            <KeyRound className="h-5 w-5 text-teal-700" />
+                            <KeyRound className="h-5 w-5 text-teal-700 dark:text-teal-400" />
                             License Key Issued
                         </DialogTitle>
                         <DialogDescription>
                             Copy and share this signed key with{' '}
-                            <span className="font-medium text-slate-900">
+                            <span className="font-medium text-foreground">
                                 {issuedLicense?.clinicName}
                             </span>{' '}
                             for order{' '}
-                            <span className="font-mono text-slate-900">
+                            <span className="font-mono text-foreground">
                                 {issuedLicense?.orderNumber}
                             </span>
                             . This token is shown once in this dialog.
@@ -626,9 +626,9 @@ export function SubscriptionAdminClient({
                     {issuedLicense?.expiryWarning ? (
                         <div
                             role="alert"
-                            className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900"
+                            className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200"
                         >
-                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                             <span>{issuedLicense.expiryWarning}</span>
                         </div>
                     ) : null}
@@ -642,7 +642,7 @@ export function SubscriptionAdminClient({
                             value={issuedLicense?.licenseToken ?? ''}
                             className="font-mono text-xs break-all"
                         />
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-muted-foreground">
                             Expires: {formatDateTime(issuedLicense?.expiresAt ?? null)}
                             {issuedLicense?.dbExpiresAt &&
                             issuedLicense.dbExpiresAt !== issuedLicense.expiresAt
@@ -699,7 +699,7 @@ export function SubscriptionAdminClient({
                         <DialogTitle>Reject Subscription Order</DialogTitle>
                         <DialogDescription>
                             Provide a clear reason for rejecting{' '}
-                            <span className="font-mono text-slate-900">
+                            <span className="font-mono text-foreground">
                                 {rejectTarget?.orderNumber}
                             </span>{' '}
                             ({rejectTarget?.clinicName}). This reason is visible to the clinic owner.
@@ -717,7 +717,7 @@ export function SubscriptionAdminClient({
                             placeholder="e.g., UTR could not be matched with received bank credits."
                         />
                         {rejectError ? (
-                            <p role="alert" className="text-xs text-red-700">
+                            <p role="alert" className="text-xs text-red-700 dark:text-red-400">
                                 {rejectError}
                             </p>
                         ) : null}
@@ -759,7 +759,7 @@ export function SubscriptionAdminClient({
                         <DialogTitle>Revoke Clinic License</DialogTitle>
                         <DialogDescription>
                             Revoking this license for{' '}
-                            <span className="font-medium text-slate-900">
+                            <span className="font-medium text-foreground">
                                 {revokeTarget?.clinicName}
                             </span>{' '}
                             blocks future activation of the signed token.
@@ -777,7 +777,7 @@ export function SubscriptionAdminClient({
                             placeholder="e.g., Payment reversed or key re-issued after installation transfer."
                         />
                         {revokeError ? (
-                            <p role="alert" className="text-xs text-red-700">
+                            <p role="alert" className="text-xs text-red-700 dark:text-red-400">
                                 {revokeError}
                             </p>
                         ) : null}

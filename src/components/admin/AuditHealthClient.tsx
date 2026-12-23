@@ -49,12 +49,12 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
     return (
         <div className="space-y-6">
             {initialError && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200">
                     {initialError}
                 </div>
             )}
 
-            <Card className="border-slate-200 bg-white shadow-sm">
+            <Card>
                 <CardHeader>
                     <CardTitle className="text-base">Deployment Environment Readiness</CardTitle>
                     <CardDescription>
@@ -68,17 +68,17 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                     {initialData.envReadiness.map((item) => (
                         <div
                             key={item.key}
-                            className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3"
+                            className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3"
                         >
                             <div className="min-w-0">
-                                <div className="text-sm font-medium text-slate-900">{item.label}</div>
-                                <div className="truncate font-mono text-[11px] text-slate-500">{item.key}</div>
-                                <div className="mt-1 text-[11px] uppercase tracking-wide text-slate-400">
+                                <div className="text-sm font-medium text-foreground">{item.label}</div>
+                                <div className="truncate font-mono text-[11px] text-muted-foreground">{item.key}</div>
+                                <div className="mt-1 text-[11px] uppercase tracking-wide text-muted-foreground/80">
                                     {item.category} · {item.required ? 'Required' : 'Optional'}
                                 </div>
                             </div>
                             {item.configured ? (
-                                <Badge variant="outline" className="shrink-0 border-emerald-300 bg-emerald-100 text-emerald-800">
+                                <Badge variant="outline" className="shrink-0 border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
                                     <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
                                     Set
                                 </Badge>
@@ -87,8 +87,8 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                                     variant="outline"
                                     className={
                                         item.required
-                                            ? 'shrink-0 border-red-300 bg-red-100 text-red-800'
-                                            : 'shrink-0 border-amber-300 bg-amber-100 text-amber-800'
+                                            ? 'shrink-0 border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300'
+                                            : 'shrink-0 border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
                                     }
                                 >
                                     <AlertCircle className="mr-1 h-3 w-3" aria-hidden="true" />
@@ -100,14 +100,14 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                 </CardContent>
             </Card>
 
-            <Card className="border-slate-200 bg-white shadow-sm">
+            <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <CardTitle className="text-base">Immutable Audit Log ({filteredLogs.length})</CardTitle>
                         <CardDescription>Recent platform &amp; clinic events (secrets and raw UTRs omitted).</CardDescription>
                     </div>
                     <div className="relative w-full sm:w-72">
-                        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+                        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                         <Input
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
@@ -118,7 +118,7 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                 </CardHeader>
                 <CardContent className="overflow-x-auto">
                     {filteredLogs.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-slate-500">
+                        <p className="py-10 text-center text-sm text-muted-foreground">
                             No audit entries match the current filter.
                         </p>
                     ) : (
@@ -134,18 +134,18 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                             <TableBody>
                                 {filteredLogs.map((entry) => (
                                     <TableRow key={entry.id}>
-                                        <TableCell className="whitespace-nowrap text-xs text-slate-600">
+                                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                                             {formatDateTime(entry.createdAt)}
                                         </TableCell>
                                         <TableCell>
-                                            <div className="text-sm font-medium text-slate-900">{entry.action}</div>
-                                            <div className="font-mono text-xs text-slate-500">{entry.resourceType}</div>
+                                            <div className="text-sm font-medium text-foreground">{entry.action}</div>
+                                            <div className="font-mono text-xs text-muted-foreground">{entry.resourceType}</div>
                                         </TableCell>
                                         <TableCell>
-                                            <div className="text-sm text-slate-800">{entry.clinicName ?? 'Platform'}</div>
-                                            <div className="text-xs text-slate-500">{entry.actorEmail ?? 'System'}</div>
+                                            <div className="text-sm text-foreground">{entry.clinicName ?? 'Platform'}</div>
+                                            <div className="text-xs text-muted-foreground">{entry.actorEmail ?? 'System'}</div>
                                         </TableCell>
-                                        <TableCell className="font-mono text-xs text-slate-600">
+                                        <TableCell className="font-mono text-xs text-muted-foreground">
                                             {entry.metadataSummary}
                                         </TableCell>
                                     </TableRow>

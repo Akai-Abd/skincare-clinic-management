@@ -3,7 +3,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark:not(:has([data-admin-surface="light"])) *));
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -92,11 +92,7 @@
   --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
 }
 
-html:has([data-admin-surface="light"]) {
-  color-scheme: light;
-}
-
-.dark:not(:has([data-admin-surface="light"])) {
+.dark {
   --background: oklch(0.1 0.018 255);
   --foreground: oklch(0.95 0.005 265);
   --card: oklch(0.155 0.02 258);

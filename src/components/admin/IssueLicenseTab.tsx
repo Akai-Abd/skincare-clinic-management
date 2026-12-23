@@ -149,7 +149,7 @@ export function IssueLicenseTab({
                     {formError ? (
                         <div
                             role="alert"
-                            className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+                            className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/40 dark:bg-red-950/50 dark:text-red-200"
                         >
                             {formError}
                         </div>
@@ -206,8 +206,8 @@ export function IssueLicenseTab({
                                         className={cn(
                                             'rounded-full border px-4 py-1.5 text-sm font-medium transition-colors',
                                             isActive
-                                                ? 'border-teal-700 bg-teal-700 text-white'
-                                                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
+                                                ? 'border-teal-700 bg-teal-700 text-white dark:border-teal-500 dark:bg-teal-600'
+                                                : 'border-border bg-background text-foreground hover:bg-accent',
                                         )}
                                     >
                                         {option.label}
@@ -231,12 +231,12 @@ export function IssueLicenseTab({
                                 />
                             </div>
                         ) : (
-                            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                            <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                                 <div className="space-y-0.5 pr-3">
                                     <Label htmlFor="issue-stack-expiry" className="text-sm font-medium">
                                         Stack onto existing expiry
                                     </Label>
-                                    <p className="text-xs text-slate-500">
+                                    <p className="text-xs text-muted-foreground">
                                         Extends from the clinic&apos;s current expiry date if still active.
                                     </p>
                                 </div>

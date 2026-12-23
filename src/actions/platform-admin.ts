@@ -179,18 +179,26 @@ function logPlatformAdminError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
 
+let cachedPlatformServiceClient: SupabaseClient | null = null
+let cachedPlatformServiceFingerprint = ''
+
 function getServiceSupabaseClient(): SupabaseClient | null {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
     if (!supabaseUrl || !serviceRoleKey) {
         return null
     }
-    return createSupabaseClient(supabaseUrl, serviceRoleKey, {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-        },
-    })
+    const fingerprint = `${supabaseUrl}:${serviceRoleKey.length}`
+    if (!cachedPlatformServiceClient || cachedPlatformServiceFingerprint !== fingerprint) {
+        cachedPlatformServiceClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
+            auth: {
+                persistSession: false,
+                autoRefreshToken: false,
+            },
+        })
+        cachedPlatformServiceFingerprint = fingerprint
+    }
+    return cachedPlatformServiceClient
 }
 
 async function requirePlatformAdmin(): Promise<PlatformAdminGuardSuccess | PlatformAdminGuardFailure> {
