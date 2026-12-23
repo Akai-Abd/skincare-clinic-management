@@ -14,6 +14,7 @@
 --  11. Atomic create_invoice_atomic (items + payment row on paid invoice)
 --  12. accept_clinic_invitation (no email leak, no suspended reactivation) & create_clinic_and_onboard (preserves profile)
 --  13. Verb-split DELETE RBAC on treatments and invoices
+--  14. Phase 4 SaaS subscriptions, coupons, orders (UTR replay protection), licenses, and service_role-only approval RPC
 
 \set ON_ERROR_STOP on
 
@@ -1018,6 +1019,421 @@ BEGIN
     IF v_rows <> 1 THEN
         RAISE EXCEPTION 'FAIL: clinic_owner could not delete patient_packages';
     END IF;
+END $$;
+
+-- 14. Phase 4: SaaS subscriptions, coupons, orders, licenses, UTR replay protection, and service_role-only approval RPC
+RESET ROLE;
+
+INSERT INTO public.subscription_plans (
+    id, slug, name, description, billing_interval, duration_days, base_price,
+    currency, gst_percent, features, max_providers, max_staff, max_locations,
+    max_specialties, max_transfers, is_highlighted, is_active, sort_order
+)
+VALUES (
+    '90000000-0000-0000-0000-000000000001', 'inactive-legacy', 'Legacy Plan',
+    'Inactive plan for RLS test', 'monthly', 30, 499, 'INR', 18,
+    '["Legacy"]'::jsonb, 1, 2, 1, 1, 0, false, false, 99
+)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.subscription_coupons (
+    id, code, discount_type, discount_value, max_redemptions, redemptions_count,
+    min_base_amount, is_active
+)
+VALUES
+    ('91000000-0000-0000-0000-000000000001', 'LAUNCH10', 'percent', 10, 1, 0, 500, true),
+    ('91000000-0000-0000-0000-000000000002', 'EXHAUSTED', 'flat', 100, 1, 1, 0, true)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.clinic_subscriptions (
+    id, clinic_id, plan_id, status, installation_id, started_at, expires_at, last_reminded_bucket
+)
+VALUES
+    (
+        '92000000-0000-0000-0000-000000000001',
+        '10000000-0000-0000-0000-000000000001',
+        (SELECT id FROM public.subscription_plans WHERE slug = 'starter-monthly'),
+        'active',
+        'inst-clinic-a-test',
+        now() - interval '20 days',
+        now() + interval '10 days',
+        7
+    ),
+    (
+        '92000000-0000-0000-0000-000000000002',
+        '10000000-0000-0000-0000-000000000002',
+        (SELECT id FROM public.subscription_plans WHERE slug = 'starter-monthly'),
+        'trial',
+        'inst-clinic-b-test',
+        now(),
+        now() + interval '14 days',
+        NULL
+    )
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.subscription_orders (
+    id, clinic_id, plan_id, coupon_id, order_number, created_by, contact_whatsapp,
+    billing_name, billing_address, base_amount, discount_amount, taxable_amount,
+    gst_percent, gst_amount, total_amount, currency, status, utr_number, utr_submitted_at
+)
+VALUES
+    (
+        '93000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001',
+        (SELECT id FROM public.subscription_plans WHERE slug = 'starter-monthly'),
+        NULL, 'ORD-P4-PENDING', '00000000-0000-0000-0000-000000000001', '9876543210',
+        'Clinic A', 'Addr A', 999, 0, 999, 18, 179.82, 1178.82, 'INR', 'pending_payment', NULL, NULL
+    ),
+    (
+        '93000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001',
+        (SELECT id FROM public.subscription_plans WHERE slug = 'growth-6-month'),
+        '91000000-0000-0000-0000-000000000001', 'ORD-P4-DUP1', '00000000-0000-0000-0000-000000000001', '9876543210',
+        'Clinic A', 'Addr A', 4999, 499.90, 4499.10, 18, 809.84, 5308.94, 'INR', 'utr_submitted', 'UTR-P4-DUP1', now()
+    ),
+    (
+        '93000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002',
+        (SELECT id FROM public.subscription_plans WHERE slug = 'clinic-annual'),
+        NULL, 'ORD-P4-B1', '00000000-0000-0000-0000-000000000003', '9999988888',
+        'Clinic B', 'Addr B', 8999, 0, 8999, 18, 1619.82, 10618.82, 'INR', 'utr_submitted', 'UTR-P4-B1', now()
+    ),
+    (
+        '93000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000001',
+        (SELECT id FROM public.subscription_plans WHERE slug = 'starter-monthly'),
+        '91000000-0000-0000-0000-000000000002', 'ORD-P4-EXH1', '00000000-0000-0000-0000-000000000001', '9876543210',
+        'Clinic A', 'Addr A', 999, 100, 899, 18, 161.82, 1060.82, 'INR', 'utr_submitted', 'UTR-P4-EXH1', now()
+    )
+ON CONFLICT (id) DO NOTHING;
+
+-- 14a. RLS flags, seed data, UTR replay protection, privilege matrix, and atomic approval RPC
+DO $$
+DECLARE
+    v_table TEXT;
+    v_rls BOOLEAN;
+    v_count INTEGER;
+    v_res JSONB;
+    v_prev_expiry TIMESTAMPTZ;
+    v_new_expiry TIMESTAMPTZ;
+    v_inst_id TEXT;
+    v_bucket INTEGER;
+    v_order_status TEXT;
+    v_redemptions INTEGER;
+BEGIN
+    FOREACH v_table IN ARRAY ARRAY[
+        'subscription_plans',
+        'subscription_coupons',
+        'clinic_subscriptions',
+        'subscription_orders',
+        'clinic_licenses'
+    ] LOOP
+        SELECT c.relrowsecurity INTO v_rls
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relname = v_table;
+
+        IF v_rls IS DISTINCT FROM true THEN
+            RAISE EXCEPTION 'FAIL: RLS not enabled on public.%', v_table;
+        END IF;
+    END LOOP;
+
+    SELECT COUNT(*) INTO v_count
+    FROM public.subscription_plans
+    WHERE slug IN ('starter-monthly', 'growth-6-month', 'clinic-annual') AND is_active = true AND gst_percent = 18;
+    IF v_count <> 3 THEN
+        RAISE EXCEPTION 'FAIL: expected 3 seeded active plans, got %', v_count;
+    END IF;
+
+    -- Duplicate normalized UTR replay (case/whitespace variation) must fail
+    BEGIN
+        INSERT INTO public.subscription_orders (
+            clinic_id, plan_id, order_number, base_amount, taxable_amount, gst_percent,
+            gst_amount, total_amount, status, utr_number
+        )
+        VALUES (
+            '10000000-0000-0000-0000-000000000002',
+            (SELECT id FROM public.subscription_plans WHERE slug = 'starter-monthly'),
+            'ORD-P4-REPLAY', 999, 999, 18, 179.82, 1178.82, 'utr_submitted', '  utr-p4-dup1  '
+        );
+        RAISE EXCEPTION 'FAIL: duplicate normalized utr_number accepted';
+    EXCEPTION WHEN unique_violation THEN
+        NULL;
+    END;
+
+    -- Blank UTR must fail CHECK constraint
+    BEGIN
+        INSERT INTO public.subscription_orders (
+            clinic_id, plan_id, order_number, base_amount, taxable_amount, gst_percent,
+            gst_amount, total_amount, status, utr_number
+        )
+        VALUES (
+            '10000000-0000-0000-0000-000000000002',
+            (SELECT id FROM public.subscription_plans WHERE slug = 'starter-monthly'),
+            'ORD-P4-BLANK-UTR', 999, 999, 18, 179.82, 1178.82, 'utr_submitted', '   '
+        );
+        RAISE EXCEPTION 'FAIL: blank utr_number accepted';
+    EXCEPTION WHEN check_violation THEN
+        NULL;
+    END;
+
+    -- Function execute privileges
+    IF has_function_privilege('anon', 'public.approve_subscription_order_atomic(uuid,text,text,jsonb,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: anon can execute approve_subscription_order_atomic';
+    END IF;
+    IF has_function_privilege('authenticated', 'public.approve_subscription_order_atomic(uuid,text,text,jsonb,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: authenticated can execute approve_subscription_order_atomic';
+    END IF;
+    IF NOT has_function_privilege('service_role', 'public.approve_subscription_order_atomic(uuid,text,text,jsonb,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: service_role cannot execute approve_subscription_order_atomic';
+    END IF;
+
+    -- Table privileges defense-in-depth
+    IF has_table_privilege('anon', 'public.subscription_coupons', 'SELECT')
+       OR has_table_privilege('authenticated', 'public.subscription_coupons', 'SELECT') THEN
+        RAISE EXCEPTION 'FAIL: anon/authenticated granted SELECT on subscription_coupons';
+    END IF;
+    FOREACH v_table IN ARRAY ARRAY[
+        'subscription_plans',
+        'subscription_coupons',
+        'clinic_subscriptions',
+        'subscription_orders',
+        'clinic_licenses'
+    ] LOOP
+        IF has_table_privilege('anon', 'public.' || v_table, 'INSERT, UPDATE, DELETE')
+           OR has_table_privilege('authenticated', 'public.' || v_table, 'INSERT, UPDATE, DELETE') THEN
+            RAISE EXCEPTION 'FAIL: anon/authenticated granted write privileges on public.%', v_table;
+        END IF;
+    END LOOP;
+
+    -- Atomic approval rejection cases (zero partial writes)
+    SELECT expires_at INTO v_prev_expiry FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000001';
+
+    v_res := public.approve_subscription_order_atomic(
+        '93000000-0000-0000-0000-000000000099', 'ops@example.com', 'k1', '{"plan":"growth-6-month"}'::jsonb, 'c2ln'
+    );
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: missing order approved: %', v_res;
+    END IF;
+
+    v_res := public.approve_subscription_order_atomic(
+        '93000000-0000-0000-0000-000000000001', 'ops@example.com', 'k1', '{"plan":"starter-monthly"}'::jsonb, 'c2ln'
+    );
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: pending_payment order approved: %', v_res;
+    END IF;
+
+    v_res := public.approve_subscription_order_atomic(
+        '93000000-0000-0000-0000-000000000004', 'ops@example.com', 'k1', '{"plan":"starter-monthly"}'::jsonb, 'c2ln'
+    );
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: exhausted coupon order approved: %', v_res;
+    END IF;
+    SELECT status INTO v_order_status FROM public.subscription_orders WHERE id = '93000000-0000-0000-0000-000000000004';
+    SELECT COUNT(*) INTO v_count FROM public.clinic_licenses WHERE order_id = '93000000-0000-0000-0000-000000000004';
+    IF v_order_status <> 'utr_submitted' OR v_count <> 0 THEN
+        RAISE EXCEPTION 'FAIL: exhausted coupon failure mutated state: status=%, licenses=%', v_order_status, v_count;
+    END IF;
+
+    -- Happy path approval stacks onto existing future expiry, consumes coupon, resets reminder bucket, inserts license
+    v_res := public.approve_subscription_order_atomic(
+        '93000000-0000-0000-0000-000000000002', 'OPS@Example.com', 'key-2026-01',
+        '{"plan":"growth-6-month","installation_id":"should-not-overwrite"}'::jsonb, 'c2lnbmF0dXJl'
+    );
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true THEN
+        RAISE EXCEPTION 'FAIL: valid order approval failed: %', v_res;
+    END IF;
+
+    SELECT expires_at, installation_id, last_reminded_bucket
+    INTO v_new_expiry, v_inst_id, v_bucket
+    FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000001';
+    IF v_new_expiry < v_prev_expiry + interval '182 days' THEN
+        RAISE EXCEPTION 'FAIL: expiry did not stack onto existing expiry: prev=%, new=%', v_prev_expiry, v_new_expiry;
+    END IF;
+    IF v_inst_id <> 'inst-clinic-a-test' OR v_bucket IS NOT NULL THEN
+        RAISE EXCEPTION 'FAIL: subscription update wrong: inst=%, bucket=%', v_inst_id, v_bucket;
+    END IF;
+
+    SELECT redemptions_count INTO v_redemptions FROM public.subscription_coupons WHERE id = '91000000-0000-0000-0000-000000000001';
+    IF v_redemptions <> 1 THEN
+        RAISE EXCEPTION 'FAIL: coupon redemptions_count expected 1, got %', v_redemptions;
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.clinic_licenses WHERE order_id = '93000000-0000-0000-0000-000000000002' AND key_id = 'key-2026-01';
+    IF v_count <> 1 THEN
+        RAISE EXCEPTION 'FAIL: clinic_licenses row missing after approval';
+    END IF;
+
+    -- Re-approving same order must fail
+    v_res := public.approve_subscription_order_atomic(
+        '93000000-0000-0000-0000-000000000002', 'ops@example.com', 'key-2026-01', '{}'::jsonb, 'c2ln'
+    );
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: already-approved order approved twice: %', v_res;
+    END IF;
+END $$;
+
+-- 14b. anon: can read active plans only; blocked from coupons, clinic tables, and approval RPC
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+DO $$
+DECLARE
+    v_count INTEGER;
+    v_blocked BOOLEAN;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM public.subscription_plans;
+    IF v_count <> 3 THEN
+        RAISE EXCEPTION 'FAIL: anon expected 3 active plans, got %', v_count;
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM 1 FROM public.subscription_coupons LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: anon read subscription_coupons'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM 1 FROM public.clinic_subscriptions LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: anon read clinic_subscriptions'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM 1 FROM public.subscription_orders LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: anon read subscription_orders'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM 1 FROM public.clinic_licenses LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: anon read clinic_licenses'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM public.approve_subscription_order_atomic(
+            '93000000-0000-0000-0000-000000000003', 'anon@example.com', 'k', '{}'::jsonb, 'sig'
+        );
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: anon executed approve_subscription_order_atomic'; END IF;
+END $$;
+
+-- 14c. clinic_owner of Clinic A: reads own clinic SaaS records only; cannot self-approve, forge license, or read coupons
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_count INTEGER;
+    v_blocked BOOLEAN;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM public.subscription_plans;
+    IF v_count <> 3 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner expected 3 active plans, got %', v_count;
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.clinic_subscriptions;
+    IF v_count <> 1 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner expected 1 own subscription, got %', v_count;
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.subscription_orders;
+    IF v_count <> 3 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner expected 3 own orders, got %', v_count;
+    END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.clinic_licenses;
+    IF v_count <> 1 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner expected 1 own license, got %', v_count;
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM 1 FROM public.subscription_coupons LIMIT 1;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: clinic_owner read subscription_coupons'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        UPDATE public.subscription_orders SET status = 'approved' WHERE id = '93000000-0000-0000-0000-000000000001';
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: clinic_owner updated subscription_orders'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.clinic_licenses (clinic_id, installation_id, key_id, payload, signature_b64, expires_at)
+        VALUES ('10000000-0000-0000-0000-000000000001', 'inst-clinic-a-test', 'forged', '{}'::jsonb, 'forged', now() + interval '10 years');
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: clinic_owner inserted forged clinic_licenses row'; END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM public.approve_subscription_order_atomic(
+            '93000000-0000-0000-0000-000000000001', 'owner-a@example.com', 'k', '{}'::jsonb, 'sig'
+        );
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: clinic_owner executed approve_subscription_order_atomic'; END IF;
+END $$;
+
+-- 14d. doctor of Clinic A: cannot read clinic_subscriptions, subscription_orders, clinic_licenses, or coupons
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000006","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_count INTEGER;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM public.clinic_subscriptions;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'FAIL: doctor read clinic_subscriptions'; END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.subscription_orders;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'FAIL: doctor read subscription_orders'; END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.clinic_licenses;
+    IF v_count <> 0 THEN RAISE EXCEPTION 'FAIL: doctor read clinic_licenses'; END IF;
+END $$;
+
+-- 14e. clinic_admin of Clinic A: can read own clinic SaaS records only; cannot write or approve
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000002","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_count INTEGER;
+    v_blocked BOOLEAN;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM public.clinic_subscriptions;
+    IF v_count <> 1 THEN RAISE EXCEPTION 'FAIL: clinic_admin expected 1 own subscription, got %', v_count; END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.subscription_orders;
+    IF v_count <> 3 THEN RAISE EXCEPTION 'FAIL: clinic_admin expected 3 own orders, got %', v_count; END IF;
+
+    SELECT COUNT(*) INTO v_count FROM public.clinic_licenses;
+    IF v_count <> 1 THEN RAISE EXCEPTION 'FAIL: clinic_admin expected 1 own license, got %', v_count; END IF;
+
+    v_blocked := false;
+    BEGIN
+        PERFORM public.approve_subscription_order_atomic(
+            '93000000-0000-0000-0000-000000000001', 'admin-a@example.com', 'k', '{}'::jsonb, 'sig'
+        );
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: clinic_admin executed approve_subscription_order_atomic'; END IF;
 END $$;
 
 ROLLBACK;
