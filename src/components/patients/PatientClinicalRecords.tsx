@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import { format, isValid, parseISO } from "date-fns"
 import { toast } from "sonner"
@@ -174,6 +175,54 @@ const DEFAULT_REFERRAL_FORM = {
     clinical_summary: "",
 }
 
+function CertificateDocument({
+    certificate,
+    patientName,
+}: {
+    certificate: MedicalCertificateRecord
+    patientName: string
+}) {
+    return (
+        <div className="rounded-lg border p-6 space-y-5 bg-background text-foreground print:rounded-none print:border-0 print:p-0 print:bg-white print:text-black">
+            <div className="border-b pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1">
+                    <p className="text-xs uppercase tracking-wider text-muted-foreground print:text-neutral-600">
+                        {CERTIFICATE_TYPE_LABELS[certificate.certificate_type] ??
+                            formatLabel(certificate.certificate_type)}
+                    </p>
+                    <h2 className="text-xl font-bold break-words">{certificate.title}</h2>
+                    <p className="text-sm text-muted-foreground print:text-neutral-700">
+                        Patient: <span className="font-medium text-foreground print:text-black">{patientName}</span>
+                    </p>
+                </div>
+                <div className="text-xs text-muted-foreground print:text-neutral-700 sm:text-right space-y-1">
+                    <p>Issued: {formatClinicalDate(certificate.issued_at, true)}</p>
+                    {(certificate.valid_from || certificate.valid_until) && (
+                        <p>
+                            Valid: {formatClinicalDate(certificate.valid_from)} –{" "}
+                            {formatClinicalDate(certificate.valid_until)}
+                        </p>
+                    )}
+                </div>
+            </div>
+
+            <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                {certificate.body}
+            </p>
+
+            <div className="border-t pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs break-inside-avoid">
+                <div className="flex items-center gap-1.5 text-muted-foreground print:text-neutral-700">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>Verification Code</span>
+                </div>
+                <code className="rounded bg-muted px-2.5 py-1 font-mono text-xs break-all print:bg-neutral-100 print:text-black">
+                    {certificate.verification_code}
+                </code>
+            </div>
+        </div>
+    )
+}
+
 export function PatientClinicalRecords({
     patientId,
     patientName,
@@ -212,6 +261,14 @@ export function PatientClinicalRecords({
     const [referralSaving, setReferralSaving] = useState(false)
     const [referralForm, setReferralForm] = useState(DEFAULT_REFERRAL_FORM)
     const [updatingReferralId, setUpdatingReferralId] = useState<string | null>(null)
+
+    useEffect(() => {
+        if (!printingCertificate) return
+        document.body.dataset.printingCertificate = "true"
+        return () => {
+            delete document.body.dataset.printingCertificate
+        }
+    }, [printingCertificate])
 
     async function refreshRecords(): Promise<PatientClinicalRecordsData | null> {
         setIsRefreshing(true)
@@ -477,7 +534,7 @@ export function PatientClinicalRecords({
             )}
 
             <Tabs defaultValue="dental" className="space-y-4">
-                <TabsList className="w-full justify-start">
+                <TabsList className="w-full justify-start sm:justify-start overflow-x-auto">
                     <TabsTrigger value="dental">
                         <Stethoscope className="h-4 w-4" />
                         Dental ({records.dentalChart.length})
@@ -1366,10 +1423,7 @@ export function PatientClinicalRecords({
                     if (!open) setPrintingCertificate(null)
                 }}
             >
-                <DialogContent
-                    showCloseButton={false}
-                    className="sm:max-w-2xl print:fixed print:inset-0 print:top-0 print:left-0 print:translate-x-0 print:translate-y-0 print:max-w-none print:w-full print:max-h-none print:overflow-visible print:rounded-none print:border-0 print:shadow-none print:bg-white print:text-black print:p-10"
-                >
+                <DialogContent showCloseButton={false} className="sm:max-w-2xl print:hidden">
                     {printingCertificate && (
                         <div className="space-y-6">
                             <DialogHeader className="print:hidden flex flex-row items-center justify-between gap-2 space-y-0">
@@ -1393,47 +1447,23 @@ export function PatientClinicalRecords({
                                 </div>
                             </DialogHeader>
 
-                            <div className="rounded-lg border p-6 space-y-5 bg-background text-foreground print:border-0 print:p-0 print:bg-white print:text-black">
-                                <div className="border-b pb-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                                    <div className="space-y-1">
-                                        <p className="text-xs uppercase tracking-wider text-muted-foreground print:text-neutral-600">
-                                            {CERTIFICATE_TYPE_LABELS[printingCertificate.certificate_type] ??
-                                                formatLabel(printingCertificate.certificate_type)}
-                                        </p>
-                                        <h2 className="text-xl font-bold break-words">{printingCertificate.title}</h2>
-                                        <p className="text-sm text-muted-foreground print:text-neutral-700">
-                                            Patient: <span className="font-medium text-foreground print:text-black">{patientName}</span>
-                                        </p>
-                                    </div>
-                                    <div className="text-xs text-muted-foreground print:text-neutral-700 sm:text-right space-y-1">
-                                        <p>Issued: {formatClinicalDate(printingCertificate.issued_at, true)}</p>
-                                        {(printingCertificate.valid_from || printingCertificate.valid_until) && (
-                                            <p>
-                                                Valid: {formatClinicalDate(printingCertificate.valid_from)} –{" "}
-                                                {formatClinicalDate(printingCertificate.valid_until)}
-                                            </p>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                                    {printingCertificate.body}
-                                </p>
-
-                                <div className="border-t pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                                    <div className="flex items-center gap-1.5 text-muted-foreground print:text-neutral-700">
-                                        <ShieldCheck className="h-4 w-4 shrink-0" />
-                                        <span>Verification Code</span>
-                                    </div>
-                                    <code className="rounded bg-muted px-2.5 py-1 font-mono text-xs break-all print:bg-neutral-100 print:text-black">
-                                        {printingCertificate.verification_code}
-                                    </code>
-                                </div>
-                            </div>
+                            <CertificateDocument certificate={printingCertificate} patientName={patientName} />
                         </div>
                     )}
                 </DialogContent>
             </Dialog>
+
+            {typeof document !== "undefined" &&
+                printingCertificate &&
+                createPortal(
+                    <div
+                        data-slot="printable-certificate"
+                        className="hidden print:block bg-white text-black p-8"
+                    >
+                        <CertificateDocument certificate={printingCertificate} patientName={patientName} />
+                    </div>,
+                    document.body
+                )}
         </div>
     )
 }

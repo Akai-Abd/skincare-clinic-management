@@ -62,14 +62,16 @@ export default async function DashboardLayout({
     }
 
     return (
-        <div className="flex h-dvh min-h-dvh overflow-hidden bg-background">
-            <aside className="hidden md:block w-64 flex-shrink-0">
+        <div className="flex h-dvh min-h-dvh overflow-hidden bg-background print:block print:h-auto print:min-h-0 print:overflow-visible">
+            <aside className="hidden md:block w-64 flex-shrink-0 print:hidden">
                 <Sidebar doctor={doctor} />
             </aside>
 
-            <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-                <Header doctor={doctor} />
-                <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 md:p-6">
+            <div className="flex flex-col flex-1 min-w-0 overflow-hidden print:block print:overflow-visible">
+                <div className="shrink-0 print:hidden">
+                    <Header doctor={doctor} />
+                </div>
+                <main className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 md:p-6 print:overflow-visible print:p-0">
                     {children}
                 </main>
             </div>

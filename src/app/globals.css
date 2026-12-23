@@ -382,4 +382,18 @@
   body {
     overflow: visible !important;
   }
+
+  body[data-printing-certificate="true"] > :not([data-slot="printable-certificate"]) {
+    display: none !important;
+  }
+
+  body[data-printing-certificate="true"] > [data-slot="printable-certificate"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
 }
