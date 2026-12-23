@@ -630,4 +630,394 @@ BEGIN
     END IF;
 END $$;
 
+-- 13. Phase 3: split RLS on payments/patient_packages/insurance_claims, cross-tenant triggers,
+--     inventory_movements UPDATE immutability, and atomic billing/package/inventory RPCs
+RESET ROLE;
+
+INSERT INTO auth.users (id, email, email_confirmed_at)
+VALUES
+    ('00000000-0000-0000-0000-000000000006', 'doctor-a@example.com', now()),
+    ('00000000-0000-0000-0000-000000000007', 'pharmacist-a@example.com', now()),
+    ('00000000-0000-0000-0000-000000000008', 'receptionist-a@example.com', now())
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.doctors (id, email, full_name, specialization, license_number)
+VALUES
+    ('00000000-0000-0000-0000-000000000006', 'doctor-a@example.com', 'Dr A', 'General', 'LIC-A-2'),
+    ('00000000-0000-0000-0000-000000000007', 'pharmacist-a@example.com', 'Pharm A', 'Pharmacy', NULL),
+    ('00000000-0000-0000-0000-000000000008', 'receptionist-a@example.com', 'Recep A', 'Front Desk', NULL)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.clinic_memberships (clinic_id, user_id, role, is_provider, status)
+VALUES
+    ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006', 'doctor', true, 'active'),
+    ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'pharmacist', false, 'active'),
+    ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008', 'receptionist', false, 'active')
+ON CONFLICT (clinic_id, user_id) DO NOTHING;
+
+INSERT INTO public.medicine_catalog (id, clinic_id, name, stock)
+VALUES
+    ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Phase3 Med A', 0),
+    ('50000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', 'Phase3 Med B', 5)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.packages (id, clinic_id, name, total_sessions, price)
+VALUES
+    ('80000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Laser 2', 2, 2000),
+    ('80000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'Laser B', 2, 2000)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.patient_packages (id, clinic_id, patient_id, package_id, sessions_total, sessions_used, amount_paid, status, expires_at)
+VALUES
+    ('81000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '80000000-0000-0000-0000-000000000001', 2, 0, 2000, 'active', CURRENT_DATE + 30),
+    ('81000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '80000000-0000-0000-0000-000000000001', 2, 0, 2000, 'active', CURRENT_DATE - 1),
+    ('81000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', '80000000-0000-0000-0000-000000000002', 2, 0, 2000, 'active', CURRENT_DATE + 30)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.insurance_claims (id, clinic_id, patient_id, insurer_name, claimed_amount, status)
+VALUES
+    ('82000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'Acme TPA', 1500, 'submitted')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.invoices (id, clinic_id, patient_id, doctor_id, invoice_number, currency, subtotal, total, amount_paid, status, payment_status)
+VALUES
+    ('83000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006', 'INV-P3-PARTIAL', 'INR', 500, 500, 0, 'pending', 'pending'),
+    ('83000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006', 'INV-P3-CANCEL', 'INR', 500, 500, 0, 'cancelled', 'cancelled'),
+    ('83000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'INV-P3-CLINICB', 'INR', 500, 500, 0, 'pending', 'pending')
+ON CONFLICT (id) DO NOTHING;
+
+-- 13a. Trigger immutability (UPDATE) & cross-tenant FK triggers & anon execute revocation
+DO $$
+BEGIN
+    BEGIN
+        UPDATE public.inventory_movements SET quantity_delta = 999 WHERE id = '60000000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'FAIL: updated inventory_movements';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM NOT LIKE '%append-only%' THEN RAISE; END IF;
+    END;
+
+    BEGIN
+        INSERT INTO public.payments (clinic_id, invoice_id, patient_id, amount, method)
+        VALUES ('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000001', 100, 'cash');
+        RAISE EXCEPTION 'FAIL: inserted cross-tenant invoice into payments';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM NOT LIKE '%does not belong to this clinic%' THEN RAISE; END IF;
+    END;
+
+    BEGIN
+        INSERT INTO public.patient_packages (clinic_id, patient_id, package_id, sessions_total)
+        VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '80000000-0000-0000-0000-000000000002', 2);
+        RAISE EXCEPTION 'FAIL: inserted cross-tenant package_id into patient_packages';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM NOT LIKE '%does not belong to this clinic%' THEN RAISE; END IF;
+    END;
+
+    BEGIN
+        INSERT INTO public.insurance_claims (clinic_id, patient_id, insurer_name, claimed_amount)
+        VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 'Bad TPA', 500);
+        RAISE EXCEPTION 'FAIL: inserted cross-tenant patient_id into insurance_claims';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM NOT LIKE '%does not belong to this clinic%' THEN RAISE; END IF;
+    END;
+
+    BEGIN
+        INSERT INTO public.inventory_movements (clinic_id, medicine_id, movement_type, quantity_delta)
+        VALUES ('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003', 'restock', 1);
+        RAISE EXCEPTION 'FAIL: inserted cross-tenant medicine_id into inventory_movements';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM NOT LIKE '%does not belong to this clinic%' THEN RAISE; END IF;
+    END;
+
+    IF has_function_privilege('anon', 'public.record_invoice_payment_atomic(uuid,uuid,numeric,text,text,boolean,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: anon can execute record_invoice_payment_atomic';
+    END IF;
+    IF has_function_privilege('anon', 'public.consume_patient_package_session_atomic(uuid,uuid,integer)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: anon can execute consume_patient_package_session_atomic';
+    END IF;
+    IF has_function_privilege('anon', 'public.record_inventory_movement_atomic(uuid,uuid,text,integer,text,text,uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: anon can execute record_inventory_movement_atomic';
+    END IF;
+END $$;
+
+-- 13b. Pure doctor: can read payments/insurance_claims/patient_packages, CANNOT write or call Phase 3 RPCs
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000006","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_count INTEGER;
+    v_rows INTEGER;
+    v_blocked BOOLEAN;
+    v_res JSONB;
+BEGIN
+    SELECT COUNT(*) INTO v_count FROM public.payments WHERE clinic_id = '10000000-0000-0000-0000-000000000001';
+    IF v_count < 1 THEN
+        RAISE EXCEPTION 'FAIL: doctor could not read Clinic A payments';
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM public.insurance_claims WHERE id = '82000000-0000-0000-0000-000000000001';
+    IF v_count <> 1 THEN
+        RAISE EXCEPTION 'FAIL: doctor could not read Clinic A insurance_claims';
+    END IF;
+    SELECT COUNT(*) INTO v_count FROM public.patient_packages WHERE id = '81000000-0000-0000-0000-000000000001';
+    IF v_count <> 1 THEN
+        RAISE EXCEPTION 'FAIL: doctor could not read Clinic A patient_packages';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.payments (clinic_id, invoice_id, patient_id, amount, method)
+        VALUES ('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 50, 'cash');
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor inserted into payments';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        UPDATE public.payments SET notes = 'tampered' WHERE clinic_id = '10000000-0000-0000-0000-000000000001';
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN v_blocked := true; END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor updated payments';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        DELETE FROM public.payments WHERE clinic_id = '10000000-0000-0000-0000-000000000001';
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN v_blocked := true; END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor deleted payments';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.insurance_claims (clinic_id, patient_id, insurer_name, claimed_amount)
+        VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'Doc TPA', 100);
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor inserted into insurance_claims';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        UPDATE public.insurance_claims SET status = 'approved' WHERE id = '82000000-0000-0000-0000-000000000001';
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN v_blocked := true; END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor updated insurance_claims';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        INSERT INTO public.patient_packages (clinic_id, patient_id, package_id, sessions_total)
+        VALUES ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '80000000-0000-0000-0000-000000000001', 2);
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor inserted into patient_packages';
+    END IF;
+
+    v_blocked := false;
+    BEGIN
+        UPDATE public.patient_packages SET sessions_used = 1 WHERE id = '81000000-0000-0000-0000-000000000001';
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        IF v_rows = 0 THEN v_blocked := true; END IF;
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: doctor updated patient_packages';
+    END IF;
+
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 100, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: doctor executed record_invoice_payment_atomic: %', v_res;
+    END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', 1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: doctor executed consume_patient_package_session_atomic: %', v_res;
+    END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'restock', 5, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: doctor executed record_inventory_movement_atomic: %', v_res;
+    END IF;
+END $$;
+
+-- 13c. Receptionist: atomic split payments/refunds & package session consumption; blocked on inventory & deletes
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000008","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_res JSONB;
+    v_sum NUMERIC;
+    v_paid NUMERIC;
+    v_status TEXT;
+    v_rows INTEGER;
+BEGIN
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 0, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: zero payment accepted'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', -10, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: negative payment accepted'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 'NaN'::NUMERIC, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: NaN payment accepted'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000002', 100, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: cancelled invoice accepted payment'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000003', 100, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: cross-tenant invoice accepted payment'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 100, 'crypto', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: invalid payment method accepted'; END IF;
+
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 200, 'upi', 'UTR-1', false, 'Part 1');
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'status') <> 'partial' THEN
+        RAISE EXCEPTION 'FAIL: partial payment failed: %', v_res;
+    END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 301, 'cash', NULL, false, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: overpayment accepted'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 201, 'cash', NULL, true, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: refund exceeding amount_paid accepted'; END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 50, 'upi', 'REF-1', true, 'Partial refund');
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'amount_paid')::NUMERIC <> 150 THEN
+        RAISE EXCEPTION 'FAIL: partial refund failed: %', v_res;
+    END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 350, 'card', 'CARD-1', false, 'Final');
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'status') <> 'paid' THEN
+        RAISE EXCEPTION 'FAIL: final payment failed: %', v_res;
+    END IF;
+    SELECT COALESCE(SUM(amount), 0) INTO v_sum FROM public.payments WHERE invoice_id = '83000000-0000-0000-0000-000000000001';
+    IF v_sum <> 500 THEN
+        RAISE EXCEPTION 'FAIL: payments SUM expected 500, got %', v_sum;
+    END IF;
+    v_res := public.record_invoice_payment_atomic('10000000-0000-0000-0000-000000000001', '83000000-0000-0000-0000-000000000001', 500, 'card', 'REF-FULL', true, 'Full refund');
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'status') <> 'pending' THEN
+        RAISE EXCEPTION 'FAIL: full refund did not reset invoice to pending: %', v_res;
+    END IF;
+    SELECT amount_paid, status INTO v_paid, v_status FROM public.invoices WHERE id = '83000000-0000-0000-0000-000000000001';
+    IF v_paid <> 0 OR v_status <> 'pending' THEN
+        RAISE EXCEPTION 'FAIL: invoice state after full refund was paid=%, status=%', v_paid, v_status;
+    END IF;
+
+    -- Package session consumption
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', 0);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: zero package delta accepted'; END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000002', 1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: expired package consumed'; END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000003', 1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: cross-tenant package consumed'; END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', -1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: negative sessions_used accepted'; END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', 3);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: over-consumption accepted'; END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', 1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'status') <> 'active' THEN
+        RAISE EXCEPTION 'FAIL: consuming 1/2 failed: %', v_res;
+    END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', -1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'sessions_used')::INTEGER <> 0 THEN
+        RAISE EXCEPTION 'FAIL: reversing session failed: %', v_res;
+    END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', 2);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'status') <> 'completed' THEN
+        RAISE EXCEPTION 'FAIL: completing package failed: %', v_res;
+    END IF;
+    v_res := public.consume_patient_package_session_atomic('10000000-0000-0000-0000-000000000001', '81000000-0000-0000-0000-000000000001', 1);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: completed package consumed'; END IF;
+
+    -- Receptionist cannot mutate inventory or delete claims/packages
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'restock', 5, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL: receptionist executed record_inventory_movement_atomic';
+    END IF;
+    DELETE FROM public.insurance_claims WHERE id = '82000000-0000-0000-0000-000000000001';
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF v_rows <> 0 THEN RAISE EXCEPTION 'FAIL: receptionist deleted insurance_claim'; END IF;
+    DELETE FROM public.patient_packages WHERE id = '81000000-0000-0000-0000-000000000001';
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF v_rows <> 0 THEN RAISE EXCEPTION 'FAIL: receptionist deleted patient_package'; END IF;
+END $$;
+
+-- 13d. Pharmacist: atomic inventory movements with sign, reason, tenant, and non-negative stock guards
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000007","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_res JSONB;
+    v_stock INTEGER;
+    v_moves INTEGER;
+BEGIN
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'unknown', 1, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: invalid movement type accepted'; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'restock', 0, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: zero movement accepted'; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'restock', -5, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: negative restock accepted'; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'dispense', 5, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: positive dispense accepted'; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'adjustment', -1, NULL, '   ', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: adjustment without reason accepted'; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000003', 'restock', 1, NULL, NULL, NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: cross-tenant medicine accepted'; END IF;
+
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'restock', 10, 'BATCH-1', 'Opening stock', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'stock')::INTEGER <> 10 THEN
+        RAISE EXCEPTION 'FAIL: restock failed: %', v_res;
+    END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'dispense', -11, NULL, 'Rx overdraw', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'FAIL: negative stock allowed'; END IF;
+    SELECT stock INTO v_stock FROM public.medicine_catalog WHERE id = '50000000-0000-0000-0000-000000000002';
+    SELECT COUNT(*) INTO v_moves FROM public.inventory_movements WHERE medicine_id = '50000000-0000-0000-0000-000000000002';
+    IF v_stock <> 10 OR v_moves <> 1 THEN
+        RAISE EXCEPTION 'FAIL: failed dispense mutated state: stock=%, moves=%', v_stock, v_moves;
+    END IF;
+
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'dispense', -4, 'BATCH-1', 'Dispensed', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'stock')::INTEGER <> 6 THEN RAISE EXCEPTION 'FAIL: dispense failed: %', v_res; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'expired', -2, 'BATCH-1', 'Expired', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'stock')::INTEGER <> 4 THEN RAISE EXCEPTION 'FAIL: expired failed: %', v_res; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'return', 1, 'BATCH-1', 'Patient return', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'stock')::INTEGER <> 5 THEN RAISE EXCEPTION 'FAIL: return failed: %', v_res; END IF;
+    v_res := public.record_inventory_movement_atomic('10000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000002', 'adjustment', -1, 'BATCH-1', 'Damaged vial', NULL);
+    IF (v_res->>'success')::boolean IS DISTINCT FROM true OR (v_res->>'stock')::INTEGER <> 4 THEN RAISE EXCEPTION 'FAIL: adjustment failed: %', v_res; END IF;
+END $$;
+
+-- 13e. Clinic owner: payments remain undeletable via RLS, while claims/packages can be deleted
+SELECT set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+
+DO $$
+DECLARE
+    v_rows INTEGER;
+BEGIN
+    DELETE FROM public.payments WHERE invoice_id = '83000000-0000-0000-0000-000000000001';
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF v_rows <> 0 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner deleted payments ledger rows';
+    END IF;
+
+    DELETE FROM public.insurance_claims WHERE id = '82000000-0000-0000-0000-000000000001';
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF v_rows <> 1 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner could not delete insurance_claims';
+    END IF;
+
+    DELETE FROM public.patient_packages WHERE id = '81000000-0000-0000-0000-000000000002';
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    IF v_rows <> 1 THEN
+        RAISE EXCEPTION 'FAIL: clinic_owner could not delete patient_packages';
+    END IF;
+END $$;
+
 ROLLBACK;
