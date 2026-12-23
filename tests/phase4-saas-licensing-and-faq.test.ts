@@ -893,3 +893,105 @@ describe('Task 14: clinic subscription schema, actions, and activation UI', () =
         assert.match(settingsPage, /\/settings\/subscription/)
     })
 })
+
+describe('Task 15: platform operator approval console', () => {
+    it('should fail closed and perform exact case-insensitive trimmed email matching in isPlatformAdminEmail', async () => {
+        const { isPlatformAdminEmail } = await import('../src/lib/auth/platform-admin.ts')
+
+        // Unset / empty / whitespace allowlist always denies
+        assert.equal(isPlatformAdminEmail('ops@doctorspro.in', undefined), false)
+        assert.equal(isPlatformAdminEmail('ops@doctorspro.in', ''), false)
+        assert.equal(isPlatformAdminEmail('ops@doctorspro.in', '   ,  , '), false)
+
+        // Missing / empty / whitespace email always denies
+        assert.equal(isPlatformAdminEmail(null, 'ops@doctorspro.in'), false)
+        assert.equal(isPlatformAdminEmail(undefined, 'ops@doctorspro.in'), false)
+        assert.equal(isPlatformAdminEmail('', 'ops@doctorspro.in'), false)
+        assert.equal(isPlatformAdminEmail('   ', 'ops@doctorspro.in'), false)
+
+        // Exact case-insensitive trimmed match against comma-separated allowlist
+        const allowlist = '  Ops@DoctorsPro.in , billing-admin@doctorspro.in, '
+        assert.equal(isPlatformAdminEmail('ops@doctorspro.in', allowlist), true)
+        assert.equal(isPlatformAdminEmail('  OPS@doctorspro.in  ', allowlist), true)
+        assert.equal(isPlatformAdminEmail('billing-admin@doctorspro.in', allowlist), true)
+
+        // Rejects non-allowlisted clinic owners and substring/suffix spoofs
+        assert.equal(isPlatformAdminEmail('owner@someclinic.in', allowlist), false)
+        assert.equal(isPlatformAdminEmail('fake-ops@doctorspro.in', allowlist), false)
+        assert.equal(isPlatformAdminEmail('ops@doctorspro.in.evil.com', allowlist), false)
+        assert.equal(isPlatformAdminEmail('ops@doctorspro', allowlist), false)
+    })
+
+    it('should keep src/actions/platform-admin.ts Next.js server-action compliant and fail closed on missing keys/auth', () => {
+        const actions = readRepoFile('src/actions/platform-admin.ts')
+        assert.match(actions, /^'use server'/m)
+
+        // Only async functions should be exported as runtime values from a 'use server' module
+        assert.doesNotMatch(actions, /export function /)
+        assert.doesNotMatch(actions, /export const /)
+
+        // Required server actions
+        for (const fnName of [
+            'listPendingSubscriptionOrders',
+            'approveSubscriptionOrder',
+            'rejectSubscriptionOrder',
+            'revokeClinicLicense',
+        ]) {
+            assert.match(actions, new RegExp(`export async function ${fnName}\\(`), `Missing export ${fnName}`)
+        }
+
+        // Strict operator gate: verified email + allowlist + service role fail-closed
+        assert.match(actions, /getAuthUser\(/)
+        assert.match(actions, /isPlatformAdminEmail\(/)
+        assert.match(actions, /PLATFORM_ADMIN_EMAILS/)
+        assert.match(actions, /email_confirmed_at/)
+        assert.match(actions, /NEXT_PUBLIC_SUPABASE_URL/)
+        assert.match(actions, /SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(actions, /persistSession:\s*false/)
+        assert.match(actions, /autoRefreshToken:\s*false/)
+
+        // Signing & atomic RPC contract
+        assert.match(actions, /LICENSE_SIGNING_PRIVATE_KEY_PEM/)
+        assert.match(actions, /signLicensePayload\(/)
+        assert.match(actions, /formatLicenseToken\(/)
+        assert.match(actions, /approve_subscription_order_atomic/)
+        assert.match(actions, /p_order_id/)
+        assert.match(actions, /p_actor_email/)
+        assert.match(actions, /p_key_id/)
+        assert.match(actions, /p_payload/)
+        assert.match(actions, /p_signature_b64/)
+        assert.match(actions, /installation_id/)
+        assert.match(actions, /expiryWarning/)
+
+        // Optimistic guards on reject & revoke + audit logging without leaking raw UTR/private keys
+        assert.match(actions, /\.eq\('status',\s*'utr_submitted'\)/)
+        assert.match(actions, /\.is\('revoked_at',\s*null\)/)
+        const auditMatches = actions.match(/logAuditEvent\(/g) ?? []
+        assert.ok(auditMatches.length >= 3, 'Expected logAuditEvent calls on approve, reject, and revoke')
+        assert.doesNotMatch(actions, /console\.(?:log|error|warn)\([^)]*privateKey/i)
+        assert.doesNotMatch(actions, /console\.(?:log|error|warn)\([^)]*utr_number/i)
+        assert.doesNotMatch(actions, /BEGIN (?:EC )?PRIVATE KEY/)
+    })
+
+    it('should gate /admin/subscriptions with notFound() and render SubscriptionAdminClient safely', () => {
+        const page = readRepoFile('src/app/admin/subscriptions/page.tsx')
+        assert.match(page, /export const dynamic = ['"]force-dynamic['"]/)
+        assert.match(page, /getAuthUser\(/)
+        assert.match(page, /isPlatformAdminEmail\(/)
+        assert.match(page, /PLATFORM_ADMIN_EMAILS/)
+        assert.match(page, /email_confirmed_at/)
+        assert.match(page, /notFound\(/)
+        assert.match(page, /listPendingSubscriptionOrders\(/)
+        assert.match(page, /SubscriptionAdminClient/)
+
+        const client = readRepoFile('src/components/admin/SubscriptionAdminClient.tsx')
+        assert.match(client, /'use client'/)
+        assert.match(client, /export function SubscriptionAdminClient/)
+        assert.match(client, /approveSubscriptionOrder/)
+        assert.match(client, /rejectSubscriptionOrder/)
+        assert.match(client, /revokeClinicLicense/)
+        assert.match(client, /role="alert"/)
+        assert.match(client, /overflow-x-auto/)
+        assert.doesNotMatch(client, /LICENSE_SIGNING_PRIVATE_KEY_PEM|SUPABASE_SERVICE_ROLE_KEY|PLATFORM_ADMIN_EMAILS/)
+    })
+})
