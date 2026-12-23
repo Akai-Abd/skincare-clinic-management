@@ -1,7 +1,24 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import {
+    LICENSE_TOKEN_PREFIX,
+    canonicalizeLicensePayload,
+    createLocalLicenseVerifier,
+    formatLicenseToken,
+    generateInstallationId,
+    parseLicenseToken,
+    signLicensePayload,
+    verifyLocalLicense,
+    type LicensePayload,
+} from '../src/lib/licensing/ecdsa-license.ts'
+import {
+    GRACE_PERIOD_DAYS,
+    calculateOrderPricing,
+    evaluateSubscriptionAccess,
+} from '../src/lib/licensing/subscription-policy.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -203,5 +220,344 @@ describe('migration 20261241: Phase 4 SaaS schema & RLS', () => {
         assert.match(dbTest, /has_function_privilege\('anon', 'public\.approve_subscription_order_atomic/)
         assert.match(dbTest, /has_function_privilege\('authenticated', 'public\.approve_subscription_order_atomic/)
         assert.match(dbTest, /has_function_privilege\('service_role', 'public\.approve_subscription_order_atomic/)
+    })
+})
+
+describe('ECDSA P-256 license engine', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ec', {
+        namedCurve: 'prime256v1',
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    })
+    const otherKeyPair = generateKeyPairSync('ec', {
+        namedCurve: 'prime256v1',
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    })
+
+    const basePayload: LicensePayload = {
+        version: 1,
+        keyId: 'key-2026-01',
+        clinicId: '11111111-1111-4111-8111-111111111111',
+        installationId: 'DPRO-INST-ABCD-1234-EF56',
+        planSlug: 'clinic-annual',
+        issuedAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2027-12-01T00:00:00.000Z',
+        quotas: {
+            maxProviders: 15,
+            maxStaff: 50,
+            maxLocations: 5,
+            maxSpecialties: 20,
+            maxTransfers: 5,
+        },
+    }
+
+    it('should canonicalize payload keys deterministically regardless of insertion order', () => {
+        const reordered: LicensePayload = {
+            quotas: {
+                maxTransfers: 5,
+                maxSpecialties: 20,
+                maxLocations: 5,
+                maxStaff: 50,
+                maxProviders: 15,
+            },
+            expiresAt: basePayload.expiresAt,
+            issuedAt: basePayload.issuedAt,
+            planSlug: basePayload.planSlug,
+            installationId: basePayload.installationId,
+            clinicId: basePayload.clinicId,
+            keyId: basePayload.keyId,
+            version: 1,
+        }
+
+        assert.equal(canonicalizeLicensePayload(basePayload), canonicalizeLicensePayload(reordered))
+    })
+
+    it('should round-trip sign and verify a valid ECDSA P-256 license token', async () => {
+        const signature = signLicensePayload(basePayload, privateKey)
+        const token = formatLicenseToken(basePayload, signature)
+        assert.ok(token.startsWith(`${LICENSE_TOKEN_PREFIX}.`))
+
+        const parsed = parseLicenseToken(token)
+        assert.equal(parsed.ok, true)
+
+        const result = verifyLocalLicense(
+            token,
+            '  dpro-inst-abcd-1234-ef56  ',
+            publicKey,
+            '2026-12-23T09:00:00.000Z',
+        )
+        assert.deepEqual(result, { ok: true, payload: basePayload })
+
+        const verifier = createLocalLicenseVerifier(publicKey)
+        const viaAdapter = await verifier.verify(token, basePayload.installationId)
+        assert.equal(viaAdapter.ok, true)
+    })
+
+    it('should reject tampered payload, wrong key, wrong installationId, and expired tokens', () => {
+        const signature = signLicensePayload(basePayload, privateKey)
+        const token = formatLicenseToken(basePayload, signature)
+
+        // Tamper payload (bump maxProviders)
+        const tamperedPayload: LicensePayload = {
+            ...basePayload,
+            quotas: { ...basePayload.quotas, maxProviders: 99 },
+        }
+        const tamperedToken = formatLicenseToken(tamperedPayload, signature)
+        assert.deepEqual(
+            verifyLocalLicense(tamperedToken, basePayload.installationId, publicKey, '2026-12-23T09:00:00.000Z'),
+            { ok: false, reason: 'invalid_signature' },
+        )
+
+        // Verify with wrong public key
+        assert.deepEqual(
+            verifyLocalLicense(token, basePayload.installationId, otherKeyPair.publicKey, '2026-12-23T09:00:00.000Z'),
+            { ok: false, reason: 'invalid_signature' },
+        )
+
+        // Wrong installationId
+        assert.deepEqual(
+            verifyLocalLicense(token, 'DPRO-INST-0000-0000-0000', publicKey, '2026-12-23T09:00:00.000Z'),
+            { ok: false, reason: 'installation_mismatch' },
+        )
+
+        // Empty installationId
+        assert.deepEqual(
+            verifyLocalLicense(token, '   ', publicKey, '2026-12-23T09:00:00.000Z'),
+            { ok: false, reason: 'installation_mismatch' },
+        )
+
+        // Expired at exact expiry timestamp and after
+        assert.deepEqual(
+            verifyLocalLicense(token, basePayload.installationId, publicKey, basePayload.expiresAt),
+            { ok: false, reason: 'expired' },
+        )
+        assert.deepEqual(
+            verifyLocalLicense(token, basePayload.installationId, publicKey, '2028-01-01T00:00:00.000Z'),
+            { ok: false, reason: 'expired' },
+        )
+    })
+
+    it('should fail closed on missing public key, malformed token, and invalid payload', () => {
+        const signature = signLicensePayload(basePayload, privateKey)
+        const token = formatLicenseToken(basePayload, signature)
+
+        assert.deepEqual(verifyLocalLicense(token, basePayload.installationId, ''), {
+            ok: false,
+            reason: 'missing_key',
+        })
+        assert.deepEqual(verifyLocalLicense(token, basePayload.installationId, '   '), {
+            ok: false,
+            reason: 'missing_key',
+        })
+
+        for (const badToken of ['', 'not-a-token', 'DPRO0.abc.def', 'DPRO1.not!b64.abc', 'DPRO1.e30.']) {
+            assert.deepEqual(
+                verifyLocalLicense(badToken, basePayload.installationId, publicKey),
+                { ok: false, reason: 'invalid_format' },
+            )
+        }
+
+        // Validly signed invalid JSON shape
+        const badPayload = { version: 2, keyId: '' } as unknown as LicensePayload
+        const badPayloadSig = signLicensePayload(badPayload, privateKey)
+        const badPayloadToken = formatLicenseToken(badPayload, badPayloadSig)
+        assert.deepEqual(
+            verifyLocalLicense(badPayloadToken, basePayload.installationId, publicKey),
+            { ok: false, reason: 'invalid_payload' },
+        )
+    })
+
+    it('should generate unique installation IDs matching DPRO-INST-XXXX-XXXX-XXXX', () => {
+        const id1 = generateInstallationId()
+        const id2 = generateInstallationId()
+        assert.match(id1, /^DPRO-INST-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/)
+        assert.match(id2, /^DPRO-INST-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/)
+        assert.notEqual(id1, id2)
+    })
+})
+
+describe('subscription pricing math & grace policy', () => {
+    it('should calculate ₹999 + 18% GST = ₹1,178.82 exactly', () => {
+        assert.deepEqual(calculateOrderPricing(999, 18), {
+            baseAmount: 999,
+            discountAmount: 0,
+            taxableAmount: 999,
+            gstAmount: 179.82,
+            totalAmount: 1178.82,
+        })
+    })
+
+    it('should clamp percent and flat coupons so taxableAmount never goes below zero', () => {
+        // 10% off ₹999 = ₹99.90 discount, taxable ₹899.10, GST ₹161.84, total ₹1060.94
+        assert.deepEqual(
+            calculateOrderPricing(999, 18, { discountType: 'percent', discountValue: 10 }),
+            {
+                baseAmount: 999,
+                discountAmount: 99.9,
+                taxableAmount: 899.1,
+                gstAmount: 161.84,
+                totalAmount: 1060.94,
+            },
+        )
+
+        // Flat coupon exceeding base amount clamps to baseAmount
+        assert.deepEqual(
+            calculateOrderPricing(999, 18, { discountType: 'flat', discountValue: 5000 }),
+            {
+                baseAmount: 999,
+                discountAmount: 999,
+                taxableAmount: 0,
+                gstAmount: 0,
+                totalAmount: 0,
+            },
+        )
+
+        // Percent > 100 clamps to 100%
+        assert.deepEqual(
+            calculateOrderPricing(999, 18, { discountType: 'percent', discountValue: 150 }),
+            {
+                baseAmount: 999,
+                discountAmount: 999,
+                taxableAmount: 0,
+                gstAmount: 0,
+                totalAmount: 0,
+            },
+        )
+
+        // Inactive, maxed, below-minimum, and expired coupons produce zero discount
+        assert.equal(
+            calculateOrderPricing(999, 18, { discountType: 'flat', discountValue: 100, isActive: false }).discountAmount,
+            0,
+        )
+        assert.equal(
+            calculateOrderPricing(999, 18, {
+                discountType: 'flat',
+                discountValue: 100,
+                maxRedemptions: 5,
+                redemptionsCount: 5,
+            }).discountAmount,
+            0,
+        )
+        assert.equal(
+            calculateOrderPricing(999, 18, {
+                discountType: 'flat',
+                discountValue: 100,
+                minBaseAmount: 1000,
+            }).discountAmount,
+            0,
+        )
+        assert.equal(
+            calculateOrderPricing(
+                999,
+                18,
+                { discountType: 'flat', discountValue: 100, validUntil: '2026-01-01T00:00:00.000Z' },
+                '2026-12-23T00:00:00.000Z',
+            ).discountAmount,
+            0,
+        )
+
+        // Rejects non-finite inputs
+        assert.throws(() => calculateOrderPricing(Number.NaN, 18), RangeError)
+        assert.throws(() => calculateOrderPricing(999, Number.POSITIVE_INFINITY), RangeError)
+        assert.throws(() => calculateOrderPricing(999, -1), RangeError)
+        assert.throws(() => calculateOrderPricing(999, 101), RangeError)
+
+        // Clamps negative basePrice to 0
+        assert.deepEqual(calculateOrderPricing(-50, 18), {
+            baseAmount: 0,
+            discountAmount: 0,
+            taxableAmount: 0,
+            gstAmount: 0,
+            totalAmount: 0,
+        })
+    })
+
+    it('should evaluate trial, active, 7-day grace_read_only, expired, and suspended access states', () => {
+        assert.equal(GRACE_PERIOD_DAYS, 7)
+
+        // Existing clinic without subscription row stays usable with renewal prompt
+        assert.deepEqual(evaluateSubscriptionAccess(null, '2026-12-23T00:00:00.000Z'), {
+            state: 'trial',
+            canWrite: true,
+            canRead: true,
+            daysRemaining: null,
+            shouldPromptRenewal: true,
+        })
+
+        // Active with >7 days left
+        assert.deepEqual(
+            evaluateSubscriptionAccess(
+                { status: 'active', expiresAt: '2027-01-22T00:00:00.000Z' },
+                '2026-12-23T00:00:00.000Z',
+            ),
+            {
+                state: 'active',
+                canWrite: true,
+                canRead: true,
+                daysRemaining: 30,
+                shouldPromptRenewal: false,
+            },
+        )
+
+        // Active with 7 days left prompts renewal
+        assert.deepEqual(
+            evaluateSubscriptionAccess(
+                { status: 'active', expiresAt: '2026-12-30T00:00:00.000Z' },
+                '2026-12-23T00:00:00.000Z',
+            ),
+            {
+                state: 'active',
+                canWrite: true,
+                canRead: true,
+                daysRemaining: 7,
+                shouldPromptRenewal: true,
+            },
+        )
+
+        // Within 7-day grace window: read-only
+        assert.deepEqual(
+            evaluateSubscriptionAccess(
+                { status: 'active', expiresAt: '2026-12-20T00:00:00.000Z' },
+                '2026-12-23T00:00:00.000Z',
+            ),
+            {
+                state: 'grace_read_only',
+                canWrite: false,
+                canRead: true,
+                daysRemaining: 0,
+                shouldPromptRenewal: true,
+            },
+        )
+
+        // Past 7-day grace window: expired, still readable for medico-legal/export access
+        assert.deepEqual(
+            evaluateSubscriptionAccess(
+                { status: 'active', expiresAt: '2026-12-10T00:00:00.000Z' },
+                '2026-12-23T00:00:00.000Z',
+            ),
+            {
+                state: 'expired',
+                canWrite: false,
+                canRead: true,
+                daysRemaining: 0,
+                shouldPromptRenewal: true,
+            },
+        )
+
+        // Suspended: write blocked, read retained
+        assert.deepEqual(
+            evaluateSubscriptionAccess(
+                { status: 'suspended', expiresAt: '2027-01-22T00:00:00.000Z' },
+                '2026-12-23T00:00:00.000Z',
+            ),
+            {
+                state: 'suspended',
+                canWrite: false,
+                canRead: true,
+                daysRemaining: 30,
+                shouldPromptRenewal: true,
+            },
+        )
     })
 })
