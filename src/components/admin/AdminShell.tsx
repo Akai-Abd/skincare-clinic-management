@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import {
     Activity,
     ArrowLeft,
@@ -65,7 +65,6 @@ export function AdminShell({
     children,
 }: AdminShellProps) {
     const pathname = usePathname()
-    const router = useRouter()
     const [mobileOpen, setMobileOpen] = useState(false)
     const [signingOut, setSigningOut] = useState(false)
 
@@ -80,16 +79,19 @@ export function AdminShell({
 
     const handleSignOut = async () => {
         setSigningOut(true)
+        let redirecting = false
         try {
             const supabase = createClient()
             await supabase.auth.signOut()
             toast.success('Signed out')
-            router.push('/admin/login')
-            router.refresh()
+            redirecting = true
+            window.location.assign('/admin/login')
         } catch {
             toast.error('Unable to sign out right now')
         } finally {
-            setSigningOut(false)
+            if (!redirecting) {
+                setSigningOut(false)
+            }
         }
     }
 

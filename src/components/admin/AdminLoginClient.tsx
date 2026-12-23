@@ -2,12 +2,14 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2, Lock, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { verifyPlatformAdminAccess } from '@/actions/saas-admin'
-import { buildSafeAdminNextPath } from '@/lib/licensing/saas-admin-schema'
+import {
+    buildSafeAdminNextPath,
+    isStaleServerActionError,
+} from '@/lib/licensing/saas-admin-schema'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,13 +27,15 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
     const [errorMessage, setErrorMessage] = useState<string | null>(null)
-    const router = useRouter()
     const supabase = createClient()
 
     const handleSubmit = async (event: React.FormEvent) => {
         event.preventDefault()
         setErrorMessage(null)
         setLoading(true)
+        const target = buildSafeAdminNextPath(nextPath)
+        let didSignIn = false
+        let redirecting = false
 
         try {
             const { error } = await supabase.auth.signInWithPassword({
@@ -44,6 +48,7 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
                 return
             }
 
+            didSignIn = true
             const access = await verifyPlatformAdminAccess()
             if (!access.authorized) {
                 await supabase.auth.signOut()
@@ -54,13 +59,25 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
             }
 
             toast.success('Signed in to SaaS Admin Console')
-            const target = buildSafeAdminNextPath(nextPath)
-            router.push(target)
-            router.refresh()
-        } catch {
+            redirecting = true
+            // Full document navigation guarantees the fresh auth cookie reaches SSR guards
+            // and clears Next.js Router Cache (staleTimes) without a push/refresh race.
+            window.location.assign(target)
+        } catch (error) {
+            if (isStaleServerActionError(error)) {
+                if (didSignIn) {
+                    redirecting = true
+                    window.location.assign(target)
+                    return
+                }
+                setErrorMessage('A new version was deployed. Please refresh the page and try again.')
+                return
+            }
             setErrorMessage('An unexpected error occurred. Please try again.')
         } finally {
-            setLoading(false)
+            if (!redirecting) {
+                setLoading(false)
+            }
         }
     }
 

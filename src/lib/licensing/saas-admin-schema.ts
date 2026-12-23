@@ -551,3 +551,19 @@ export function getPlatformEnvReadiness(
         configured: typeof env[spec.key] === 'string' && env[spec.key]!.trim().length > 0,
     }))
 }
+
+/**
+ * Detects Next.js deployment-skew errors raised when a client invokes a Server Action
+ * ID from a previous build.
+ */
+export function isStaleServerActionError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false
+    const record = error as { name?: unknown; message?: unknown }
+    const name = typeof record.name === 'string' ? record.name : ''
+    const message = typeof record.message === 'string' ? record.message : ''
+    return (
+        name === 'UnrecognizedActionError' ||
+        /failed to find server action/i.test(message) ||
+        /server action .+ was not found/i.test(message)
+    )
+}

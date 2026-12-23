@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,18 +10,25 @@ import { toast } from 'sonner'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { getPostLoginRoute } from '@/actions/clinic'
+import { isStaleServerActionError } from '@/lib/licensing/saas-admin-schema'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
 
 export default function LoginPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [loading, setLoading] = useState(false)
-    const router = useRouter()
     const supabase = createClient()
 
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
+        const rawNext = new URLSearchParams(window.location.search).get('next')?.trim() || ''
+        const safeNext =
+            rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.includes('\\')
+                ? rawNext
+                : ''
+        let didSignIn = false
+        let redirecting = false
 
         try {
             const { error } = await supabase.auth.signInWithPassword({
@@ -41,24 +47,32 @@ export default function LoginPage() {
                 return
             }
 
+            didSignIn = true
             toast.success('Logged in successfully')
-            const rawNext = new URLSearchParams(window.location.search).get('next')?.trim() || ''
-            const safeNext =
-                rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.includes('\\')
-                    ? rawNext
-                    : ''
             const targetRoute = await getPostLoginRoute()
-            if (targetRoute === '/onboarding' && safeNext.includes('?')) {
-                const nextQuery = safeNext.slice(safeNext.indexOf('?'))
-                router.push(`/onboarding${nextQuery}`)
-            } else {
-                router.push(targetRoute === '/onboarding' ? targetRoute : safeNext || targetRoute)
+            const destination =
+                targetRoute === '/onboarding' && safeNext.includes('?')
+                    ? `/onboarding${safeNext.slice(safeNext.indexOf('?'))}`
+                    : targetRoute === '/onboarding'
+                      ? targetRoute
+                      : safeNext || targetRoute
+            redirecting = true
+            window.location.assign(destination)
+        } catch (error) {
+            if (isStaleServerActionError(error)) {
+                if (didSignIn) {
+                    redirecting = true
+                    window.location.assign(safeNext || '/dashboard')
+                    return
+                }
+                toast.error('A new version was deployed. Please refresh the page and try again.')
+                return
             }
-            router.refresh()
-        } catch (_error) {
             toast.error('An unexpected error occurred')
         } finally {
-            setLoading(false)
+            if (!redirecting) {
+                setLoading(false)
+            }
         }
     }
 

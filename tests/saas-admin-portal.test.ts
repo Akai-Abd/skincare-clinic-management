@@ -9,6 +9,7 @@ import {
     computeAdminOverviewMetrics,
     extendClinicSubscriptionSchema,
     getPlatformEnvReadiness,
+    isStaleServerActionError,
     updateClinicSubscriptionStatusSchema,
 } from '../src/lib/licensing/saas-admin-schema.ts'
 
@@ -319,5 +320,40 @@ describe('SaaS Admin portal security & routing contracts', () => {
         const middleware = readRepoFile('src/lib/supabase/middleware.ts')
         assert.match(middleware, /https:\/\/static\.cloudflareinsights\.com/)
         assert.match(middleware, /https:\/\/cloudflareinsights\.com/)
+    })
+
+    it('detects stale Server Action deployment-skew errors cleanly', () => {
+        assert.equal(isStaleServerActionError({ name: 'UnrecognizedActionError', message: 'oops' }), true)
+        assert.equal(
+            isStaleServerActionError(new Error('Failed to find Server Action "deadbeef". This request might be from an older or newer deployment.')),
+            true,
+        )
+        assert.equal(isStaleServerActionError(new Error('Server action "x" was not found on the server.')), true)
+        assert.equal(isStaleServerActionError(new Error('Invalid login credentials')), false)
+        assert.equal(isStaleServerActionError(null), false)
+        assert.equal(isStaleServerActionError('string error'), false)
+    })
+
+    it('navigates with full reload on admin login and recovers from stale Server Action errors', () => {
+        const loginClient = readRepoFile('src/components/admin/AdminLoginClient.tsx')
+        assert.match(loginClient, /window\.location\.assign\(/)
+        assert.doesNotMatch(loginClient, /router\.push\(/)
+        assert.doesNotMatch(loginClient, /router\.refresh\(/)
+        assert.match(loginClient, /isStaleServerActionError\(/)
+        assert.match(loginClient, /A new version was deployed\. Please refresh the page and try again\./)
+        assert.match(loginClient, /if \(!redirecting\)/)
+    })
+
+    it('navigates with full reload on admin sign-out and clinic login', () => {
+        const shell = readRepoFile('src/components/admin/AdminShell.tsx')
+        assert.match(shell, /window\.location\.assign\('\/admin\/login'\)/)
+        assert.doesNotMatch(shell, /router\.push\(/)
+        assert.doesNotMatch(shell, /router\.refresh\(/)
+
+        const loginPage = readRepoFile('src/app/login/page.tsx')
+        assert.match(loginPage, /window\.location\.assign\(/)
+        assert.doesNotMatch(loginPage, /router\.push\(/)
+        assert.doesNotMatch(loginPage, /router\.refresh\(/)
+        assert.match(loginPage, /isStaleServerActionError\(/)
     })
 })
