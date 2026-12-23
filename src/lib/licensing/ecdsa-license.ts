@@ -37,6 +37,12 @@ export interface LicenseVerifier {
     verify(token: string, expectedInstallationId: string): Promise<LicenseVerifyResult>
 }
 
+export interface LicenseVerificationKeyEntry {
+    keyId: string
+    publicKeyPem: string
+    status?: 'active' | 'retiring' | 'retired'
+}
+
 export type ParsedLicenseToken =
     | {
           ok: true
@@ -300,6 +306,100 @@ export function createLocalLicenseVerifier(publicKeyPem: string): LicenseVerifie
     return {
         async verify(token: string, expectedInstallationId: string): Promise<LicenseVerifyResult> {
             return verifyLocalLicense(token, expectedInstallationId, publicKeyPem)
+        },
+    }
+}
+
+/**
+ * Verifies a signed license token offline against a keyring of active/retiring
+ * ECDSA P-256 public keys. Matches `payload.keyId` when present, rejects explicitly
+ * retired keys without fallback, falls back across usable keys only when `keyId`
+ * is unmatched and not retired, and fails closed when the keyring is empty or
+ * signature verification fails.
+ */
+export function verifyLocalLicenseWithKeyring(
+    token: string,
+    expectedInstallationId: string,
+    keyring: ReadonlyArray<LicenseVerificationKeyEntry>,
+    nowIso?: string,
+): LicenseVerifyResult {
+    const nowMs = nowIso === undefined ? Date.now() : Date.parse(nowIso)
+    if (!Number.isFinite(nowMs)) {
+        return { ok: false, reason: 'invalid_payload' }
+    }
+
+    if (!Array.isArray(keyring) || keyring.length === 0) {
+        return { ok: false, reason: 'missing_key' }
+    }
+
+    const retiredKeyIds = new Set<string>()
+    const usableKeys: LicenseVerificationKeyEntry[] = []
+
+    for (const entry of keyring) {
+        if (!entry || !isNonEmptyString(entry.keyId)) {
+            continue
+        }
+        const normalizedKeyId = entry.keyId.trim()
+        if (entry.status === 'retired') {
+            retiredKeyIds.add(normalizedKeyId)
+            continue
+        }
+        if (isNonEmptyString(entry.publicKeyPem)) {
+            usableKeys.push({
+                keyId: normalizedKeyId,
+                publicKeyPem: entry.publicKeyPem,
+                status: entry.status,
+            })
+        }
+    }
+
+    if (usableKeys.length === 0) {
+        return { ok: false, reason: 'missing_key' }
+    }
+
+    const parsed = parseLicenseToken(token)
+    if (!parsed.ok) {
+        return { ok: false, reason: 'invalid_format' }
+    }
+
+    const tokenKeyId =
+        isPlainObject(parsed.payloadRaw) && isNonEmptyString(parsed.payloadRaw.keyId)
+            ? parsed.payloadRaw.keyId.trim()
+            : null
+
+    if (tokenKeyId && retiredKeyIds.has(tokenKeyId)) {
+        return { ok: false, reason: 'invalid_signature' }
+    }
+
+    const exactMatches = tokenKeyId
+        ? usableKeys.filter((entry) => entry.keyId === tokenKeyId)
+        : []
+    const candidates = exactMatches.length > 0 ? exactMatches : usableKeys
+
+    for (const candidate of candidates) {
+        const result = verifyLocalLicense(
+            token,
+            expectedInstallationId,
+            candidate.publicKeyPem,
+            nowIso,
+        )
+        if (result.ok || result.reason !== 'invalid_signature') {
+            return result
+        }
+    }
+
+    return { ok: false, reason: 'invalid_signature' }
+}
+
+/**
+ * Adapter implementing `LicenseVerifier` backed by a rotation-aware ECDSA P-256 keyring.
+ */
+export function createKeyringLicenseVerifier(
+    keys: LicenseVerificationKeyEntry[],
+): LicenseVerifier {
+    return {
+        async verify(token: string, expectedInstallationId: string): Promise<LicenseVerifyResult> {
+            return verifyLocalLicenseWithKeyring(token, expectedInstallationId, keys)
         },
     }
 }
