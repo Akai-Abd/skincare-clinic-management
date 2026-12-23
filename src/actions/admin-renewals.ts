@@ -167,7 +167,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
 
     if (clinicsRes.error) {
         logAdminRenewalsError('admin_renewals_clinics_failed', clinicsRes.error.code)
-        return { success: false, error: 'Failed to load clinics for renewals queue' }
+        return { success: false, error: 'Failed to load hospitals for renewals queue' }
     }
     if (subsRes.error) {
         logAdminRenewalsError('admin_renewals_subscriptions_failed', subsRes.error.code)
@@ -179,16 +179,16 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
     }
 
     if (clinicsRes.truncated || subsRes.truncated) {
-        warnings.push('Clinics or subscriptions exceeded the query limit; results may be partial.')
+        warnings.push('Hospitals or subscriptions exceeded the query limit; results may be partial.')
     }
 
     const membersUnavailable = Boolean(membersRes.error)
     const membersIncomplete = membersUnavailable || membersRes.truncated
     if (membersRes.error) {
         logAdminRenewalsError('admin_renewals_members_failed', membersRes.error.code)
-        warnings.push('Unable to load clinic memberships; solo-clinic checks may be incomplete.')
+        warnings.push('Unable to load hospital memberships; solo-hospital checks may be incomplete.')
     } else if (membersRes.truncated) {
-        warnings.push('Membership results were truncated; solo-clinic checks may be incomplete.')
+        warnings.push('Membership results were truncated; solo-hospital checks may be incomplete.')
     }
 
     let invitesUnavailable = false
@@ -205,7 +205,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
 
     if (auditRes.error) {
         logAdminRenewalsError('admin_renewals_audit_failed', auditRes.error.code)
-        warnings.push('Unable to load recent clinic activity timestamps.')
+        warnings.push('Unable to load recent hospital activity timestamps.')
     } else if (auditRes.truncated) {
         warnings.push('Last activity timestamps were scanned from the most recent 2,000 audit events.')
     }
@@ -317,7 +317,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
         const ownerUserId = ownerUserIdByClinicId.get(clinicId)
         const ownerContact = ownerUserId ? doctorContactById.get(ownerUserId) : undefined
         clinicById.set(clinicId, {
-            name: normalizeNullableString(clinic.name) ?? 'Clinic',
+            name: normalizeNullableString(clinic.name) ?? 'Hospital',
             slug: normalizeNullableString(clinic.slug),
             phone: normalizeNullableString(clinic.phone) ?? ownerContact?.phone ?? null,
             defaultDialCode: normalizeNullableString(clinic.default_dial_code) ?? '91',
@@ -334,7 +334,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
         const clinic = clinicById.get(clinicId)
         return {
             clinicId,
-            clinicName: clinic?.name ?? 'Clinic',
+            clinicName: clinic?.name ?? 'Hospital',
             clinicSlug: clinic?.slug ?? null,
             planName: planNameById.get(String(sub.plan_id)) ?? 'Plan',
             storedStatus: normalizeNullableString(sub.status),
@@ -366,7 +366,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
     const patientsCheckTruncated = patientsCheckSkippedCount > 0
     if (patientsCheckTruncated) {
         warnings.push(
-            `Zero-patient checks ran for the ${MAX_PATIENT_CHECK_CLINICS} newest clinics older than 7 days (${patientsCheckSkippedCount} older clinics skipped).`,
+            `Zero-patient checks ran for the ${MAX_PATIENT_CHECK_CLINICS} newest hospitals older than 7 days (${patientsCheckSkippedCount} older hospitals skipped).`,
         )
     }
 
@@ -398,7 +398,7 @@ export async function getAdminRenewalsAndRadar(): Promise<ActionResult<AdminRene
     }
     if (patientCountErrorSeen) {
         warnings.push(
-            'One or more patient count checks failed; affected clinics are excluded from the zero-patients signal.',
+            'One or more patient count checks failed; affected hospitals are excluded from the zero-patients signal.',
         )
     }
 
@@ -510,7 +510,7 @@ export async function markRenewalReminderSent(
     if (!updated) {
         return {
             success: false,
-            error: 'Clinic does not have a subscription record to mark as reminded.',
+            error: 'Hospital does not have a subscription record to mark as reminded.',
         }
     }
 

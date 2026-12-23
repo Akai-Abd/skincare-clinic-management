@@ -227,7 +227,7 @@ export function PackagesPanel({
                     <div>
                         <CardTitle>Package Catalog</CardTitle>
                         <CardDescription>
-                            Multi-session treatment bundles offered by your clinic.
+                            Multi-session treatment bundles offered by your hospital.
                         </CardDescription>
                     </div>
                     {canManageCatalog && (
@@ -598,7 +598,7 @@ export function PackagesPanel({
                         <DialogHeader>
                             <DialogTitle>Create Treatment Package</DialogTitle>
                             <DialogDescription>
-                                Define a reusable multi-session package for your clinic catalog.
+                                Define a reusable multi-session package for your hospital catalog.
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleCreatePackage} className="space-y-4">

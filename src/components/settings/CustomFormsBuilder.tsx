@@ -285,7 +285,7 @@ export function CustomFormsBuilder() {
                     <div>
                         <CardTitle>Custom Form Builder</CardTitle>
                         <CardDescription>
-                            Create clinic-specific structured forms for encounters or patient intake. Encounter forms appear automatically inside the Specialty Chart tab.
+                            Create hospital-specific structured forms for encounters or patient intake. Encounter forms appear automatically inside the Specialty Chart tab.
                         </CardDescription>
                     </div>
                     {canManage && !editingOpen && (

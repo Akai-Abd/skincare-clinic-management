@@ -103,7 +103,7 @@ export default function OnboardingPage() {
                 qualifications: qualifications.trim() || undefined,
                 license_number: licenseNumber.trim() || undefined,
                 licensing_body: licensingBody.trim() || undefined,
-                clinic_name: clinicName.trim() || `${fullName.trim() || 'My'} Clinic`,
+                clinic_name: clinicName.trim() || `${fullName.trim() || 'My'} Hospital`,
                 clinic_address: clinicAddress.trim() || undefined,
                 phone: phone.trim() || undefined,
                 country_code: CURRENCY_TO_COUNTRY[currency] || APP_BRAND.defaultCountryCode,

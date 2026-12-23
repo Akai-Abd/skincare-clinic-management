@@ -167,7 +167,7 @@ describe('Task 3 Clinic 360 server action, page, and UI contracts', () => {
         assert.match(client, /AAL2 required/)
         assert.match(client, /Reason \(length audited\)/)
         assert.match(client, /lastRemindedBucket !== null/)
-        assert.match(client, /refreshing clinic details failed/)
+        assert.match(client, /refreshing hospital details failed/)
         assert.match(client, /immutableCheckIncomplete/)
         assert.match(client, /bg-card/)
         assert.match(client, /text-foreground/)

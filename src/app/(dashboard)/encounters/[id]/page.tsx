@@ -65,7 +65,7 @@ export default async function EncounterDetailPage({
             .limit(CUSTOM_FORM_LIMIT),
     ])
 
-    const customFormsLoadError = customFormsRes.error ? 'Failed to load custom clinic forms.' : null
+    const customFormsLoadError = customFormsRes.error ? 'Failed to load custom hospital forms.' : null
     if (customFormsRes.error) {
         console.error(JSON.stringify({ level: 'error', event: 'encounter_detail_custom_forms_fetch_failed', code: customFormsRes.error.code ?? null }))
     }

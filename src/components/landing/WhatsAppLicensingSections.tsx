@@ -39,7 +39,7 @@ const WORKFLOW_STEPS = [
     {
         step: '5',
         title: 'WhatsApp opens with your full summary',
-        detail: 'Share your clinic, account email, Order #, Subscription ID, and UTR in one tap (never your password).',
+        detail: 'Share your hospital, account email, Order #, Subscription ID, and UTR in one tap (never your password).',
     },
     {
         step: '6',
@@ -60,7 +60,7 @@ const WHY_CHOOSE_ITEMS = [
         icon: MessageCircle,
         title: 'WhatsApp-Guided Activation & Alerts',
         description:
-            'Direct WhatsApp support with auto-filled Order #, account summary, and Subscription ID—plus automated 7/3/1-day renewal tracking so clinics are never caught off guard.',
+            'Direct WhatsApp support with auto-filled Order #, account summary, and Subscription ID—plus automated 7/3/1-day renewal tracking so hospitals are never caught off guard.',
         accent: 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-300 dark:bg-emerald-500/10 dark:border-emerald-400/25',
     },
     {
@@ -88,7 +88,7 @@ const TRUST_GUARANTEES = [
     {
         icon: Lock,
         label: 'Passwords Never Leave Auth',
-        detail: 'WhatsApp summaries share clinic, order, Subscription ID, and UTR—never passwords.',
+        detail: 'WhatsApp summaries share hospital, order, Subscription ID, and UTR—never passwords.',
     },
     {
         icon: CheckCircle2,
@@ -105,11 +105,11 @@ const TRUST_GUARANTEES = [
 const PRICING_FAQS = [
     {
         question: 'How does WhatsApp-guided subscription activation work?',
-        answer: 'Choose a plan, create your hospital account, and create an order under /settings/subscription. Pay directly via UPI QR or VPA, submit your UTR, and WhatsApp opens with your clinic name, account email, Order #, Subscription ID, total INR, and UTR pre-filled. Once verified, we send your ECDSA P-256 activation key directly on WhatsApp.',
+        answer: 'Choose a plan, create your hospital account, and create an order under /settings/subscription. Pay directly via UPI QR or VPA, submit your UTR, and WhatsApp opens with your hospital name, account email, Order #, Subscription ID, total INR, and UTR pre-filled. Once verified, we send your ECDSA P-256 activation key directly on WhatsApp.',
     },
     {
         question: 'What is a Subscription ID and why is my key bound to it?',
-        answer: 'Your Subscription ID (format DPRO-INST-XXXX-XXXX-XXXX) uniquely identifies your hospital workspace. Cryptographically binding every ECDSA P-256 signed key to both your clinic and Subscription ID prevents unauthorized sharing or tampering.',
+        answer: 'Your Subscription ID (format DPRO-INST-XXXX-XXXX-XXXX) uniquely identifies your hospital workspace. Cryptographically binding every ECDSA P-256 signed key to both your hospital and Subscription ID prevents unauthorized sharing or tampering.',
     },
     {
         question: 'Is my password or patient data ever sent on WhatsApp?',
@@ -125,7 +125,7 @@ const PRICING_FAQS = [
     },
     {
         question: 'Will we lose access to patient records if our subscription expires?',
-        answer: 'Never. Expired clinics enter a 7-day read-only grace period and then read-only mode. Existing clinical records stay viewable and CSV exports remain accessible for continuity of care until you renew.',
+        answer: 'Never. Expired hospitals enter a 7-day read-only grace period and then read-only mode. Existing clinical records stay viewable and CSV exports remain accessible for continuity of care until you renew.',
     },
     {
         question: 'Can I transfer my license if we move or replace our setup?',
@@ -164,7 +164,7 @@ export function LicensingWorkflowHero({ supportWhatsApp }: SupportProps) {
                         Choose a Plan, Pay via Direct UPI, and Activate with Your Subscription ID.
                     </h1>
                     <p className="max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg dark:text-slate-300">
-                        Built for clinics and multi-specialty hospitals across India. Transparent
+                        Built for single and multi-specialty hospitals across India. Transparent
                         18% GST pricing with zero gateway surcharge, WhatsApp-guided verification,
                         and cryptographically signed ECDSA P-256 license keys.
                     </p>
@@ -239,7 +239,7 @@ export function WhyChooseWhatsAppLicensing() {
                 </h2>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base dark:text-slate-300">
                     Direct UPI payments keep subscription costs fair, while cryptographic signing
-                    and strict role-based security protect your clinic workspace.
+                    and strict role-based security protect your hospital workspace.
                 </p>
             </div>
 

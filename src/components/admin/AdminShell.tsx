@@ -49,7 +49,7 @@ interface AdminNavItem {
 const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true, permission: 'overview:read' },
     { href: '/admin/subscriptions', label: 'Subscriptions & Licenses', icon: KeyRound, exact: false, permission: 'subscriptions:read' },
-    { href: '/admin/clinics', label: 'Clinics', icon: Building2, exact: false, permission: 'clinics:read' },
+    { href: '/admin/clinics', label: 'Hospitals', icon: Building2, exact: false, permission: 'clinics:read' },
     { href: '/admin/renewals', label: 'Renewals & Radar', icon: BellRing, exact: false, permission: 'renewals:read' },
     { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'analytics:read' },
     { href: '/admin/plans', label: 'Plans & Pricing', icon: Package, exact: false, permission: 'plans:manage' },
@@ -177,7 +177,7 @@ export function AdminShell({
                         className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                     >
                         <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span className="truncate">Back to clinic app</span>
+                        <span className="truncate">Back to hospital app</span>
                     </Link>
                     <ModeToggle />
                 </div>

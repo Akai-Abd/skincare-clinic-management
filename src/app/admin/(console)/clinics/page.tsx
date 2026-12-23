@@ -5,7 +5,7 @@ import { ClinicsAdminClient } from '@/components/admin/ClinicsAdminClient'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-    title: 'Clinics · SaaS Admin',
+    title: 'Hospitals · SaaS Admin',
 }
 
 export default async function AdminClinicsPage() {
@@ -16,10 +16,10 @@ export default async function AdminClinicsPage() {
         <div className="space-y-6">
             <div>
                 <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                    Clinics &amp; Tenants
+                    Hospitals &amp; Tenants
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                    Directory of all onboarded clinics, active seat counts, subscription expiries, and operator overrides.
+                    Directory of all onboarded hospitals, active seat counts, subscription expiries, and operator overrides.
                 </p>
             </div>
             <ClinicsAdminClient

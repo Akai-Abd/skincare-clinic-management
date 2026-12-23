@@ -432,7 +432,7 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
 
     if (clinicsRes.error) {
         logSaasAdminError('admin_overview_clinics_failed', clinicsRes.error.code)
-        return { success: false, error: 'Failed to load clinic overview metrics' }
+        return { success: false, error: 'Failed to load hospital overview metrics' }
     }
     if (subsRes.error || plansRes.error || recentOrdersRes.error) {
         logSaasAdminError(
@@ -464,7 +464,7 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
     const clinicsForRadar: Array<{ id: string; enabledSpecialties: string[]; createdAt: string }> = []
     for (const row of clinicsRes.data) {
         const id = String(row.id)
-        clinicNameById.set(id, String(row.name ?? 'Clinic'))
+        clinicNameById.set(id, String(row.name ?? 'Hospital'))
         clinicsForRadar.push({
             id,
             enabledSpecialties: toStringArray(row.enabled_specialties),
@@ -600,7 +600,7 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
     const recentOrders: AdminRecentOrderDTO[] = (recentOrdersRes.data ?? []).map((order) => ({
         id: String(order.id),
         orderNumber: String(order.order_number ?? ''),
-        clinicName: clinicNameById.get(String(order.clinic_id)) ?? 'Clinic',
+        clinicName: clinicNameById.get(String(order.clinic_id)) ?? 'Hospital',
         planName: planById.get(String(order.plan_id))?.name ?? 'Plan',
         totalAmount: toNumber(order.total_amount),
         currency: String(order.currency ?? 'INR'),
@@ -844,7 +844,7 @@ export async function listAdminClinics(
             'admin_clinics_list_failed',
             clinicsRes.error?.code || subsRes.error?.code || plansRes.error?.code,
         )
-        return { success: false, error: 'Failed to load clinics directory' }
+        return { success: false, error: 'Failed to load hospitals directory' }
     }
     if (membersRes.error) {
         logSaasAdminError('admin_clinics_members_failed', membersRes.error.code)
@@ -950,7 +950,7 @@ export async function listAdminClinics(
         const isDrifted = isSubscriptionStatusDrifted(storedStatus, expiresAt, nowMs)
         return {
             id,
-            name: String(row.name ?? 'Clinic'),
+            name: String(row.name ?? 'Hospital'),
             slug: String(row.slug ?? ''),
             city: row.city ? String(row.city) : null,
             phone: row.phone ? String(row.phone) : null,
@@ -1207,7 +1207,7 @@ export async function extendClinicSubscription(
 
         if (error) {
             logSaasAdminError('admin_extend_subscription_failed', error.code)
-            return { success: false, error: 'Failed to extend clinic subscription' }
+            return { success: false, error: 'Failed to extend hospital subscription' }
         }
     } else {
         const { error } = await serviceSupabase.from('clinic_subscriptions').insert({
@@ -1221,7 +1221,7 @@ export async function extendClinicSubscription(
 
         if (error) {
             logSaasAdminError('admin_create_subscription_failed', error.code)
-            return { success: false, error: 'Failed to create clinic subscription' }
+            return { success: false, error: 'Failed to create hospital subscription' }
         }
     }
 
@@ -1265,7 +1265,7 @@ export async function setClinicSubscriptionStatus(
         .maybeSingle()
 
     if (fetchError || !existing) {
-        return { success: false, error: 'No subscription record exists for this clinic yet' }
+        return { success: false, error: 'No subscription record exists for this hospital yet' }
     }
 
     const { error } = await serviceSupabase
@@ -1741,7 +1741,7 @@ export async function listAdminCouponRedemptions(
             orderId: String(row.id),
             orderNumber: String(row.order_number ?? ''),
             clinicId,
-            clinicName: clinicNameById.get(clinicId) ?? 'Clinic',
+            clinicName: clinicNameById.get(clinicId) ?? 'Hospital',
             status: String(row.status ?? 'pending_payment'),
             baseAmount: toNumber(row.base_amount),
             discountAmount: toNumber(row.discount_amount),
@@ -1997,7 +1997,7 @@ async function fetchClinicNamesMap(
                 continue
             }
             for (const row of data ?? []) {
-                clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
+                clinicNameById.set(String(row.id), String(row.name ?? 'Hospital'))
             }
         }
         return clinicNameById
@@ -2014,7 +2014,7 @@ async function fetchClinicNamesMap(
     )
     if (!res.error) {
         for (const row of res.data) {
-            clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
+            clinicNameById.set(String(row.id), String(row.name ?? 'Hospital'))
         }
     }
     return clinicNameById

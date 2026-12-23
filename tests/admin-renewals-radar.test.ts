@@ -320,13 +320,13 @@ describe('Task 4 reminder schema & WhatsApp message builders', () => {
     it('should build pre-filled renewal and onboarding WhatsApp messages', () => {
         const renewalMsg = buildRenewalWhatsAppMessage({
             clinicName: 'Apex Clinic',
-            planName: 'Clinic Annual',
+            planName: 'Hospital Annual',
             bucket: 'd3',
             expiryLabel: '26 Dec 2026',
             renewalUrl: 'https://app.example.com/settings/subscription',
         })
         assert.match(renewalMsg, /Apex Clinic/)
-        assert.match(renewalMsg, /Clinic Annual/)
+        assert.match(renewalMsg, /Hospital Annual/)
         assert.match(renewalMsg, /26 Dec 2026/)
         assert.match(renewalMsg, /\/settings\/subscription/)
 

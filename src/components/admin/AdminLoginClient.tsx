@@ -105,7 +105,7 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
                         SaaS Admin Console
                     </CardTitle>
                     <CardDescription className="text-slate-400">
-                        Platform operator sign-in for subscriptions, clinics, plans, coupons, and licensing.
+                        Platform operator sign-in for subscriptions, hospitals, plans, coupons, and licensing.
                     </CardDescription>
                 </CardHeader>
 

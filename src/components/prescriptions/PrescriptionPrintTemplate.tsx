@@ -52,10 +52,10 @@ export function PrescriptionPrintTemplate({ prescription, patient, doctor, items
                     <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                         {showLogo && (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={doctor.clinic_logo_url} alt="Clinic Logo" className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0" />
+                            <img src={doctor.clinic_logo_url} alt="Hospital Logo" className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0" />
                         )}
                         <div className="min-w-0">
-                            <h1 className="text-xl sm:text-3xl print:text-3xl font-bold tracking-tight uppercase break-words" style={{ color: brandColor }}>{doctor?.clinic_name || "Doctor's Pro Clinic"}</h1>
+                            <h1 className="text-xl sm:text-3xl print:text-3xl font-bold tracking-tight uppercase break-words" style={{ color: brandColor }}>{doctor?.clinic_name || "Doctor's Pro Hospital"}</h1>
                             {doctor?.clinic_address && <p className="text-xs sm:text-sm text-gray-600 mt-1 whitespace-pre-line">{doctor.clinic_address}</p>}
                             {doctor?.phone && <p className="text-xs sm:text-sm text-gray-600">Ph: {doctor.phone}</p>}
                         </div>

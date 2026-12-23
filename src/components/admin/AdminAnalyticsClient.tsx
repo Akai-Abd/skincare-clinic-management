@@ -331,7 +331,7 @@ export function AdminAnalyticsClient({
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">
                             MRR {formatMoney(currencyData.estimatedMrrBase, activeCurrency)} across{' '}
-                            {currencyData.activePaidClinics} active {activeCurrency} clinic
+                            {currencyData.activePaidClinics} active {activeCurrency} hospital
                             {currencyData.activePaidClinics === 1 ? '' : 's'}
                         </p>
                     </CardContent>
@@ -349,8 +349,8 @@ export function AdminAnalyticsClient({
                             {kpis.trialToPaidConversionPct.toFixed(1)}%
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">
-                            {kpis.totalPaidClinics} paid clinic{kpis.totalPaidClinics === 1 ? '' : 's'} ·{' '}
-                            {kpis.totalClinics} total clinics
+                            {kpis.totalPaidClinics} paid hospital{kpis.totalPaidClinics === 1 ? '' : 's'} ·{' '}
+                            {kpis.totalClinics} total hospitals
                         </p>
                     </CardContent>
                 </Card>

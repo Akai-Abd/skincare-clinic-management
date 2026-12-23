@@ -313,13 +313,13 @@ function revalidateClinicPaths(clinicId?: string) {
 function mapOffboardRpcError(params: { code?: string | null; rpcReason?: string }): string {
     const code = params.code ?? ''
     if (code === 'P0001') {
-        return 'Offboarding blocked: immutable clinical, consent, or ledger records (or clinic owner protection policy) prevented automatic deletion.'
+        return 'Offboarding blocked: immutable clinical, consent, or ledger records (or hospital owner protection policy) prevented automatic deletion.'
     }
     if (code === '23503') {
-        return 'Offboarding blocked: dependent records prevented automatic clinic deletion.'
+        return 'Offboarding blocked: dependent records prevented automatic hospital deletion.'
     }
     if (code === '22P02') {
-        return 'Invalid clinic identifier provided for offboarding.'
+        return 'Invalid hospital identifier provided for offboarding.'
     }
 
     const msg = (params.rpcReason ?? '').toLowerCase()
@@ -333,15 +333,15 @@ function mapOffboardRpcError(params: { code?: string | null; rpcReason?: string 
         return 'Offboarding blocked: immutable clinical or compliance records prevent automatic deletion.'
     }
     if (msg.includes('patient record')) {
-        return 'This clinic has patient records. Confirm deletion of patient data before proceeding.'
+        return 'This hospital has patient records. Confirm deletion of patient data before proceeding.'
     }
     if (msg.includes('last active clinic owner')) {
-        return 'Offboarding blocked by the clinic owner protection policy.'
+        return 'Offboarding blocked by the hospital owner protection policy.'
     }
     if (msg.includes('not found')) {
-        return 'Clinic was not found or has already been removed.'
+        return 'Hospital was not found or has already been removed.'
     }
-    return 'Unable to offboard clinic due to a database constraint or trigger policy. Contact engineering with the clinic ID.'
+    return 'Unable to offboard hospital due to a database constraint or trigger policy. Contact engineering with the hospital ID.'
 }
 
 export async function getAdminClinicDetail(
@@ -372,10 +372,10 @@ export async function getAdminClinicDetail(
 
     if (clinicError) {
         logAdminClinicsError('admin_clinic_detail_load_failed', clinicError.code)
-        return { success: false, error: 'Failed to load clinic details' }
+        return { success: false, error: 'Failed to load hospital details' }
     }
     if (!clinicRow) {
-        return { success: false, error: 'Clinic not found' }
+        return { success: false, error: 'Hospital not found' }
     }
 
     const [
@@ -474,7 +474,7 @@ export async function getAdminClinicDetail(
 
     if (membersRes.error) {
         logAdminClinicsError('admin_clinic_detail_members_failed', membersRes.error.code)
-        warnings.push('Unable to load clinic team memberships.')
+        warnings.push('Unable to load hospital team memberships.')
     } else if (membersRes.truncated) {
         warnings.push('Team membership list exceeded the scan cap; counts may be partial.')
     }
@@ -492,7 +492,7 @@ export async function getAdminClinicDetail(
             locationsUsed = 0
         } else {
             logAdminClinicsError('admin_clinic_detail_locations_failed', locationsCountRes.error.code)
-            warnings.push('Unable to verify clinic locations count.')
+            warnings.push('Unable to verify hospital locations count.')
         }
     } else {
         locationsUsed = locationsCountRes.count ?? 0
@@ -524,7 +524,7 @@ export async function getAdminClinicDetail(
     }
     if (auditRes.error) {
         logAdminClinicsError('admin_clinic_detail_audit_failed', auditRes.error.code)
-        warnings.push('Unable to load clinic audit log.')
+        warnings.push('Unable to load hospital audit log.')
     }
 
     let notesTableAvailable = true
@@ -910,7 +910,7 @@ export async function addAdminClinicNote(
             }
         }
         if (error.code === '23503') {
-            return { success: false, error: 'Clinic not found' }
+            return { success: false, error: 'Hospital not found' }
         }
         logAdminClinicsError('admin_clinic_note_create_failed', error.code)
         return { success: false, error: 'Failed to save operator note' }
@@ -1014,10 +1014,10 @@ export async function getClinicOffboardPrecheck(
 
     if (clinicError) {
         logAdminClinicsError('admin_offboard_precheck_clinic_failed', clinicError.code)
-        return { success: false, error: 'Failed to load clinic for offboarding pre-check' }
+        return { success: false, error: 'Failed to load hospital for offboarding pre-check' }
     }
     if (!clinic) {
-        return { success: false, error: 'Clinic not found' }
+        return { success: false, error: 'Hospital not found' }
     }
 
     const [
@@ -1128,36 +1128,36 @@ export async function getClinicOffboardPrecheck(
         (signedEncountersCount ?? 0) > 0
 
     if (!hasValidSlug) {
-        warnings.push('Clinic has no slug configured; automated offboarding is blocked until a slug is set.')
+        warnings.push('Hospital has no slug configured; automated offboarding is blocked until a slug is set.')
     }
     if (patientCount > 0) {
         warnings.push(
-            `Clinic has ${patientCount} patient record(s). Explicit patient-data deletion confirmation is required.`,
+            `Hospital has ${patientCount} patient record(s). Explicit patient-data deletion confirmation is required.`,
         )
     }
     if ((signedConsentFormsCount ?? 0) > 0) {
         warnings.push(
-            `Clinic has ${signedConsentFormsCount} signed consent form(s), which are legally immutable.`,
+            `Hospital has ${signedConsentFormsCount} signed consent form(s), which are legally immutable.`,
         )
     }
     if ((encounterAddendaCount ?? 0) > 0) {
         warnings.push(
-            `Clinic has ${encounterAddendaCount} encounter addendum record(s), which are append-only.`,
+            `Hospital has ${encounterAddendaCount} encounter addendum record(s), which are append-only.`,
         )
     }
     if ((inventoryMovementsCount ?? 0) > 0) {
         warnings.push(
-            `Clinic has ${inventoryMovementsCount} inventory movement record(s), which are append-only.`,
+            `Hospital has ${inventoryMovementsCount} inventory movement record(s), which are append-only.`,
         )
     }
     if ((signedEncountersCount ?? 0) > 0) {
         warnings.push(
-            `Clinic has ${signedEncountersCount} signed or amended encounter(s), which are immutable.`,
+            `Hospital has ${signedEncountersCount} signed or amended encounter(s), which are immutable.`,
         )
     }
     if (ownerCount > 0) {
         warnings.push(
-            `Up to ${ownerCount} clinic owner auth account(s) without memberships in other clinics will also be removed.`,
+            `Up to ${ownerCount} hospital owner auth account(s) without memberships in other hospitals will also be removed.`,
         )
     }
 
@@ -1208,23 +1208,23 @@ export async function offboardClinic(
 
     if (clinicError) {
         logAdminClinicsError('admin_offboard_clinic_load_failed', clinicError.code)
-        return { success: false, error: 'Failed to load clinic for offboarding' }
+        return { success: false, error: 'Failed to load hospital for offboarding' }
     }
     if (!clinic) {
-        return { success: false, error: 'Clinic not found' }
+        return { success: false, error: 'Hospital not found' }
     }
 
     const clinicSlug = normalizeNullableString(clinic.slug)
     if (!clinicSlug) {
         return {
             success: false,
-            error: 'Clinic has no slug configured; automated offboarding is disabled for safety.',
+            error: 'Hospital has no slug configured; automated offboarding is disabled for safety.',
         }
     }
     if (input.confirmSlug !== clinicSlug) {
         return {
             success: false,
-            error: 'Confirmation slug does not match this clinic.',
+            error: 'Confirmation slug does not match this hospital.',
         }
     }
 
@@ -1245,7 +1245,7 @@ export async function offboardClinic(
     if (patientCount > 0 && !input.allowWithPatients) {
         return {
             success: false,
-            error: 'This clinic has patient records. Confirm deletion of patient data before proceeding.',
+            error: 'This hospital has patient records. Confirm deletion of patient data before proceeding.',
         }
     }
 

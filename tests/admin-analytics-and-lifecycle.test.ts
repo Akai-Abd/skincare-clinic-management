@@ -51,7 +51,7 @@ describe('computeAdminAnalytics', () => {
         },
         {
             id: 'plan-yearly',
-            name: 'Clinic Annual',
+            name: 'Hospital Annual',
             billingInterval: 'yearly',
             currency: 'INR',
             basePrice: 12000,
@@ -305,7 +305,7 @@ describe('computeAdminAnalytics', () => {
         const planRows = buildPlanRevenueBreakdown(orders, plans, new Set(months))
         assert.equal(planRows.length, 3)
         assert.equal(planRows[0].currency, 'INR')
-        assert.equal(planRows[0].planName, 'Clinic Annual')
+        assert.equal(planRows[0].planName, 'Hospital Annual')
         assert.equal(planRows[0].billingInterval, 'yearly')
         assert.equal(planRows[2].currency, 'USD')
         assert.equal(planRows[2].planName, 'Global Monthly')

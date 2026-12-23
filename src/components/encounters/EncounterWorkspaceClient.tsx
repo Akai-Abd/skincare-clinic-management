@@ -444,7 +444,7 @@ export function EncounterWorkspaceClient({
                             <CardHeader>
                                 <CardTitle className="text-base">{form.title}</CardTitle>
                                 <CardDescription>
-                                    Custom clinic form ({form.specialty_key === 'custom' ? 'All specialties' : pack.shortLabel})
+                                    Custom hospital form ({form.specialty_key === 'custom' ? 'All specialties' : pack.shortLabel})
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>

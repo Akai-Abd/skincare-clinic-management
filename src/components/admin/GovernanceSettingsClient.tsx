@@ -749,7 +749,7 @@ export function GovernanceSettingsClient({
                                     Super Admin
                                 </Badge>
                                 <p className="text-xs text-muted-foreground">
-                                    Full access including clinic offboarding, license revocation, governance/RBAC management, and ECDSA key rotation.
+                                    Full access including hospital offboarding, license revocation, governance/RBAC management, and ECDSA key rotation.
                                 </p>
                             </div>
                             <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
@@ -757,7 +757,7 @@ export function GovernanceSettingsClient({
                                     Billing Desk
                                 </Badge>
                                 <p className="text-xs text-muted-foreground">
-                                    Overview, clinics read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or clinic offboarding).
+                                    Overview, hospitals read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or hospital offboarding).
                                 </p>
                             </div>
                             <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
@@ -765,7 +765,7 @@ export function GovernanceSettingsClient({
                                     Support
                                 </Badge>
                                 <p className="text-xs text-muted-foreground">
-                                    Read-only access to overview, clinics, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
+                                    Read-only access to overview, hospitals, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
                                 </p>
                             </div>
                         </div>
@@ -785,7 +785,7 @@ export function GovernanceSettingsClient({
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="whitespace-normal text-xs text-muted-foreground">
-                                        Full access including clinic offboarding, license revocation, governance/RBAC management, and ECDSA key rotation.
+                                        Full access including hospital offboarding, license revocation, governance/RBAC management, and ECDSA key rotation.
                                     </TableCell>
                                 </TableRow>
                                 <TableRow>
@@ -795,7 +795,7 @@ export function GovernanceSettingsClient({
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="whitespace-normal text-xs text-muted-foreground">
-                                        Overview, clinics read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or clinic offboarding).
+                                        Overview, hospitals read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or hospital offboarding).
                                     </TableCell>
                                 </TableRow>
                                 <TableRow>
@@ -805,7 +805,7 @@ export function GovernanceSettingsClient({
                                         </Badge>
                                     </TableCell>
                                     <TableCell className="whitespace-normal text-xs text-muted-foreground">
-                                        Read-only access to overview, clinics, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
+                                        Read-only access to overview, hospitals, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
                                     </TableCell>
                                 </TableRow>
                             </TableBody>

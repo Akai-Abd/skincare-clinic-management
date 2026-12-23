@@ -149,7 +149,7 @@ export default function SettingsPage() {
         }
         if (canManageClinic) {
             if (!values.clinic_name || values.clinic_name.trim().length < 2) {
-                form.setError("clinic_name", { message: "Clinic Name required" })
+                form.setError("clinic_name", { message: "Hospital Name required" })
                 return
             }
             if (!values.clinic_address || values.clinic_address.trim().length < 5) {

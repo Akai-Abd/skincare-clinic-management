@@ -473,7 +473,7 @@ export async function listPendingSubscriptionOrders(): Promise<
 
     if (extraClinicsRes.error) {
         logPlatformAdminError('admin_subscription_refs_load_failed', extraClinicsRes.error.code)
-        return { success: false, error: 'Unable to load clinic or plan details' }
+        return { success: false, error: 'Unable to load hospital or plan details' }
     }
 
     const couponCodeById = new Map<string, string>()
@@ -490,7 +490,7 @@ export async function listPendingSubscriptionOrders(): Promise<
     const clinicById = new Map<string, { name: string; slug: string | null }>()
     for (const row of [...(allClinicsRes.data ?? []), ...(extraClinicsRes.data ?? [])]) {
         clinicById.set(String(row.id), {
-            name: typeof row.name === 'string' && row.name.trim() ? row.name : 'Unnamed Clinic',
+            name: typeof row.name === 'string' && row.name.trim() ? row.name : 'Unnamed Hospital',
             slug: typeof row.slug === 'string' && row.slug.trim() ? row.slug : null,
         })
     }
@@ -534,7 +534,7 @@ export async function listPendingSubscriptionOrders(): Promise<
             id: String(row.id),
             orderNumber: String(row.order_number),
             clinicId: String(row.clinic_id),
-            clinicName: clinic?.name ?? 'Unknown Clinic',
+            clinicName: clinic?.name ?? 'Unknown Hospital',
             clinicSlug: clinic?.slug ?? null,
             planId: String(row.plan_id),
             planSlug: plan?.slug ?? null,
@@ -598,7 +598,7 @@ export async function listPendingSubscriptionOrders(): Promise<
         return {
             id: String(row.id),
             clinicId: String(row.clinic_id),
-            clinicName: metadata.clinicName || clinic?.name || 'Unknown Clinic',
+            clinicName: metadata.clinicName || clinic?.name || 'Unknown Hospital',
             clinicSlug: clinic?.slug ?? null,
             orderId,
             orderNumber: orderRef?.orderNumber ?? null,
@@ -621,7 +621,7 @@ export async function listPendingSubscriptionOrders(): Promise<
         const sub = subByClinicId.get(cid)
         return {
             id: cid,
-            name: typeof row.name === 'string' && row.name.trim() ? row.name : 'Unnamed Clinic',
+            name: typeof row.name === 'string' && row.name.trim() ? row.name : 'Unnamed Hospital',
             slug: typeof row.slug === 'string' && row.slug.trim() ? row.slug : null,
             installationId: sub?.installationId ?? null,
             status: sub?.status ?? null,
@@ -696,7 +696,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
             'admin_approve_refs_lookup_failed',
             planRes.error?.code || subRes.error?.code,
         )
-        return { success: false, error: 'Unable to load plan or clinic installation details' }
+        return { success: false, error: 'Unable to load plan or hospital installation details' }
     }
 
     const plan = planRes.data
@@ -710,7 +710,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
     if (!installationId) {
         return {
             success: false,
-            error: 'Clinic Subscription ID is missing; cannot issue a signed license key',
+            error: 'Hospital Subscription ID is missing; cannot issue a signed license key',
         }
     }
 
@@ -1037,7 +1037,7 @@ export async function getAdminOrderInvoice(
             'admin_order_invoice_refs_failed',
             clinicRes.error?.code || planRes.error?.code,
         )
-        return { success: false, error: 'Unable to load clinic or plan details for invoice' }
+        return { success: false, error: 'Unable to load hospital or plan details for invoice' }
     }
     if (couponRes.error) {
         logPlatformAdminError('admin_order_invoice_coupon_failed', couponRes.error.code)
@@ -1067,7 +1067,7 @@ export async function getAdminOrderInvoice(
             clinicName:
                 typeof clinicRes.data?.name === 'string' && clinicRes.data.name.trim().length > 0
                     ? clinicRes.data.name.trim()
-                    : 'Unknown Clinic',
+                    : 'Unknown Hospital',
             clinicTaxNumber,
             billingName:
                 typeof order.billing_name === 'string' && order.billing_name.trim().length > 0
@@ -1152,7 +1152,7 @@ export async function revokeClinicLicense(
 
     if (updateError) {
         logPlatformAdminError('admin_revoke_license_failed', updateError.code)
-        return { success: false, error: 'Failed to revoke clinic license' }
+        return { success: false, error: 'Failed to revoke hospital license' }
     }
     if (!updated) {
         return { success: false, error: 'License not found or already revoked' }
@@ -1231,7 +1231,7 @@ export async function issueManualClinicLicense(
             'admin_manual_issue_lookup_failed',
             planRes.error?.code || subByInstRes.error?.code || subByClinicRes.error?.code,
         )
-        return { success: false, error: 'Unable to verify clinic or plan details' }
+        return { success: false, error: 'Unable to verify hospital or plan details' }
     }
 
     const plan = planRes.data
@@ -1243,7 +1243,7 @@ export async function issueManualClinicLicense(
     if (!targetClinicId) {
         return {
             success: false,
-            error: 'No clinic matches that Subscription ID. Select a clinic from the list first.',
+            error: 'No hospital matches that Subscription ID. Select a hospital from the list first.',
         }
     }
 
@@ -1253,7 +1253,7 @@ export async function issueManualClinicLicense(
     ) {
         return {
             success: false,
-            error: 'That Subscription ID is already assigned to another clinic.',
+            error: 'That Subscription ID is already assigned to another hospital.',
         }
     }
 
@@ -1265,7 +1265,7 @@ export async function issueManualClinicLicense(
 
     if (clinicError || !clinicRow) {
         logPlatformAdminError('admin_manual_issue_clinic_failed', clinicError?.code)
-        return { success: false, error: 'Selected clinic was not found' }
+        return { success: false, error: 'Selected hospital was not found' }
     }
 
     const existingSub = subByClinicRes.data ?? subByInstRes.data
@@ -1284,7 +1284,7 @@ export async function issueManualClinicLicense(
     }
 
     const keyId = process.env.LICENSE_KEY_ID?.trim() || DEFAULT_LICENSE_KEY_ID
-    const displayClinicName = input.clientDetails.clinicName || String(clinicRow.name || 'Clinic')
+    const displayClinicName = input.clientDetails.clinicName || String(clinicRow.name || 'Hospital')
     const displayPlanName = input.planName || String(plan.name || plan.slug)
 
     const payload: LicensePayload = {
@@ -1334,7 +1334,7 @@ export async function issueManualClinicLicense(
 
     if (subWrite.error || !subWrite.data) {
         logPlatformAdminError('admin_manual_sub_upsert_failed', subWrite.error?.code)
-        return { success: false, error: 'Unable to update clinic subscription record' }
+        return { success: false, error: 'Unable to update hospital subscription record' }
     }
     subscriptionRowId = String(subWrite.data.id)
 
@@ -1548,7 +1548,7 @@ export async function transferClinicLicense(
     if (conflictingSub && String(conflictingSub.clinic_id) !== clinicId) {
         return {
             success: false,
-            error: 'New Subscription ID is already assigned to another clinic',
+            error: 'New Subscription ID is already assigned to another hospital',
         }
     }
 
@@ -1666,7 +1666,7 @@ export async function transferClinicLicense(
     if (subscriptionSyncFailed) {
         logPlatformAdminError('admin_transfer_sub_update_failed', subUpdateError?.code ?? 'no_matching_row')
         subscriptionWarning =
-            'Replacement license key was issued and the old key was revoked, but syncing the clinic subscription record failed. Update the clinic Subscription ID and expiry manually before closing this dialog.'
+            'Replacement license key was issued and the old key was revoked, but syncing the hospital subscription record failed. Update the hospital Subscription ID and expiry manually before closing this dialog.'
     }
 
     const { data: clinicRow } = await serviceSupabase
@@ -1677,7 +1677,7 @@ export async function transferClinicLicense(
 
     const displayClinicName =
         input.clientDetails.clinicName ||
-        (clinicRow?.name ? String(clinicRow.name) : 'Clinic')
+        (clinicRow?.name ? String(clinicRow.name) : 'Hospital')
 
     const clientMetadata = buildCompactClientMetadata(input.clientDetails, planSlug)
     await saveAdminLicenseRecord(serviceSupabase, {

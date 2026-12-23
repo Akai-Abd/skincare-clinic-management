@@ -624,7 +624,7 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Order</TableHead>
-                                        <TableHead>Clinic</TableHead>
+                                        <TableHead>Hospital</TableHead>
                                         <TableHead>Status</TableHead>
                                         <TableHead className="text-right">Base</TableHead>
                                         <TableHead className="text-right">Discount</TableHead>

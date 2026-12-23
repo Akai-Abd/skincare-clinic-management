@@ -248,7 +248,7 @@ export function PublicBookingClient({ clinic }: { clinic: PublicClinicInfo }) {
             <CardContent>
                 {!bookingEnabled || clinic.doctors.length === 0 ? (
                     <p className="text-sm text-muted-foreground py-6 text-center">
-                        Online booking is currently unavailable for this clinic.
+                        Online booking is currently unavailable for this hospital.
                     </p>
                 ) : (
                     <form onSubmit={handleBook} className="space-y-5">

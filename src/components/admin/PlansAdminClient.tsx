@@ -485,7 +485,7 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                                 <span>
                                     <strong>Active subscribers affected:</strong>{' '}
-                                    {editingPlan.subscriberCount} clinic
+                                    {editingPlan.subscriberCount} hospital
                                     {editingPlan.subscriberCount === 1 ? '' : 's'} currently hold this plan.
                                     Changes to price, duration, GST, or quotas apply immediately to new/renewal
                                     checkouts and quota enforcement.

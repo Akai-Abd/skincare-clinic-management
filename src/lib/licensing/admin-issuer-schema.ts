@@ -42,7 +42,7 @@ export const LICENSE_DURATION_PRESETS: readonly LicenseDurationPresetOption[] = 
         label: '1 Year',
         days: 365,
         defaultPlanSlug: 'clinic-annual',
-        defaultPlanName: 'Clinic Annual',
+        defaultPlanName: 'Hospital Annual',
     },
     {
         value: 'custom',
@@ -92,7 +92,7 @@ export const issueManualLicenseSchema = z
         clinicId: z
             .preprocess(
                 (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-                z.string().trim().regex(UUID_REGEX, 'Select a valid clinic').optional(),
+                z.string().trim().regex(UUID_REGEX, 'Select a valid hospital').optional(),
             ),
         subscriptionId: z.preprocess(
             (val) => (typeof val === 'string' ? normalizeSubscriptionId(val) : val),
@@ -282,7 +282,7 @@ export const LICENSE_HISTORY_CSV_HEADERS: { label: string; key: string }[] = [
     { label: 'Issued At', key: 'issuedAt' },
     { label: 'Subscription ID', key: 'installationId' },
     { label: 'Plan', key: 'planLabel' },
-    { label: 'Clinic / Hospital', key: 'clinicName' },
+    { label: 'Hospital', key: 'clinicName' },
     { label: 'Client Name', key: 'clientName' },
     { label: 'Phone / Contact', key: 'phone' },
     { label: 'Address', key: 'address' },

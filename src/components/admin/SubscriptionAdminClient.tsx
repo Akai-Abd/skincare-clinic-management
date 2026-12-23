@@ -656,7 +656,7 @@ export function SubscriptionAdminClient({
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Order</TableHead>
-                                            <TableHead>Clinic</TableHead>
+                                            <TableHead>Hospital</TableHead>
                                             <TableHead>Plan</TableHead>
                                             <TableHead className="text-right">Total</TableHead>
                                             <TableHead>UTR</TableHead>
@@ -1289,7 +1289,7 @@ export function SubscriptionAdminClient({
                             <span className="font-mono text-foreground">
                                 {rejectTarget?.orderNumber}
                             </span>{' '}
-                            ({rejectTarget?.clinicName}). This reason is visible to the clinic owner.
+                            ({rejectTarget?.clinicName}). This reason is visible to the hospital owner.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1343,7 +1343,7 @@ export function SubscriptionAdminClient({
             >
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Revoke Clinic License</DialogTitle>
+                        <DialogTitle>Revoke Hospital License</DialogTitle>
                         <DialogDescription>
                             Revoking this license for{' '}
                             <span className="font-medium text-foreground">

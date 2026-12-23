@@ -53,7 +53,7 @@ export default async function AdminRenewalsPage() {
                     Renewals &amp; Onboarding Radar
                 </h1>
                 <p className="text-sm text-muted-foreground">
-                    Prioritized dunning queue for grace, expired, and upcoming renewals alongside stuck-clinic onboarding signals.
+                    Prioritized dunning queue for grace, expired, and upcoming renewals alongside stuck-hospital onboarding signals.
                 </p>
             </div>
             <RenewalsRadarClient

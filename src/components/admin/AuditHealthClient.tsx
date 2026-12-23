@@ -73,7 +73,7 @@ const AUDIT_CSV_HEADERS = [
     { label: 'Action', key: 'action' },
     { label: 'Resource Type', key: 'resourceType' },
     { label: 'Resource ID', key: 'resourceId' },
-    { label: 'Clinic', key: 'clinicName' },
+    { label: 'Hospital', key: 'clinicName' },
     { label: 'Actor Email', key: 'actorEmail' },
     { label: 'Summary', key: 'metadataSummary' },
 ]
@@ -463,7 +463,7 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <CardTitle className="text-base">Immutable Audit Log ({data.totalCount})</CardTitle>
-                        <CardDescription>Server-filtered platform &amp; clinic events (secrets and raw UTRs omitted).</CardDescription>
+                        <CardDescription>Server-filtered platform &amp; hospital events (secrets and raw UTRs omitted).</CardDescription>
                     </div>
                     <Button
                         type="button"
@@ -488,7 +488,7 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search clinic, actor, summary..."
+                                placeholder="Search hospital, actor, summary..."
                                 aria-label="Search audit logs"
                                 className="pl-9"
                             />

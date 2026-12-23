@@ -411,7 +411,7 @@ export function RenewalsRadarClient({
                                     <Input
                                         value={renewalSearch}
                                         onChange={(e) => setRenewalSearch(e.target.value)}
-                                        placeholder="Search clinic, plan, email, ID..."
+                                        placeholder="Search hospital, plan, email, ID..."
                                         aria-label="Search renewals queue"
                                         className="pl-8"
                                     />
@@ -587,7 +587,7 @@ export function RenewalsRadarClient({
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
-                                                    <TableHead>Clinic</TableHead>
+                                                    <TableHead>Hospital</TableHead>
                                                     <TableHead>Plan</TableHead>
                                                     <TableHead>Bucket</TableHead>
                                             <TableHead>Expiry</TableHead>
@@ -761,7 +761,7 @@ export function RenewalsRadarClient({
                     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
                         <Card>
                             <CardHeader className="pb-2">
-                                <CardDescription>Flagged Clinics</CardDescription>
+                                <CardDescription>Flagged Hospitals</CardDescription>
                                 <CardTitle className="text-2xl tabular-nums">{data.radar.length}</CardTitle>
                             </CardHeader>
                         </Card>
@@ -787,7 +787,7 @@ export function RenewalsRadarClient({
                                 <Input
                                     value={radarSearch}
                                     onChange={(e) => setRadarSearch(e.target.value)}
-                                    placeholder="Search clinic, slug, email, phone..."
+                                    placeholder="Search hospital, slug, email, phone..."
                                     aria-label="Search onboarding radar"
                                     className="pl-8"
                                 />
@@ -834,7 +834,7 @@ export function RenewalsRadarClient({
                         <CardContent>
                             {filteredRadar.length === 0 ? (
                                 <p className="py-10 text-center text-sm text-muted-foreground">
-                                    No stuck clinics match this filter.
+                                    No stuck hospitals match this filter.
                                 </p>
                             ) : (
                                 <>
@@ -916,7 +916,7 @@ export function RenewalsRadarClient({
                                                         )}
                                                         <Button asChild variant="secondary" size="sm" className="flex-1">
                                                             <Link href={`/admin/clinics/${row.clinicId}`}>
-                                                                Clinic 360°
+                                                                Hospital 360°
                                                             </Link>
                                                         </Button>
                                                     </div>
@@ -928,7 +928,7 @@ export function RenewalsRadarClient({
                                         <Table>
                                             <TableHeader>
                                                 <TableRow>
-                                                    <TableHead>Clinic</TableHead>
+                                                    <TableHead>Hospital</TableHead>
                                                     <TableHead>Age</TableHead>
                                                     <TableHead>Signals</TableHead>
                                             <TableHead>Onboarding Details</TableHead>
@@ -943,7 +943,7 @@ export function RenewalsRadarClient({
                                                     colSpan={6}
                                                     className="py-10 text-center text-sm text-muted-foreground"
                                                 >
-                                                    No stuck clinics match this filter.
+                                                    No stuck hospitals match this filter.
                                                 </TableCell>
                                             </TableRow>
                                         ) : (
@@ -1037,7 +1037,7 @@ export function RenewalsRadarClient({
                                                                 )}
                                                                 <Button asChild variant="secondary" size="sm">
                                                                     <Link href={`/admin/clinics/${row.clinicId}`}>
-                                                                        Clinic 360°
+                                                                        Hospital 360°
                                                                     </Link>
                                                                 </Button>
                                                             </div>

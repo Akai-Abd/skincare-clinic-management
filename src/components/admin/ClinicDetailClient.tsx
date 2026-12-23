@@ -340,7 +340,7 @@ export function ClinicDetailClient({
             if (refreshed.success) {
                 setData(refreshed.data)
             } else {
-                toast.warning('Subscription updated, but refreshing clinic details failed. Click Refresh to reload.')
+                toast.warning('Subscription updated, but refreshing hospital details failed. Click Refresh to reload.')
             }
         })
     }
@@ -364,7 +364,7 @@ export function ClinicDetailClient({
             if (refreshed.success) {
                 setData(refreshed.data)
             } else {
-                toast.warning('Status updated, but refreshing clinic details failed. Click Refresh to reload.')
+                toast.warning('Status updated, but refreshing hospital details failed. Click Refresh to reload.')
             }
         })
     }
@@ -426,7 +426,7 @@ export function ClinicDetailClient({
                     <Button asChild variant="ghost" size="sm" className="-ml-2 h-8 px-2 text-muted-foreground">
                         <Link href="/admin/clinics">
                             <ArrowLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Back to clinics
+                            Back to hospitals
                         </Link>
                     </Button>
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -552,12 +552,12 @@ export function ClinicDetailClient({
                     <div className="grid gap-4 lg:grid-cols-3">
                         <Card className="lg:col-span-2">
                             <CardHeader>
-                                <CardTitle className="text-base">Clinic Profile</CardTitle>
+                                <CardTitle className="text-base">Hospital Profile</CardTitle>
                                 <CardDescription>Tenant configuration, contact details, and enabled specialties.</CardDescription>
                             </CardHeader>
                             <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
                                 <div>
-                                    <div className="text-xs text-muted-foreground">Clinic Name</div>
+                                    <div className="text-xs text-muted-foreground">Hospital Name</div>
                                     <div className="font-medium text-foreground">{clinic.name}</div>
                                 </div>
                                 <div>
@@ -618,7 +618,7 @@ export function ClinicDetailClient({
                             <Card>
                                 <CardHeader>
                                     <CardTitle className="text-base">Owner Contact</CardTitle>
-                                    <CardDescription>Primary clinic owner account details.</CardDescription>
+                                    <CardDescription>Primary hospital owner account details.</CardDescription>
                                 </CardHeader>
                                 <CardContent className="space-y-2.5 text-sm">
                                     {owner ? (
@@ -651,7 +651,7 @@ export function ClinicDetailClient({
                                             )}
                                         </>
                                     ) : (
-                                        <p className="text-xs text-muted-foreground">No clinic owner membership found.</p>
+                                        <p className="text-xs text-muted-foreground">No hospital owner membership found.</p>
                                     )}
                                 </CardContent>
                             </Card>
@@ -704,7 +704,7 @@ export function ClinicDetailClient({
                                         </>
                                     ) : (
                                         <p className="text-xs text-muted-foreground">
-                                            No subscription record exists for this clinic yet.
+                                            No subscription record exists for this hospital yet.
                                         </p>
                                     )}
                                     {canManage && (
@@ -763,7 +763,7 @@ export function ClinicDetailClient({
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-base">Memberships ({data.members.length})</CardTitle>
-                            <CardDescription>Clinic staff, providers, and owners.</CardDescription>
+                            <CardDescription>Hospital staff, providers, and owners.</CardDescription>
                         </CardHeader>
                         <CardContent>
                             {data.members.length === 0 ? (
@@ -855,7 +855,7 @@ export function ClinicDetailClient({
                             <CardTitle className="text-base">
                                 Pending Invitations ({data.invitations.length})
                             </CardTitle>
-                            <CardDescription>Unaccepted clinic invitations.</CardDescription>
+                            <CardDescription>Unaccepted hospital invitations.</CardDescription>
                         </CardHeader>
                         <CardContent>
                             {data.invitations.length === 0 ? (
@@ -1226,21 +1226,21 @@ export function ClinicDetailClient({
                     {!canViewAudit ? (
                         <Card>
                             <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                                Viewing the clinic audit log requires the audit read permission.
+                                Viewing the hospital audit log requires the audit read permission.
                             </CardContent>
                         </Card>
                     ) : (
                     <Card>
                         <CardHeader>
                             <CardTitle className="text-base">
-                                Clinic Audit Log (Latest {data.auditLogs.length})
+                                Hospital Audit Log (Latest {data.auditLogs.length})
                             </CardTitle>
-                            <CardDescription>Immutable compliance events scoped to this clinic.</CardDescription>
+                            <CardDescription>Immutable compliance events scoped to this hospital.</CardDescription>
                         </CardHeader>
                         <CardContent>
                             {data.auditLogs.length === 0 ? (
                                 <p className="py-6 text-center text-sm text-muted-foreground">
-                                    No audit entries recorded for this clinic yet.
+                                    No audit entries recorded for this hospital yet.
                                 </p>
                             ) : (
                                 <>
@@ -1314,7 +1314,7 @@ export function ClinicDetailClient({
                                 Internal Operator Notes &amp; Tags
                             </CardTitle>
                             <CardDescription>
-                                Visible only to platform admins; never exposed to clinic tenants.
+                                Visible only to platform admins; never exposed to hospital tenants.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-5">
@@ -1460,13 +1460,13 @@ export function ClinicDetailClient({
                         Danger Zone — Safe Offboarding
                     </CardTitle>
                     <CardDescription>
-                        Permanently removes this clinic and orphan owner auth accounts after pre-check verification and step-up MFA (AAL2 required).
+                        Permanently removes this hospital and orphan owner auth accounts after pre-check verification and step-up MFA (AAL2 required).
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     {!canDelete ? (
                         <p className="text-sm text-muted-foreground">
-                            Clinic offboarding requires the <span className="font-mono">super_admin</span> role (
+                            Hospital offboarding requires the <span className="font-mono">super_admin</span> role (
                             <span className="font-mono">clinics:delete</span> permission).
                         </p>
                     ) : (
@@ -1598,7 +1598,7 @@ export function ClinicDetailClient({
                                                         className="mt-0.5 h-4 w-4 rounded border-border accent-red-600"
                                                     />
                                                     <span>
-                                                        I confirm deleting this clinic along with{' '}
+                                                        I confirm deleting this hospital along with{' '}
                                                         <strong>{precheck.patientCount}</strong> patient record(s).
                                                     </span>
                                                 </label>
@@ -1612,7 +1612,7 @@ export function ClinicDetailClient({
                                                     onChange={(e) => setOffboardReason(e.target.value)}
                                                     minLength={5}
                                                     maxLength={500}
-                                                    placeholder="e.g. Verified duplicate sandbox clinic requested by owner"
+                                                    placeholder="e.g. Verified duplicate sandbox hospital requested by owner"
                                                     required
                                                 />
                                             </div>
@@ -1625,7 +1625,7 @@ export function ClinicDetailClient({
                                                 {isOffboardPending && (
                                                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                                 )}
-                                                Permanently Offboard Clinic
+                                                Permanently Offboard Hospital
                                             </Button>
                                         </form>
                                     )}

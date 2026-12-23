@@ -38,7 +38,7 @@ export const ONBOARDING_SIGNALS = [
 export type OnboardingSignal = (typeof ONBOARDING_SIGNALS)[number]
 
 export const markRenewalReminderSchema = z.object({
-    clinicId: z.string().trim().uuid('Invalid clinic ID'),
+    clinicId: z.string().trim().uuid('Invalid hospital ID'),
     bucket: z
         .number()
         .int('Reminder bucket must be a whole number')
@@ -351,7 +351,7 @@ export function buildRenewalWhatsAppMessage(params: {
                 ? `is expiring within 24 hours (${params.expiryLabel})`
                 : `is expiring on ${params.expiryLabel}`
 
-    return `Hi ${params.clinicName} team, your Doctor's Pro ${params.planName} subscription ${statusPhrase}. To avoid any disruption to clinic operations, please renew here: ${params.renewalUrl} . Reply if you need help with UPI payment or license activation.`
+    return `Hi ${params.clinicName} team, your Doctor's Pro ${params.planName} subscription ${statusPhrase}. To avoid any disruption to hospital operations, please renew here: ${params.renewalUrl} . Reply if you need help with UPI payment or license activation.`
 }
 
 /**
@@ -369,6 +369,6 @@ export function buildOnboardingCheckInMessage(params: {
     if (params.signals.includes('zero_patients')) topics.push('getting started with patient records')
 
     const helpPart =
-        topics.length > 0 ? ` with ${topics.join(', ')}` : ' completing your clinic setup'
+        topics.length > 0 ? ` with ${topics.join(', ')}` : ' completing your hospital setup'
     return `Hi ${params.clinicName} team, this is the Doctor's Pro onboarding team checking in. Would you like a quick hand${helpPart}? Reply anytime and we will be happy to assist.`
 }

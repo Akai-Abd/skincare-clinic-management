@@ -195,7 +195,7 @@ export function LicenseHistoryTab({
                             <Input
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Subscription ID / clinic / client / phone…"
+                                placeholder="Subscription ID / hospital / client / phone…"
                                 className="pl-9"
                                 aria-label="Search license history"
                             />
@@ -342,7 +342,7 @@ export function LicenseHistoryTab({
                                     <TableHead>Issued</TableHead>
                                     <TableHead>Subscription ID</TableHead>
                                     <TableHead>Plan</TableHead>
-                                    <TableHead>Clinic / Hospital</TableHead>
+                                    <TableHead>Hospital</TableHead>
                                     <TableHead>Client Name</TableHead>
                                     <TableHead>Phone / Contact</TableHead>
                                     <TableHead>Address</TableHead>

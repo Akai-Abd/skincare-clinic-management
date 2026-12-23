@@ -34,7 +34,7 @@ export default async function VerifyPrescriptionPage({
                 <CardContent className="space-y-2 text-sm">
                     {result.valid ? (
                         <>
-                            <p><span className="text-muted-foreground">Clinic:</span> <strong>{result.clinic_name || 'Verified Clinic'}</strong></p>
+                            <p><span className="text-muted-foreground">Hospital:</span> <strong>{result.clinic_name || 'Verified Hospital'}</strong></p>
                             <p><span className="text-muted-foreground">Prescriber:</span> <strong>{result.doctor_name || 'Doctor'}</strong></p>
                             {result.specialization && (
                                 <p><span className="text-muted-foreground">Specialty:</span> {result.specialization}</p>

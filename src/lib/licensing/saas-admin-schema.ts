@@ -121,7 +121,7 @@ export const adminCouponInputSchema = z
 export type AdminCouponInput = z.infer<typeof adminCouponInputSchema>
 
 export const extendClinicSubscriptionSchema = z.object({
-    clinicId: z.string().trim().uuid('Invalid clinic ID'),
+    clinicId: z.string().trim().uuid('Invalid hospital ID'),
     planId: z.string().trim().uuid('Invalid plan ID'),
     addDays: z.number().int().min(1, 'Add at least 1 day').max(3650, 'Maximum 3650 days'),
     status: z.enum(['trial', 'active']).optional(),
@@ -131,7 +131,7 @@ export const extendClinicSubscriptionSchema = z.object({
 export type ExtendClinicSubscriptionInput = z.infer<typeof extendClinicSubscriptionSchema>
 
 export const updateClinicSubscriptionStatusSchema = z.object({
-    clinicId: z.string().trim().uuid('Invalid clinic ID'),
+    clinicId: z.string().trim().uuid('Invalid hospital ID'),
     status: z.enum(['trial', 'active', 'grace_read_only', 'expired', 'suspended']),
     reason: z.string().trim().min(3, 'Reason must be at least 3 characters').max(500),
 })
@@ -141,7 +141,7 @@ export type UpdateClinicSubscriptionStatusInput = z.infer<
 >
 
 export const adminClinicNoteSchema = z.object({
-    clinicId: z.string().trim().uuid('Invalid clinic ID'),
+    clinicId: z.string().trim().uuid('Invalid hospital ID'),
     note: z.string().trim().min(1, 'Note cannot be empty').max(2000, 'Note must be 2000 characters or fewer'),
     tags: z.array(z.string().trim().min(1, 'Tag cannot be empty').max(40, 'Tag must be 40 characters or fewer')).max(20).default([]),
 })
@@ -150,7 +150,7 @@ export type AdminClinicNoteInput = z.infer<typeof adminClinicNoteSchema>
 
 export const adminClinicTagsSchema = z.object({
     noteId: z.string().trim().uuid('Invalid note ID').optional(),
-    clinicId: z.string().trim().uuid('Invalid clinic ID'),
+    clinicId: z.string().trim().uuid('Invalid hospital ID'),
     tags: z
         .array(z.string().trim().min(1, 'Tag cannot be empty').max(40, 'Tag must be 40 characters or fewer'))
         .max(20, 'Maximum 20 tags allowed'),
@@ -159,7 +159,7 @@ export const adminClinicTagsSchema = z.object({
 export type AdminClinicTagsInput = z.infer<typeof adminClinicTagsSchema>
 
 export const adminOffboardClinicSchema = z.object({
-    clinicId: z.string().trim().uuid('Invalid clinic ID'),
+    clinicId: z.string().trim().uuid('Invalid hospital ID'),
     confirmSlug: z.string().trim().min(1, 'Confirmation slug is required').max(120),
     allowWithPatients: z.boolean().default(false),
     reason: z.string().trim().min(5, 'Reason must be at least 5 characters').max(500),
@@ -233,7 +233,7 @@ export const adminAuditFilterSchema = z
         search: z.string().trim().max(120).optional(),
         action: z.string().trim().max(120).optional(),
         resourceType: z.string().trim().max(80).optional(),
-        clinicId: z.string().trim().uuid('Invalid clinic ID').optional(),
+        clinicId: z.string().trim().uuid('Invalid hospital ID').optional(),
         dateFrom: optionalIsoDateSchema,
         dateTo: optionalIsoDateSchema,
     })

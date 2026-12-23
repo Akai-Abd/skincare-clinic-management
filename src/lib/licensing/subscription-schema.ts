@@ -274,7 +274,7 @@ export function buildSubscriptionWhatsAppMessage(params: SubscriptionWhatsAppMes
     const lines: Array<string | null> = [
         heading,
         '------------------------------------',
-        `Hospital / Clinic: ${params.clinicName}`,
+        `Hospital: ${params.clinicName}`,
         params.accountHolderName ? `Account Holder: ${params.accountHolderName}` : null,
         params.accountEmail ? `Account Email: ${params.accountEmail}` : null,
         params.billingName ? `Billing Name: ${params.billingName}` : null,
@@ -315,7 +315,7 @@ export function buildLicenseIssuedWhatsAppMessage(params: LicenseIssuedWhatsAppM
         "Doctor's Pro Subscription Activated",
         '------------------------------------',
         `Order #: ${params.orderNumber}`,
-        `Hospital / Clinic: ${params.clinicName}`,
+        `Hospital: ${params.clinicName}`,
         params.subscriptionId ? `Subscription ID: ${params.subscriptionId}` : null,
         params.planName ? `Plan: ${params.planName}` : null,
         `Valid Until: ${params.expiresLabel}`,

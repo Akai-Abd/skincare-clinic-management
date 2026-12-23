@@ -15,7 +15,7 @@ export const FAQ_CATEGORIES: readonly FaqCategory[] = [
         title: 'Getting Started',
         items: [
             {
-                question: 'How do I set up a new hospital or clinic workspace?',
+                question: 'How do I set up a new hospital workspace?',
                 answer: 'Create an owner account at /signup, verify your email, and complete the 4-step onboarding wizard. During setup you choose your medical specialties, configure country, timezone, currency, dial code, and GST/tax settings, and auto-seed starter catalogs, prescription templates, and consent forms.',
             },
             {
@@ -96,7 +96,7 @@ export const FAQ_CATEGORIES: readonly FaqCategory[] = [
         items: [
             {
                 question: 'How is hospital data isolated between tenants?',
-                answer: 'Every tenant table is protected by PostgreSQL Row Level Security (RLS) scoped to clinic membership and role checks. Private files and documents are served through short-lived signed URLs rather than public buckets, and sensitive actions are recorded in immutable audit_logs.',
+                answer: 'Every tenant table is protected by PostgreSQL Row Level Security (RLS) scoped to hospital membership and role checks. Private files and documents are served through short-lived signed URLs rather than public buckets, and sensitive actions are recorded in immutable audit_logs.',
             },
             {
                 question: 'Can a hospital owner approve their own subscription order or forge a license key?',

@@ -54,7 +54,7 @@ export default function TermsPage() {
                 </p>
                 <p>
                     Hospital workspaces may be created only by legally capable adults (18+) who are
-                    authorized representatives of a hospital, clinic, polyclinic, or independent
+                    authorized representatives of a hospital, polyclinic, or independent
                     medical practice.
                 </p>
             </InfoSectionCard>

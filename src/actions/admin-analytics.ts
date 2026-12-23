@@ -135,7 +135,7 @@ export async function getAdminAnalyticsData(
 
     if (clinicsCountRes.error || clinicsCountRes.count === null) {
         logAdminAnalyticsError('admin_analytics_clinics_count_failed', clinicsCountRes.error?.code)
-        return { success: false, error: 'Failed to load clinic count for analytics' }
+        return { success: false, error: 'Failed to load hospital count for analytics' }
     }
     if (subsRes.error) {
         logAdminAnalyticsError('admin_analytics_subscriptions_failed', subsRes.error.code)

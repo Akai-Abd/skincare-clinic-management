@@ -98,7 +98,7 @@ export function IssueLicenseTab({
 
         const normalizedId = normalizeSubscriptionId(subscriptionId)
         if (!normalizedId) {
-            setFormError('Enter a Subscription ID or select a clinic.')
+            setFormError('Enter a Subscription ID or select a hospital.')
             return
         }
 
@@ -141,7 +141,7 @@ export function IssueLicenseTab({
             <CardHeader>
                 <CardTitle>Issue License</CardTitle>
                 <CardDescription>
-                    Manually sign an ECDSA P-256 activation key for any registered clinic or Subscription ID.
+                    Manually sign an ECDSA P-256 activation key for any registered hospital or Subscription ID.
                 </CardDescription>
             </CardHeader>
             <CardContent>
@@ -157,14 +157,14 @@ export function IssueLicenseTab({
 
                     <div className="grid gap-4 sm:grid-cols-2">
                         <div className="min-w-0 space-y-1.5">
-                            <Label htmlFor="issue-clinic-select">Select Registered Clinic (Optional)</Label>
+                            <Label htmlFor="issue-clinic-select">Select Registered Hospital (Optional)</Label>
                             <Select
                                 value={selectedClinicId || undefined}
                                 onValueChange={handleSelectClinic}
                                 disabled={isSubmitting}
                             >
                                 <SelectTrigger id="issue-clinic-select" className="w-full min-w-0">
-                                    <SelectValue placeholder="Choose clinic to auto-fill Subscription ID" />
+                                    <SelectValue placeholder="Choose hospital to auto-fill Subscription ID" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {clinics.map((clinic) => (
@@ -237,7 +237,7 @@ export function IssueLicenseTab({
                                         Stack onto existing expiry
                                     </Label>
                                     <p className="text-xs text-muted-foreground">
-                                        Extends from the clinic&apos;s current expiry date if still active.
+                                        Extends from the hospital&apos;s current expiry date if still active.
                                     </p>
                                 </div>
                                 <Switch

@@ -159,7 +159,7 @@ export default async function AdminOverviewPage() {
                     : [],
         },
         {
-            label: 'Active / Trial Clinics',
+            label: 'Active / Trial Hospitals',
             value: `${metrics.activeCount} / ${metrics.trialCount}`,
             sub: `${metrics.totalClinics} total · ${metrics.noSubscriptionCount} no sub · ${metrics.suspendedCount} suspended`,
             icon: Building2,
@@ -198,7 +198,7 @@ export default async function AdminOverviewPage() {
                         Overview
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Platform-wide SaaS metrics, orders, clinics, and operational readiness.
+                        Platform-wide SaaS metrics, orders, hospitals, and operational readiness.
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -329,7 +329,7 @@ export default async function AdminOverviewPage() {
                                 <div className="text-sm font-medium text-foreground">
                                     {stuckClinicsCount === null
                                         ? 'Onboarding radar unavailable'
-                                        : `${stuckClinicsCount} clinic${stuckClinicsCount === 1 ? '' : 's'} flagged in onboarding radar`}
+                                        : `${stuckClinicsCount} hospital${stuckClinicsCount === 1 ? '' : 's'} flagged in onboarding radar`}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
                                     Missing subscription, no specialty, stale invites, or solo &gt;3 days.
@@ -390,7 +390,7 @@ export default async function AdminOverviewPage() {
                     <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
                             <CardTitle className="text-base">Recent Subscription Orders</CardTitle>
-                            <CardDescription>Latest UPI orders across all clinics.</CardDescription>
+                            <CardDescription>Latest UPI orders across all hospitals.</CardDescription>
                         </div>
                         {canOpenSubscriptionsConsole && (
                             <Link
@@ -447,7 +447,7 @@ export default async function AdminOverviewPage() {
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>Order</TableHead>
-                                                <TableHead>Clinic</TableHead>
+                                                <TableHead>Hospital</TableHead>
                                                 <TableHead>Amount</TableHead>
                                                 <TableHead>Status</TableHead>
                                             </TableRow>
@@ -487,7 +487,7 @@ export default async function AdminOverviewPage() {
                     <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
                             <CardTitle className="text-base">Recent Audit Activity</CardTitle>
-                            <CardDescription>Immutable log of latest platform &amp; clinic events.</CardDescription>
+                            <CardDescription>Immutable log of latest platform &amp; hospital events.</CardDescription>
                         </div>
                         {canReadAudit && (
                             <Link

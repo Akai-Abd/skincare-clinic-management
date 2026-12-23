@@ -214,14 +214,14 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
 
             {data.hasTruncatedData && (
                 <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
-                    Results exceeded the maximum scan limit; narrow your search or filters to view all clinics.
+                    Results exceeded the maximum scan limit; narrow your search or filters to view all hospitals.
                 </div>
             )}
 
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <CardTitle className="text-base">Clinic Tenants ({data.totalCount})</CardTitle>
+                        <CardTitle className="text-base">Hospital Tenants ({data.totalCount})</CardTitle>
                         <CardDescription>Server-paginated directory with effective status, drift detection, quotas, and overrides.</CardDescription>
                     </div>
                     <Button variant="outline" size="sm" onClick={refresh} disabled={isPending} className="w-full shrink-0 sm:w-auto">
@@ -236,7 +236,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search by clinic name, slug, email, owner email, or Subscription ID..."
+                                placeholder="Search by hospital name, slug, email, owner email, or Subscription ID..."
                                 className="pl-9"
                             />
                         </div>
@@ -269,7 +269,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
 
                     {data.clinics.length === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">
-                            No clinics match the current filters.
+                            No hospitals match the current filters.
                         </p>
                     ) : (
                         <>
@@ -373,7 +373,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
                                 <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead>Clinic</TableHead>
+                                        <TableHead>Hospital</TableHead>
                                         <TableHead>Plan &amp; Effective Status</TableHead>
                                         <TableHead>Usage / Quotas</TableHead>
                                         <TableHead>Expires</TableHead>
@@ -480,7 +480,7 @@ export function ClinicsAdminClient({ initialData, initialError }: ClinicsAdminCl
 
                     <div className="flex flex-col gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            Showing {startRow}–{endRow} of {data.totalCount} clinic{data.totalCount === 1 ? '' : 's'}
+                            Showing {startRow}–{endRow} of {data.totalCount} hospital{data.totalCount === 1 ? '' : 's'}
                         </div>
                         <div className="flex items-center justify-between gap-1.5 sm:justify-end sm:gap-2">
                             <Button

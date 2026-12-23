@@ -51,7 +51,7 @@ export function ClientDetailsFields({
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                    <Label htmlFor={`${idPrefix}-clinic-name`}>Clinic / Hospital Name</Label>
+                    <Label htmlFor={`${idPrefix}-clinic-name`}>Hospital Name</Label>
                     <Input
                         id={`${idPrefix}-clinic-name`}
                         value={value.clinicName}

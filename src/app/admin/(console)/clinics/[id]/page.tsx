@@ -11,7 +11,7 @@ import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 export const dynamic = 'force-dynamic'
 
 export const metadata = {
-    title: 'Clinic 360° · SaaS Admin',
+    title: 'Hospital 360° · SaaS Admin',
 }
 
 interface AdminClinicDetailPageProps {
@@ -28,7 +28,7 @@ export default async function AdminClinicDetailPage({ params }: AdminClinicDetai
     const result = await getAdminClinicDetail(id)
 
     if (!result.success) {
-        if (result.error === 'Clinic not found' || result.error === 'Invalid identifier') {
+        if (result.error === 'Hospital not found' || result.error === 'Invalid identifier') {
             notFound()
         }
 
@@ -37,20 +37,20 @@ export default async function AdminClinicDetailPage({ params }: AdminClinicDetai
                 <Button asChild variant="outline" size="sm">
                     <Link href="/admin/clinics">
                         <ArrowLeft className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                        Back to clinics
+                        Back to hospitals
                     </Link>
                 </Button>
                 <Card className="border-red-300 dark:border-red-500/40">
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2 text-base text-red-900 dark:text-red-200">
                             <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                            Unable to load clinic details
+                            Unable to load hospital details
                         </CardTitle>
                         <CardDescription>{result.error}</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <p className="text-sm text-muted-foreground">
-                            Retry loading this clinic or return to the clinics directory.
+                            Retry loading this hospital or return to the hospitals directory.
                         </p>
                     </CardContent>
                 </Card>
