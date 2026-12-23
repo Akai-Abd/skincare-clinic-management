@@ -43,6 +43,7 @@ interface MobileSidebarProps {
     enabledModules?: string[]
     permissions?: string[]
     memberships?: ClinicOption[]
+    isPlatformAdmin?: boolean
 }
 
 export function MobileSidebar({
@@ -53,6 +54,7 @@ export function MobileSidebar({
     enabledModules,
     permissions,
     memberships = [],
+    isPlatformAdmin = false,
 }: MobileSidebarProps) {
     const pathname = usePathname()
     const [open, setOpen] = useState(false)
@@ -69,6 +71,9 @@ export function MobileSidebar({
             return false
         }
         if (item.requiredPermission && allowedPerms && !allowedPerms.has(item.requiredPermission)) {
+            return false
+        }
+        if (item.requiresPlatformAdmin && !isPlatformAdmin) {
             return false
         }
         return true

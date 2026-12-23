@@ -71,6 +71,7 @@ interface HeaderDoctor {
     enabled_modules?: string[]
     permissions?: string[]
     memberships?: ClinicOption[]
+    is_platform_admin?: boolean
 }
 
 export function Header({ doctor }: { doctor?: HeaderDoctor }) {
@@ -106,6 +107,7 @@ export function Header({ doctor }: { doctor?: HeaderDoctor }) {
                     enabledModules={doctor?.enabled_modules}
                     permissions={doctor?.permissions}
                     memberships={memberships}
+                    isPlatformAdmin={Boolean(doctor?.is_platform_admin)}
                 />
                 <div className="relative hidden sm:block w-full max-w-sm">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground transition-colors" />

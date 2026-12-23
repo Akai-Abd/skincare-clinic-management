@@ -1183,4 +1183,174 @@ describe('Task 16: subscription expiry reminders (7/3/1 days)', () => {
         assert.match(pricingPage, /<WhyChooseWhatsAppLicensing/)
         assert.match(pricingPage, /<PricingFaqSection/)
     })
+
+    it('should validate manual license issuance, transfer policies, history status, and migration 20261243', async () => {
+        const issuer = await import('../src/lib/licensing/admin-issuer-schema.ts')
+
+        assert.equal(
+            issuer.normalizeSubscriptionId('  dpro-inst-abcd-1234-ef56 '),
+            'DPRO-INST-ABCD-1234-EF56',
+        )
+
+        // Manual issuance schema checks
+        assert.equal(
+            issuer.issueManualLicenseSchema.safeParse({
+                subscriptionId: 'dpro-inst-1111-2222-3333',
+                durationPreset: '6_months',
+                planSlug: 'growth-6-month',
+                planName: 'Growth 6-Month',
+                clientDetails: {
+                    clinicName: 'City Care',
+                    clientName: 'Dr. Rao',
+                    phone: '+91 98765 43210',
+                    payment: 'UPI',
+                    address: 'Pune',
+                    notes: 'Direct issue',
+                },
+            }).success,
+            true,
+        )
+        assert.equal(
+            issuer.issueManualLicenseSchema.safeParse({
+                subscriptionId: 'DPRO-INST-1111-2222-3333',
+                durationPreset: 'custom',
+                planSlug: 'starter-monthly',
+                clientDetails: { clinicName: '', clientName: '', phone: '', payment: '', address: '', notes: '' },
+            }).success,
+            false,
+        )
+        assert.equal(
+            issuer.issueManualLicenseSchema.safeParse({
+                subscriptionId: 'BAD-ID',
+                durationPreset: '1_month',
+                planSlug: 'starter-monthly',
+                clientDetails: { clinicName: '', clientName: '', phone: '', payment: '', address: '', notes: '' },
+            }).success,
+            false,
+        )
+
+        // Transfer schema checks
+        assert.equal(
+            issuer.transferLicenseSchema.safeParse({
+                sourceMode: 'existing',
+                sourceLicenseId: '11111111-1111-4111-8111-111111111111',
+                newSubscriptionId: 'DPRO-INST-AAAA-BBBB-CCCC',
+                transferPolicy: 'keep_original',
+                clientDetails: { clinicName: '', clientName: '', phone: '', payment: '', address: '', notes: '' },
+            }).success,
+            true,
+        )
+        assert.equal(
+            issuer.transferLicenseSchema.safeParse({
+                sourceMode: 'token',
+                newSubscriptionId: 'DPRO-INST-AAAA-BBBB-CCCC',
+                transferPolicy: 'reset_remaining',
+                clientDetails: { clinicName: '', clientName: '', phone: '', payment: '', address: '', notes: '' },
+            }).success,
+            false,
+        )
+
+        // Manual expiry calculation (stacking vs non-stacking vs custom IST end of day)
+        const nowIso = '2026-12-23T09:00:00.000Z'
+        const stacked = issuer.computeManualExpiryIso({
+            preset: '1_month',
+            durationDays: 30,
+            existingExpiresAt: '2027-01-02T09:00:00.000Z',
+            stackOnExistingExpiry: true,
+            nowIso,
+        })
+        assert.deepEqual(stacked, { ok: true, expiresAt: '2027-02-01T09:00:00.000Z' })
+
+        const nonStacked = issuer.computeManualExpiryIso({
+            preset: '1_month',
+            durationDays: 30,
+            existingExpiresAt: '2027-01-02T09:00:00.000Z',
+            stackOnExistingExpiry: false,
+            nowIso,
+        })
+        assert.deepEqual(nonStacked, { ok: true, expiresAt: '2027-01-22T09:00:00.000Z' })
+
+        const customPast = issuer.computeManualExpiryIso({
+            preset: 'custom',
+            customExpiresDate: '2026-12-01',
+            nowIso,
+        })
+        assert.equal(customPast.ok, false)
+
+        const customFuture = issuer.computeManualExpiryIso({
+            preset: 'custom',
+            customExpiresDate: '2027-03-31',
+            nowIso,
+        })
+        assert.deepEqual(customFuture, { ok: true, expiresAt: '2027-03-31T18:29:59.000Z' })
+
+        // Transfer expiry policies
+        assert.deepEqual(
+            issuer.computeTransferredExpiryIso({
+                oldExpiresAt: '2027-01-02T15:00:00.000Z',
+                policy: 'keep_original',
+                nowIso,
+            }),
+            { ok: true, expiresAt: '2027-01-02T15:00:00.000Z' },
+        )
+        assert.deepEqual(
+            issuer.computeTransferredExpiryIso({
+                oldExpiresAt: '2027-01-02T15:00:00.000Z', // 10.25 days left -> rounds up to 11 days
+                policy: 'reset_remaining',
+                nowIso,
+            }),
+            { ok: true, expiresAt: '2027-01-03T09:00:00.000Z' },
+        )
+        assert.equal(
+            issuer.computeTransferredExpiryIso({
+                oldExpiresAt: '2026-12-01T00:00:00.000Z',
+                policy: 'keep_original',
+                nowIso,
+            }).ok,
+            false,
+        )
+
+        // Status classification
+        const nowMs = Date.parse(nowIso)
+        assert.equal(issuer.classifyLicenseStatus({ expiresAt: '2027-02-01T00:00:00.000Z', revokedAt: null }, nowMs), 'active')
+        assert.equal(issuer.classifyLicenseStatus({ expiresAt: '2026-12-28T00:00:00.000Z', revokedAt: null }, nowMs), 'expiring_soon')
+        assert.equal(issuer.classifyLicenseStatus({ expiresAt: '2026-12-20T00:00:00.000Z', revokedAt: null }, nowMs), 'expired')
+        assert.equal(issuer.classifyLicenseStatus({ expiresAt: '2027-02-01T00:00:00.000Z', revokedAt: nowIso }, nowMs), 'revoked')
+
+        // Migration 20261243 keeps operator metadata strictly service_role-only
+        const migration = readRepoFile('supabase/migrations/20261243_admin_license_metadata.sql')
+        assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.admin_license_records/)
+        assert.match(migration, /ALTER TABLE public\.admin_license_records ENABLE ROW LEVEL SECURITY;/)
+        assert.match(migration, /REVOKE ALL ON public\.admin_license_records FROM PUBLIC, anon, authenticated;/)
+        assert.match(migration, /GRANT ALL ON public\.admin_license_records TO service_role;/)
+        assert.doesNotMatch(migration, /CREATE POLICY/)
+    })
+
+    it('should gate the License Issuer Console sidebar link strictly to platform admins without leaking allowlist', () => {
+        const layout = readRepoFile('src/app/(dashboard)/layout.tsx')
+        assert.match(layout, /isPlatformAdminEmail\(authUser\.email, process\.env\.PLATFORM_ADMIN_EMAILS\)/)
+        assert.match(layout, /authUser\.email_confirmed_at/)
+        assert.match(layout, /is_platform_admin:\s*isPlatformAdmin/)
+
+        const sidebar = readRepoFile('src/components/app/Sidebar.tsx')
+        assert.match(sidebar, /href:\s*'\/admin\/subscriptions'[\s\S]*?requiresPlatformAdmin:\s*true/)
+        assert.match(sidebar, /if \(item\.requiresPlatformAdmin && !doctor\?\.is_platform_admin\)/)
+        assert.doesNotMatch(sidebar, /PLATFORM_ADMIN_EMAILS/)
+
+        const mobileSidebar = readRepoFile('src/components/app/MobileSidebar.tsx')
+        assert.match(mobileSidebar, /if \(item\.requiresPlatformAdmin && !isPlatformAdmin\)/)
+        assert.doesNotMatch(mobileSidebar, /PLATFORM_ADMIN_EMAILS/)
+
+        for (const rel of [
+            'src/components/admin/ClientDetailsFields.tsx',
+            'src/components/admin/IssueLicenseTab.tsx',
+            'src/components/admin/TransferLicenseTab.tsx',
+            'src/components/admin/LicenseHistoryTab.tsx',
+            'src/components/admin/SubscriptionAdminClient.tsx',
+        ]) {
+            const content = readRepoFile(rel)
+            assert.doesNotMatch(content, /Installation ID/i, `${rel} must use Subscription ID`)
+            assert.doesNotMatch(content, /LICENSE_SIGNING_PRIVATE_KEY_PEM|SUPABASE_SERVICE_ROLE_KEY|PLATFORM_ADMIN_EMAILS/)
+        }
+    })
 })

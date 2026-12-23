@@ -25,6 +25,7 @@ import {
     BellRing,
     UsersRound,
     BarChart3,
+    KeyRound,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { getDefaultRouteForRole, isClinicRole } from '@/lib/auth/permissions'
@@ -40,6 +41,7 @@ interface NavItemDef {
     bg: string
     moduleKey?: string
     requiredPermission?: string
+    requiresPlatformAdmin?: boolean
 }
 
 const navGroups: { label: string; items: NavItemDef[] }[] = [
@@ -73,6 +75,7 @@ const navGroups: { label: string; items: NavItemDef[] }[] = [
             { icon: ShieldCheck, label: 'Consents', href: '/consent-forms', requiredPermission: 'consents:read', color: 'text-rose-400', glow: 'shadow-[0_0_12px_rgba(251,113,133,0.6)]', bg: 'bg-rose-500/10' },
             { icon: UsersRound, label: 'Team', href: '/team', requiredPermission: 'staff:manage', color: 'text-blue-400', glow: 'shadow-[0_0_12px_rgba(59,130,246,0.6)]', bg: 'bg-blue-500/10' },
             { icon: Settings, label: 'Settings', href: '/settings', color: 'text-slate-400', glow: 'shadow-[0_0_12px_rgba(148,163,184,0.6)]', bg: 'bg-slate-500/10' },
+            { icon: KeyRound, label: 'License Issuer Console', href: '/admin/subscriptions', requiresPlatformAdmin: true, color: 'text-teal-400', glow: 'shadow-[0_0_12px_rgba(45,212,191,0.6)]', bg: 'bg-teal-500/10' },
         ],
     },
 ]
@@ -88,6 +91,7 @@ export interface SidebarDoctor {
     role?: string
     enabled_modules?: string[]
     permissions?: string[]
+    is_platform_admin?: boolean
 }
 
 export function Sidebar({ doctor }: { doctor?: SidebarDoctor }) {
@@ -117,6 +121,9 @@ export function Sidebar({ doctor }: { doctor?: SidebarDoctor }) {
                     return false
                 }
                 if (item.requiredPermission && allowedPerms && !allowedPerms.has(item.requiredPermission)) {
+                    return false
+                }
+                if (item.requiresPlatformAdmin && !doctor?.is_platform_admin) {
                     return false
                 }
                 return true

@@ -12,6 +12,7 @@ import {
     type SubscriptionStatus,
 } from '@/lib/licensing/subscription-policy'
 import { getMergedSpecialtyConfig } from '@/lib/specialties/registry'
+import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
 import { redirect } from 'next/navigation'
 import { APP_BRAND } from '@/lib/brand'
 
@@ -29,6 +30,7 @@ export interface ShellDoctorProfile {
     enabled_modules: string[]
     permissions: string[]
     memberships: ClinicMembershipOption[]
+    is_platform_admin?: boolean
 }
 
 export default async function DashboardLayout({
@@ -51,6 +53,11 @@ export default async function DashboardLayout({
 
     const merged = getMergedSpecialtyConfig(ctx.specialtyKeys)
     const canManageClinic = ctx.permissions.has('clinic:manage')
+    const isPlatformAdmin = Boolean(
+        authUser.email &&
+            authUser.email_confirmed_at &&
+            isPlatformAdminEmail(authUser.email, process.env.PLATFORM_ADMIN_EMAILS),
+    )
 
     let subscriptionAccess: SubscriptionAccess | null = null
     if (canManageClinic) {
@@ -92,6 +99,7 @@ export default async function DashboardLayout({
         enabled_modules: Array.from(merged.enabledNavModules),
         permissions: Array.from(ctx.permissions),
         memberships: ctx.memberships,
+        is_platform_admin: isPlatformAdmin,
     }
 
     return (

@@ -1,7 +1,8 @@
 import type { Instrumentation } from 'next'
+import { parseValidSentryDsn } from '@/lib/observability/sentry-dsn'
 
 function hasSentryDsn(): boolean {
-    return Boolean(process.env.SENTRY_DSN?.trim() || process.env.NEXT_PUBLIC_SENTRY_DSN?.trim())
+    return Boolean(parseValidSentryDsn(process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN))
 }
 
 export async function register() {

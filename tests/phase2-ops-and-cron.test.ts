@@ -259,6 +259,31 @@ describe('Sentry PHI-scrubbed configuration and Playwright smoke contracts', () 
         assert.match(src, /chromium/i)
     })
 
+    it('should validate Sentry DSN strings strictly in parseValidSentryDsn', async () => {
+        const { parseValidSentryDsn } = await import('../src/lib/observability/sentry-dsn.ts')
+
+        assert.equal(
+            parseValidSentryDsn('https://abc123@o12345.ingest.sentry.io/67890'),
+            'https://abc123@o12345.ingest.sentry.io/67890',
+        )
+        assert.equal(
+            parseValidSentryDsn('  https://abc123@o12345.ingest.us.sentry.io/450999  '),
+            'https://abc123@o12345.ingest.us.sentry.io/450999',
+        )
+        assert.equal(parseValidSentryDsn(undefined), null)
+        assert.equal(parseValidSentryDsn(null), null)
+        assert.equal(parseValidSentryDsn(''), null)
+        assert.equal(parseValidSentryDsn('   '), null)
+        assert.equal(parseValidSentryDsn('"https://abc123@o12345.ingest.sentry.io/67890"'), null)
+        assert.equal(parseValidSentryDsn("'https://abc123@o12345.ingest.sentry.io/67890'"), null)
+        assert.equal(parseValidSentryDsn('https://o12345.ingest.sentry.io/67890'), null)
+        assert.equal(parseValidSentryDsn('https://abc123@o12345.ingest.sentry.io/not-a-number'), null)
+        assert.equal(parseValidSentryDsn('https://abc123@o12345.ingest.sentry.io/'), null)
+        assert.equal(parseValidSentryDsn('https://abc123@*.ingest.sentry.io/67890'), null)
+        assert.equal(parseValidSentryDsn('ftp://abc123@o12345.ingest.sentry.io/67890'), null)
+        assert.equal(parseValidSentryDsn('not-a-dsn'), null)
+    })
+
     it('should cover public smoke routes and env-gated authenticated checks in e2e/smoke.spec.ts', () => {
         const src = read('e2e/smoke.spec.ts')
         assert.match(src, /page\.goto\(['"]\/['"]\)/)

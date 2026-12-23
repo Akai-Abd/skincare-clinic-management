@@ -3,9 +3,11 @@
 import { useMemo, useState, useTransition } from 'react'
 import {
     AlertCircle,
-    Ban,
+    ArrowRightLeft,
     CheckCircle2,
+    ClipboardCheck,
     Copy,
+    History,
     KeyRound,
     Loader2,
     MessageCircle,
@@ -19,6 +21,8 @@ import {
     rejectSubscriptionOrder,
     revokeClinicLicense,
     type AdminClinicLicenseDTO,
+    type AdminClinicOptionDTO,
+    type AdminPlanOptionDTO,
     type AdminSubscriptionOrderDTO,
     type AdminSubscriptionQueueData,
 } from '@/actions/platform-admin'
@@ -44,9 +48,13 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { buildLicenseIssuedWhatsAppMessage } from '@/lib/licensing/subscription-schema'
+import { IssueLicenseTab } from './IssueLicenseTab'
+import { TransferLicenseTab } from './TransferLicenseTab'
+import { LicenseHistoryTab } from './LicenseHistoryTab'
 
 interface SubscriptionAdminClientProps {
     initialData: AdminSubscriptionQueueData
@@ -130,9 +138,12 @@ export function SubscriptionAdminClient({
 }: SubscriptionAdminClientProps) {
     const [orders, setOrders] = useState<AdminSubscriptionOrderDTO[]>(initialData.orders)
     const [licenses, setLicenses] = useState<AdminClinicLicenseDTO[]>(initialData.licenses)
+    const [clinics, setClinics] = useState<AdminClinicOptionDTO[]>(initialData.clinics ?? [])
+    const [plans, setPlans] = useState<AdminPlanOptionDTO[]>(initialData.plans ?? [])
     const [loadError, setLoadError] = useState<string | null>(initialError)
     const [referenceNowMs, setReferenceNowMs] = useState<number>(() => Date.parse(initialNowIso))
     const [filter, setFilter] = useState<OrderFilter>('utr_submitted')
+    const [activeTab, setActiveTab] = useState<string>('approvals')
 
     const [activeOrderId, setActiveOrderId] = useState<string | null>(null)
     const [issuedLicense, setIssuedLicense] = useState<IssuedLicenseModalState | null>(null)
@@ -172,6 +183,8 @@ export function SubscriptionAdminClient({
             setLoadError(null)
             setOrders(res.data.orders)
             setLicenses(res.data.licenses)
+            setClinics(res.data.clinics ?? [])
+            setPlans(res.data.plans ?? [])
             setReferenceNowMs(Date.now())
         })
     }
@@ -319,330 +332,270 @@ export function SubscriptionAdminClient({
                 </Card>
             </div>
 
-            <Card>
-                <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <CardTitle>Subscription Orders Queue</CardTitle>
-                        <CardDescription>
-                            Match each UTR against bank statements before approving and issuing a license key.
-                        </CardDescription>
-                    </div>
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+                        <TabsTrigger value="approvals" className="gap-1.5 whitespace-nowrap">
+                            <ClipboardCheck className="h-4 w-4" />
+                            Order Approvals
+                            {counts.pending > 0 ? (
+                                <Badge className="ml-1 bg-teal-700 px-1.5 py-0 text-[10px] text-white">
+                                    {counts.pending}
+                                </Badge>
+                            ) : null}
+                        </TabsTrigger>
+                        <TabsTrigger value="issue" className="gap-1.5 whitespace-nowrap">
+                            <KeyRound className="h-4 w-4" />
+                            Issue License
+                        </TabsTrigger>
+                        <TabsTrigger value="transfer" className="gap-1.5 whitespace-nowrap">
+                            <ArrowRightLeft className="h-4 w-4" />
+                            Transfer License
+                        </TabsTrigger>
+                        <TabsTrigger value="history" className="gap-1.5 whitespace-nowrap">
+                            <History className="h-4 w-4" />
+                            History ({licenses.length})
+                        </TabsTrigger>
+                    </TabsList>
+
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={refreshQueue}
                         disabled={isRefreshing || isMutating}
+                        className="self-end sm:self-auto"
                     >
                         <RefreshCw className={cn('mr-2 h-4 w-4', isRefreshing && 'animate-spin')} />
                         Refresh
                     </Button>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <div className="flex flex-wrap gap-2">
-                        {FILTER_OPTIONS.map((option) => {
-                            const count =
-                                option.value === 'all'
-                                    ? orders.length
-                                    : orders.filter((order) => order.status === option.value).length
-                            const isActive = filter === option.value
-                            return (
-                                <Button
-                                    key={option.value}
-                                    type="button"
-                                    size="sm"
-                                    variant={isActive ? 'default' : 'outline'}
-                                    onClick={() => setFilter(option.value)}
-                                >
-                                    {option.label} ({count})
-                                </Button>
-                            )
-                        })}
-                    </div>
+                </div>
 
-                    <div className="overflow-x-auto rounded-md border">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Order</TableHead>
-                                    <TableHead>Clinic</TableHead>
-                                    <TableHead>Plan</TableHead>
-                                    <TableHead className="text-right">Total</TableHead>
-                                    <TableHead>UTR</TableHead>
-                                    <TableHead>Submitted</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead className="text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {filteredOrders.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={8}
-                                            className="py-8 text-center text-sm text-slate-500"
+                <TabsContent value="approvals" className="space-y-4">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Subscription Orders Queue</CardTitle>
+                            <CardDescription>
+                                Match each UTR against bank statements before approving and issuing a license key.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="flex flex-wrap gap-2">
+                                {FILTER_OPTIONS.map((option) => {
+                                    const count =
+                                        option.value === 'all'
+                                            ? orders.length
+                                            : orders.filter((order) => order.status === option.value).length
+                                    const isActive = filter === option.value
+                                    return (
+                                        <Button
+                                            key={option.value}
+                                            type="button"
+                                            size="sm"
+                                            variant={isActive ? 'default' : 'outline'}
+                                            onClick={() => setFilter(option.value)}
                                         >
-                                            No subscription orders match this filter.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    filteredOrders.map((order) => {
-                                        const meta = ORDER_STATUS_META[order.status] ?? {
-                                            label: order.status,
-                                            className: 'border-slate-300 bg-slate-100 text-slate-700',
-                                        }
-                                        const isApproving = isMutating && activeOrderId === order.id
-                                        return (
-                                            <TableRow key={order.id}>
-                                                <TableCell className="font-mono text-xs font-medium whitespace-nowrap">
-                                                    {order.orderNumber}
-                                                </TableCell>
-                                                <TableCell className="min-w-[160px]">
-                                                    <div className="font-medium text-slate-900">
-                                                        {order.clinicName}
-                                                    </div>
-                                                    {order.clinicSlug ? (
-                                                        <div className="text-xs text-slate-500">
-                                                            {order.clinicSlug}
-                                                        </div>
-                                                    ) : null}
-                                                </TableCell>
-                                                <TableCell className="whitespace-nowrap">
-                                                    <div className="text-sm text-slate-900">
-                                                        {order.planName ?? order.planSlug ?? '—'}
-                                                    </div>
-                                                    {order.planDurationDays ? (
-                                                        <div className="text-xs text-slate-500">
-                                                            {order.planDurationDays} days
-                                                        </div>
-                                                    ) : null}
-                                                </TableCell>
-                                                <TableCell className="text-right font-medium whitespace-nowrap">
-                                                    {formatMoney(order.totalAmount, order.currency)}
-                                                </TableCell>
-                                                <TableCell className="whitespace-nowrap">
-                                                    {order.utrNumber ? (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleCopyText(order.utrNumber!, 'UTR')}
-                                                            className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800 hover:bg-slate-200"
-                                                            title="Copy UTR"
-                                                        >
-                                                            {order.utrNumber}
-                                                            <Copy className="h-3 w-3 text-slate-500" />
-                                                        </button>
-                                                    ) : (
-                                                        <span className="text-xs text-slate-400">—</span>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-slate-600 whitespace-nowrap">
-                                                    {formatDateTime(order.utrSubmittedAt ?? order.createdAt)}
-                                                </TableCell>
-                                                <TableCell className="whitespace-nowrap">
-                                                    <Badge variant="outline" className={meta.className}>
-                                                        {meta.label}
-                                                    </Badge>
-                                                    {order.status === 'rejected' && order.rejectionReason ? (
-                                                        <div
-                                                            className="mt-1 max-w-[200px] truncate text-xs text-red-700"
-                                                            title={order.rejectionReason}
-                                                        >
-                                                            {order.rejectionReason}
-                                                        </div>
-                                                    ) : null}
-                                                </TableCell>
-                                                <TableCell className="text-right whitespace-nowrap">
-                                                    {order.status === 'utr_submitted' ? (
-                                                        <div className="inline-flex items-center gap-2">
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                onClick={() => handleApprove(order)}
-                                                                disabled={isMutating}
-                                                            >
-                                                                {isApproving ? (
-                                                                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                                                                ) : (
-                                                                    <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
-                                                                )}
-                                                                Approve
-                                                            </Button>
-                                                            <Button
-                                                                type="button"
-                                                                size="sm"
-                                                                variant="outline"
-                                                                className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
-                                                                onClick={() => openRejectDialog(order)}
-                                                                disabled={isMutating}
-                                                            >
-                                                                <XCircle className="mr-1.5 h-3.5 w-3.5" />
-                                                                Reject
-                                                            </Button>
-                                                            {order.contactWhatsapp ? (
-                                                                <Button
-                                                                    type="button"
-                                                                    size="sm"
-                                                                    variant="ghost"
-                                                                    asChild
-                                                                    title="Chat with client on WhatsApp"
-                                                                >
-                                                                    <a
-                                                                        href={buildWhatsAppLink(
-                                                                            order.contactWhatsapp,
-                                                                            `Hi ${order.billingName || order.clinicName}, regarding your Doctor's Pro order ${order.orderNumber}.`,
-                                                                        )}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                    >
-                                                                        <MessageCircle className="h-4 w-4 text-emerald-700" />
-                                                                    </a>
-                                                                </Button>
-                                                            ) : null}
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-xs text-slate-400">
-                                                            {order.reviewedByEmail ?? '—'}
-                                                        </span>
-                                                    )}
+                                            {option.label} ({count})
+                                        </Button>
+                                    )
+                                })}
+                            </div>
+
+                            <div className="overflow-x-auto rounded-md border">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Order</TableHead>
+                                            <TableHead>Clinic</TableHead>
+                                            <TableHead>Plan</TableHead>
+                                            <TableHead className="text-right">Total</TableHead>
+                                            <TableHead>UTR</TableHead>
+                                            <TableHead>Submitted</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            <TableHead className="text-right">Actions</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {filteredOrders.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell
+                                                    colSpan={8}
+                                                    className="py-8 text-center text-sm text-slate-500"
+                                                >
+                                                    No subscription orders match this filter.
                                                 </TableCell>
                                             </TableRow>
-                                        )
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </CardContent>
-            </Card>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Issued Clinic Licenses</CardTitle>
-                    <CardDescription>
-                        Revoked licenses are rejected during manual activation checks immediately.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <div className="overflow-x-auto rounded-md border">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Clinic</TableHead>
-                                    <TableHead>Plan</TableHead>
-                                    <TableHead>Subscription ID</TableHead>
-                                    <TableHead>Key ID</TableHead>
-                                    <TableHead>Issued</TableHead>
-                                    <TableHead>Expires</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead className="text-right">Action</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {licenses.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={8}
-                                            className="py-8 text-center text-sm text-slate-500"
-                                        >
-                                            No licenses have been issued yet.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    licenses.map((license) => {
-                                        const isRevoked = Boolean(license.revokedAt)
-                                        const expiresAtMs = Date.parse(license.expiresAt)
-                                        const isExpired =
-                                            Number.isFinite(expiresAtMs) &&
-                                            Number.isFinite(referenceNowMs) &&
-                                            expiresAtMs <= referenceNowMs
-                                        return (
-                                            <TableRow key={license.id}>
-                                                <TableCell className="min-w-[160px]">
-                                                    <div className="font-medium text-slate-900">
-                                                        {license.clinicName}
-                                                    </div>
-                                                    {license.clinicSlug ? (
-                                                        <div className="text-xs text-slate-500">
-                                                            {license.clinicSlug}
-                                                        </div>
-                                                    ) : null}
-                                                </TableCell>
-                                                <TableCell className="text-sm whitespace-nowrap">
-                                                    {license.planSlug ?? '—'}
-                                                </TableCell>
-                                                <TableCell className="font-mono text-xs whitespace-nowrap">
-                                                    {license.installationId}
-                                                </TableCell>
-                                                <TableCell className="font-mono text-xs whitespace-nowrap">
-                                                    {license.keyId}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-slate-600 whitespace-nowrap">
-                                                    {formatDateTime(license.issuedAt)}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-slate-600 whitespace-nowrap">
-                                                    {formatDateTime(license.expiresAt)}
-                                                </TableCell>
-                                                <TableCell className="whitespace-nowrap">
-                                                    {isRevoked ? (
-                                                        <div>
-                                                            <Badge
-                                                                variant="outline"
-                                                                className="border-red-300 bg-red-100 text-red-800"
-                                                            >
-                                                                Revoked
-                                                            </Badge>
-                                                            {license.revokedReason ? (
-                                                                <div
-                                                                    className="mt-1 max-w-[180px] truncate text-xs text-red-700"
-                                                                    title={license.revokedReason}
-                                                                >
-                                                                    {license.revokedReason}
+                                        ) : (
+                                            filteredOrders.map((order) => {
+                                                const meta = ORDER_STATUS_META[order.status] ?? {
+                                                    label: order.status,
+                                                    className: 'border-slate-300 bg-slate-100 text-slate-700',
+                                                }
+                                                const isApproving = isMutating && activeOrderId === order.id
+                                                return (
+                                                    <TableRow key={order.id}>
+                                                        <TableCell className="font-mono text-xs font-medium whitespace-nowrap">
+                                                            {order.orderNumber}
+                                                        </TableCell>
+                                                        <TableCell className="min-w-[160px]">
+                                                            <div className="font-medium text-slate-900">
+                                                                {order.clinicName}
+                                                            </div>
+                                                            {order.clinicSlug ? (
+                                                                <div className="text-xs text-slate-500">
+                                                                    {order.clinicSlug}
                                                                 </div>
                                                             ) : null}
-                                                        </div>
-                                                    ) : isExpired ? (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="border-amber-300 bg-amber-100 text-amber-800"
-                                                        >
-                                                            Expired
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="border-emerald-300 bg-emerald-100 text-emerald-800"
-                                                        >
-                                                            Active
-                                                        </Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right whitespace-nowrap">
-                                                    {isRevoked ? (
-                                                        <span className="text-xs text-slate-400">
-                                                            {formatDateTime(license.revokedAt)}
-                                                        </span>
-                                                    ) : (
-                                                        <Button
-                                                            type="button"
-                                                            size="sm"
-                                                            variant="outline"
-                                                            className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
-                                                            onClick={() => openRevokeDialog(license)}
-                                                            disabled={isMutating}
-                                                        >
-                                                            <Ban className="mr-1.5 h-3.5 w-3.5" />
-                                                            Revoke
-                                                        </Button>
-                                                    )}
-                                                </TableCell>
-                                            </TableRow>
-                                        )
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </CardContent>
-            </Card>
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            <div className="text-sm text-slate-900">
+                                                                {order.planName ?? order.planSlug ?? '—'}
+                                                            </div>
+                                                            {order.planDurationDays ? (
+                                                                <div className="text-xs text-slate-500">
+                                                                    {order.planDurationDays} days
+                                                                </div>
+                                                            ) : null}
+                                                        </TableCell>
+                                                        <TableCell className="text-right font-medium whitespace-nowrap">
+                                                            {formatMoney(order.totalAmount, order.currency)}
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            {order.utrNumber ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleCopyText(order.utrNumber!, 'UTR')}
+                                                                    className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800 hover:bg-slate-200"
+                                                                    title="Copy UTR"
+                                                                >
+                                                                    {order.utrNumber}
+                                                                    <Copy className="h-3 w-3 text-slate-500" />
+                                                                </button>
+                                                            ) : (
+                                                                <span className="text-xs text-slate-400">—</span>
+                                                            )}
+                                                        </TableCell>
+                                                        <TableCell className="text-xs text-slate-600 whitespace-nowrap">
+                                                            {formatDateTime(order.utrSubmittedAt ?? order.createdAt)}
+                                                        </TableCell>
+                                                        <TableCell className="whitespace-nowrap">
+                                                            <Badge variant="outline" className={meta.className}>
+                                                                {meta.label}
+                                                            </Badge>
+                                                            {order.status === 'rejected' && order.rejectionReason ? (
+                                                                <div
+                                                                    className="mt-1 max-w-[200px] truncate text-xs text-red-700"
+                                                                    title={order.rejectionReason}
+                                                                >
+                                                                    {order.rejectionReason}
+                                                                </div>
+                                                            ) : null}
+                                                        </TableCell>
+                                                        <TableCell className="text-right whitespace-nowrap">
+                                                            {order.status === 'utr_submitted' ? (
+                                                                <div className="inline-flex items-center gap-2">
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        onClick={() => handleApprove(order)}
+                                                                        disabled={isMutating}
+                                                                    >
+                                                                        {isApproving ? (
+                                                                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                                        ) : (
+                                                                            <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                                                                        )}
+                                                                        Approve
+                                                                    </Button>
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                                                                        onClick={() => openRejectDialog(order)}
+                                                                        disabled={isMutating}
+                                                                    >
+                                                                        <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                                                                        Reject
+                                                                    </Button>
+                                                                    {order.contactWhatsapp ? (
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="ghost"
+                                                                            asChild
+                                                                            title="Chat with client on WhatsApp"
+                                                                        >
+                                                                            <a
+                                                                                href={buildWhatsAppLink(
+                                                                                    order.contactWhatsapp,
+                                                                                    `Hi ${order.billingName || order.clinicName}, regarding your Doctor's Pro order ${order.orderNumber}.`,
+                                                                                )}
+                                                                                target="_blank"
+                                                                                rel="noopener noreferrer"
+                                                                            >
+                                                                                <MessageCircle className="h-4 w-4 text-emerald-700" />
+                                                                            </a>
+                                                                        </Button>
+                                                                    ) : null}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-xs text-slate-400">
+                                                                    {order.reviewedByEmail ?? '—'}
+                                                                </span>
+                                                            )}
+                                                        </TableCell>
+                                                    </TableRow>
+                                                )
+                                            })
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="issue">
+                    <IssueLicenseTab
+                        clinics={clinics}
+                        plans={plans}
+                        onRefresh={refreshQueue}
+                        onIssued={(result) =>
+                            setIssuedLicense({
+                                ...result,
+                                dbExpiresAt: null,
+                                expiryWarning: null,
+                            })
+                        }
+                    />
+                </TabsContent>
+
+                <TabsContent value="transfer">
+                    <TransferLicenseTab
+                        licenses={licenses}
+                        referenceNowMs={referenceNowMs}
+                        onRefresh={refreshQueue}
+                        onIssued={(result) =>
+                            setIssuedLicense({
+                                ...result,
+                                dbExpiresAt: null,
+                                expiryWarning: null,
+                            })
+                        }
+                    />
+                </TabsContent>
+
+                <TabsContent value="history">
+                    <LicenseHistoryTab
+                        licenses={licenses}
+                        referenceNowMs={referenceNowMs}
+                        isMutating={isMutating}
+                        formatDateTime={formatDateTime}
+                        onRevoke={openRevokeDialog}
+                    />
+                </TabsContent>
+            </Tabs>
 
             {/* One-time Issued License Key Modal */}
             <Dialog
