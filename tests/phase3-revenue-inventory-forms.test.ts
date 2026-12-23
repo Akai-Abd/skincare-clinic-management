@@ -14,6 +14,16 @@ import {
     updateInsuranceClaimStatusSchema,
     validateApprovedAmount,
 } from '../src/lib/billing/revenue-ops-schema.ts'
+import {
+    DEFAULT_MOVEMENTS_LIMIT,
+    MAX_MOVEMENTS_LIMIT,
+    MAX_MOVEMENT_DELTA,
+    MOVEMENT_TYPES,
+    clampMovementLimit,
+    getInventoryMovementsSchema,
+    normalizeMovementDelta,
+    recordInventoryMovementSchema,
+} from '../src/lib/inventory/ledger-schema.ts'
 
 const root = resolve(import.meta.dirname, '..')
 const readRepoFile = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -619,5 +629,221 @@ describe('Task 7: Billing UI panels and route wiring', () => {
 
         const invoicesTable = readRepoFile('src/components/billing/InvoicesTable.tsx')
         assert.match(invoicesTable, /\/billing\/\$\{invoice\.id\}`/)
+    })
+})
+
+describe('Task 8: inventory-ledger schema, delta normalization, RBAC, and RPC contract', () => {
+    const LEDGER_ACTION_PATH = 'src/actions/inventory-ledger.ts'
+
+    it('should validate movement types, normalize deltas by movement type, require adjustment reason, and clamp limit', () => {
+        const VALID_UUID = '11111111-1111-4111-8111-111111111111'
+        const VALID_UUID_2 = '22222222-2222-4222-8222-222222222222'
+
+        assert.deepEqual(MOVEMENT_TYPES, ['restock', 'dispense', 'adjustment', 'expired', 'return'])
+        assert.equal(MAX_MOVEMENTS_LIMIT, 100)
+        assert.equal(DEFAULT_MOVEMENTS_LIMIT, 50)
+
+        // normalizeMovementDelta: restock & return require positive integer
+        assert.deepEqual(normalizeMovementDelta('restock', 12), { ok: true, delta: 12 })
+        assert.deepEqual(normalizeMovementDelta('return', 3), { ok: true, delta: 3 })
+        for (const type of ['restock', 'return'] as const) {
+            for (const bad of [0, -1, -5, 1.5, Number.NaN, Number.POSITIVE_INFINITY, MAX_MOVEMENT_DELTA + 1]) {
+                assert.equal(
+                    normalizeMovementDelta(type, bad).ok,
+                    false,
+                    `Expected ${type} with delta ${String(bad)} to fail`
+                )
+            }
+        }
+
+        // normalizeMovementDelta: dispense & expired normalize positive/negative integers to negative
+        assert.deepEqual(normalizeMovementDelta('dispense', 4), { ok: true, delta: -4 })
+        assert.deepEqual(normalizeMovementDelta('dispense', -4), { ok: true, delta: -4 })
+        assert.deepEqual(normalizeMovementDelta('expired', 7), { ok: true, delta: -7 })
+        assert.deepEqual(normalizeMovementDelta('expired', -7), { ok: true, delta: -7 })
+        for (const type of ['dispense', 'expired'] as const) {
+            for (const bad of [0, 1.5, -1.5, Number.NaN, Number.NEGATIVE_INFINITY, MAX_MOVEMENT_DELTA + 1, -(MAX_MOVEMENT_DELTA + 1)]) {
+                assert.equal(
+                    normalizeMovementDelta(type, bad).ok,
+                    false,
+                    `Expected ${type} with delta ${String(bad)} to fail`
+                )
+            }
+        }
+
+        // normalizeMovementDelta: adjustment preserves non-zero integer sign
+        assert.deepEqual(normalizeMovementDelta('adjustment', 5), { ok: true, delta: 5 })
+        assert.deepEqual(normalizeMovementDelta('adjustment', -5), { ok: true, delta: -5 })
+        for (const bad of [0, 0.5, Number.NaN, Number.POSITIVE_INFINITY, MAX_MOVEMENT_DELTA + 1]) {
+            assert.equal(normalizeMovementDelta('adjustment', bad).ok, false)
+        }
+
+        // recordInventoryMovementSchema
+        const parsedRestock = recordInventoryMovementSchema.safeParse({
+            medicine_id: VALID_UUID,
+            movement_type: 'restock',
+            quantity_delta: 25,
+            batch_number: 'BATCH-01',
+        })
+        assert.equal(parsedRestock.success, true)
+        if (parsedRestock.success) {
+            assert.equal(parsedRestock.data.quantity_delta, 25)
+        }
+
+        assert.equal(
+            recordInventoryMovementSchema.safeParse({
+                medicine_id: VALID_UUID,
+                movement_type: 'restock',
+                quantity_delta: -5,
+            }).success,
+            false
+        )
+        assert.equal(
+            recordInventoryMovementSchema.safeParse({
+                medicine_id: VALID_UUID,
+                movement_type: 'return',
+                quantity_delta: -2,
+            }).success,
+            false
+        )
+
+        const parsedDispensePos = recordInventoryMovementSchema.safeParse({
+            medicine_id: VALID_UUID,
+            movement_type: 'dispense',
+            quantity_delta: 6,
+            reference_id: VALID_UUID_2,
+        })
+        assert.equal(parsedDispensePos.success, true)
+        if (parsedDispensePos.success) {
+            assert.equal(parsedDispensePos.data.quantity_delta, -6)
+        }
+
+        const parsedExpiredNeg = recordInventoryMovementSchema.safeParse({
+            medicine_id: VALID_UUID,
+            movement_type: 'expired',
+            quantity_delta: -3,
+        })
+        assert.equal(parsedExpiredNeg.success, true)
+        if (parsedExpiredNeg.success) {
+            assert.equal(parsedExpiredNeg.data.quantity_delta, -3)
+        }
+
+        // adjustment requires non-zero delta + non-empty reason
+        assert.equal(
+            recordInventoryMovementSchema.safeParse({
+                medicine_id: VALID_UUID,
+                movement_type: 'adjustment',
+                quantity_delta: -2,
+                reason: '   ',
+            }).success,
+            false
+        )
+        assert.equal(
+            recordInventoryMovementSchema.safeParse({
+                medicine_id: VALID_UUID,
+                movement_type: 'adjustment',
+                quantity_delta: -2,
+            }).success,
+            false
+        )
+        assert.equal(
+            recordInventoryMovementSchema.safeParse({
+                medicine_id: VALID_UUID,
+                movement_type: 'adjustment',
+                quantity_delta: 0,
+                reason: 'Cycle count',
+            }).success,
+            false
+        )
+        assert.equal(
+            recordInventoryMovementSchema.safeParse({
+                medicine_id: VALID_UUID,
+                movement_type: 'adjustment',
+                quantity_delta: -2,
+                reason: 'Broken ampoules during stock count',
+            }).success,
+            true
+        )
+
+        // clampMovementLimit & getInventoryMovementsSchema
+        assert.equal(clampMovementLimit(undefined), 50)
+        assert.equal(clampMovementLimit(0), 1)
+        assert.equal(clampMovementLimit(-10), 1)
+        assert.equal(clampMovementLimit(25), 25)
+        assert.equal(clampMovementLimit(100), 100)
+        assert.equal(clampMovementLimit(500), 100)
+        assert.equal(clampMovementLimit(Number.NaN), 50)
+        assert.equal(clampMovementLimit(Number.POSITIVE_INFINITY), 50)
+
+        const parsedFilter = getInventoryMovementsSchema.safeParse({
+            medicineId: VALID_UUID,
+            limit: 250,
+        })
+        assert.equal(parsedFilter.success, true)
+        if (parsedFilter.success) {
+            assert.equal(parsedFilter.data.limit, 100)
+        }
+        assert.equal(
+            getInventoryMovementsSchema.safeParse({ medicineId: 'not-a-uuid' }).success,
+            false
+        )
+    })
+
+    it('should enforce inventory:write/read RBAC, clinic scoping, RPC params, error sanitization, and audit logging', () => {
+        const src = readRepoFile(LEDGER_ACTION_PATH)
+        assert.match(src, /^['"]use server['"]/m)
+        assert.match(src, /from '@\/lib\/inventory\/ledger-schema'/)
+        assert.doesNotMatch(src, /error\.message/)
+        assert.doesNotMatch(src, /rpcError\.message/)
+
+        const recordBlock = extractActionBlock(src, 'recordInventoryMovement')
+        assert.match(recordBlock, /requireClinicContext\('inventory:write'\)/)
+        assert.match(recordBlock, /\.rpc\(\s*'record_inventory_movement_atomic'/)
+        for (const param of [
+            'p_clinic_id',
+            'p_medicine_id',
+            'p_movement_type',
+            'p_quantity_delta',
+            'p_batch_number',
+            'p_reason',
+            'p_reference_id',
+        ]) {
+            assert.match(recordBlock, new RegExp(`\\b${param}:`))
+        }
+        assert.match(recordBlock, /logAuditEvent\(/)
+        assert.match(recordBlock, /revalidatePath\('\/medicines'\)/)
+
+        const getBlock = extractActionBlock(src, 'getInventoryMovements')
+        assert.match(getBlock, /requireClinicContext\('inventory:read'\)/)
+        assert.match(getBlock, /\.from\('inventory_movements'\)/)
+        assert.match(getBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
+        assert.match(getBlock, /\.limit\(/)
+    })
+})
+
+describe('Task 8: InventoryLedgerPanel and /medicines route wiring', () => {
+    it('should create InventoryLedgerPanel with RBAC gating, error banner, and responsive table', () => {
+        const panel = readRepoFile('src/components/medicines/InventoryLedgerPanel.tsx')
+        assert.match(panel, /export\s+function\s+InventoryLedgerPanel\b/)
+        assert.match(panel, /recordInventoryMovement/)
+        assert.match(panel, /canWriteInventory/)
+        assert.match(panel, /loadError/)
+        assert.match(panel, /role="alert"/)
+        assert.match(panel, /overflow-x-auto/)
+        assert.match(panel, /from\s+["']@\/lib\/inventory\/ledger-schema["']/)
+    })
+
+    it('should mount InventoryLedgerPanel in a ledger tab on /medicines and surface query errors', () => {
+        const page = readRepoFile('src/app/(dashboard)/medicines/page.tsx')
+        assert.match(page, /permissions\.has\('inventory:read'\)/)
+        assert.match(page, /permissions\.has\('inventory:write'\)/)
+        assert.match(page, /InventoryLedgerPanel/)
+        assert.match(page, /value="ledger"/)
+        assert.match(page, /sm:justify-start/)
+        assert.match(page, /overflow-x-auto/)
+        assert.match(page, /medicinesRes\.error/)
+        assert.match(page, /movementsRes\.error/)
+        assert.match(page, /role="alert"/)
+        assert.doesNotMatch(page, /\.error\.message/)
     })
 })
