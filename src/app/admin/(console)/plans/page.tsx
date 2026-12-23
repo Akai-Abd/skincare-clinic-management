@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation'
+import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 import { listAdminPlans } from '@/actions/saas-admin'
 import { PlansAdminClient } from '@/components/admin/PlansAdminClient'
@@ -9,7 +11,10 @@ export const metadata = {
 }
 
 export default async function AdminPlansPage() {
-    await requirePlatformAdminPage()
+    const admin = await requirePlatformAdminPage()
+    if (!resolveAdminRolePermission(admin.role, 'plans:manage')) {
+        notFound()
+    }
     const result = await listAdminPlans()
 
     return (

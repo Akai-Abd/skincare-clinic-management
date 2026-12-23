@@ -14,9 +14,9 @@ import {
     formatLicenseToken,
     parseLicenseToken,
     signLicensePayload,
-    verifyLocalLicense,
     type LicensePayload,
 } from '@/lib/licensing/ecdsa-license'
+import { loadKeyringVerifier, normalizePemEnv } from '@/lib/licensing/key-pair-check'
 import {
     computeManualExpiryIso,
     computeTransferredExpiryIso,
@@ -164,6 +164,7 @@ export interface AdminSubscriptionQueueData {
     plans: AdminPlanOptionDTO[]
     hasMoreOrders: boolean
     hasMoreLicenses: boolean
+    utrCheckIncomplete?: boolean
 }
 
 export type ApproveOrderResult =
@@ -222,19 +223,17 @@ interface PlatformAdminGuardFailure {
     error: string
 }
 
-function normalizePemEnv(raw: string | undefined): string {
-    if (!raw) return ''
-    return raw.trim().replace(/\\n/g, '\n')
-}
-
 function logPlatformAdminError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
 
-function revalidateAdminSubscriptionPaths() {
+function revalidateAdminSubscriptionPaths(clinicId?: string) {
     revalidatePath('/admin')
     revalidatePath('/admin/subscriptions')
     revalidatePath('/admin/clinics')
+    if (clinicId) {
+        revalidatePath(`/admin/clinics/${clinicId}`)
+    }
     revalidatePath('/admin/renewals')
     revalidatePath('/admin/analytics')
     revalidatePath('/admin/audit')
@@ -333,14 +332,6 @@ function normalizeLicenseType(raw: unknown): LicenseRecordType {
         return raw
     }
     return 'order'
-}
-
-function resolvePublicKeyPem(privateKeyPem: string): string {
-    const configured = normalizePemEnv(process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM)
-    if (configured) {
-        return configured
-    }
-    return createPublicKey(privateKeyPem).export({ type: 'spki', format: 'pem' }).toString()
 }
 
 function buildCompactClientMetadata(
@@ -503,6 +494,7 @@ export async function listPendingSubscriptionOrders(): Promise<
         (recentOrdersRes.count ?? 0) > (recentOrdersRes.data?.length ?? 0)
     const hasMoreLicenses = (licensesRes.count ?? 0) > rawLicenses.length
 
+    const utrCheckIncomplete = Boolean(allUtrsRes.error || allUtrsRes.truncated)
     const utrOccurrences = allUtrsRes.error
         ? computeUtrOccurrences(rawOrders)
         : computeUtrOccurrences(allUtrsRes.data)
@@ -699,7 +691,7 @@ export async function listPendingSubscriptionOrders(): Promise<
 
     return {
         success: true,
-        data: { orders, licenses, clinics, plans, hasMoreOrders, hasMoreLicenses },
+        data: { orders, licenses, clinics, plans, hasMoreOrders, hasMoreLicenses, utrCheckIncomplete },
     }
 }
 
@@ -896,7 +888,7 @@ export async function approveSubscriptionOrder(orderId: string): Promise<Approve
         },
     })
 
-    revalidateAdminSubscriptionPaths()
+    revalidateAdminSubscriptionPaths(String(order.clinic_id))
 
     return {
         success: true,
@@ -971,7 +963,7 @@ export async function rejectSubscriptionOrder(
         },
     })
 
-    revalidateAdminSubscriptionPaths()
+    revalidateAdminSubscriptionPaths(String(updated.clinic_id))
 
     return { success: true, orderId: parsedOrderId.data }
 }
@@ -1037,7 +1029,7 @@ export async function cancelPendingSubscriptionOrder(
         },
     })
 
-    revalidateAdminSubscriptionPaths()
+    revalidateAdminSubscriptionPaths(String(updated.clinic_id))
 
     return { success: true, orderId: parsedOrderId.data }
 }
@@ -1238,7 +1230,7 @@ export async function revokeClinicLicense(
         },
     })
 
-    revalidateAdminSubscriptionPaths()
+    revalidateAdminSubscriptionPaths(String(updated.clinic_id))
 
     return { success: true, licenseId: parsedLicenseId.data }
 }
@@ -1449,7 +1441,7 @@ export async function issueManualClinicLicense(
         },
     })
 
-    revalidateAdminSubscriptionPaths()
+    revalidateAdminSubscriptionPaths(targetClinicId)
 
     return {
         success: true,
@@ -1531,14 +1523,36 @@ export async function transferClinicLicense(
                 ? tokenPayloadObj.installationId
                 : ''
 
-        let publicKeyPem: string
-        try {
-            publicKeyPem = resolvePublicKeyPem(privateKeyPem)
-        } catch {
-            return { success: false, error: 'Unable to derive license verification public key' }
+        const configuredEnvPublicKeyPem = normalizePemEnv(process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM)
+        let envPublicKeyPem: string
+        if (configuredEnvPublicKeyPem) {
+            envPublicKeyPem = configuredEnvPublicKeyPem
+        } else {
+            try {
+                envPublicKeyPem = createPublicKey(privateKeyPem)
+                    .export({ type: 'spki', format: 'pem' })
+                    .toString()
+            } catch {
+                return { success: false, error: 'Unable to derive license verification public key' }
+            }
         }
 
-        const verified = verifyLocalLicense(token, expectedInstId, publicKeyPem, nowIso)
+        const envKeyId = process.env.LICENSE_KEY_ID?.trim() || DEFAULT_LICENSE_KEY_ID
+        const verifierRes = await loadKeyringVerifier({
+            fetchKeys: () =>
+                serviceSupabase
+                    .from('license_signing_keys')
+                    .select('key_id, public_key_pem, status')
+                    .in('status', ['active', 'retiring', 'retired']),
+            envKeyId,
+            envPublicKeyPem,
+            onError: (event, code) => logPlatformAdminError(event, code),
+        })
+        if (!verifierRes.ok) {
+            return { success: false, error: verifierRes.error }
+        }
+
+        const verified = await verifierRes.verifier.verify(token, expectedInstId)
         if (!verified.ok) {
             const reasonMap: Record<typeof verified.reason, string> = {
                 missing_key: 'License verification key is missing on this server',
@@ -1694,7 +1708,7 @@ export async function transferClinicLicense(
 
     const newLicenseId = String(insertedLicense.id)
 
-    const { error: subUpdateError } = await serviceSupabase
+    const { data: updatedSub, error: subUpdateError } = await serviceSupabase
         .from('clinic_subscriptions')
         .update({
             installation_id: input.newSubscriptionId,
@@ -1703,10 +1717,13 @@ export async function transferClinicLicense(
             last_reminded_bucket: null,
         })
         .eq('clinic_id', clinicId)
+        .select('id')
+        .maybeSingle()
 
+    const subscriptionSyncFailed = Boolean(subUpdateError || !updatedSub)
     let subscriptionWarning: string | null = null
-    if (subUpdateError) {
-        logPlatformAdminError('admin_transfer_sub_update_failed', subUpdateError.code)
+    if (subscriptionSyncFailed) {
+        logPlatformAdminError('admin_transfer_sub_update_failed', subUpdateError?.code ?? 'no_matching_row')
         subscriptionWarning =
             'Replacement license key was issued and the old key was revoked, but syncing the clinic subscription record failed. Update the clinic Subscription ID and expiry manually before closing this dialog.'
     }
@@ -1741,11 +1758,11 @@ export async function transferClinicLicense(
             key_id: keyId,
             replaced_license_id: String(oldLicenseRow.id),
             transfer_policy: input.transferPolicy,
-            subscription_sync_failed: Boolean(subUpdateError),
+            subscription_sync_failed: subscriptionSyncFailed,
         },
     })
 
-    revalidateAdminSubscriptionPaths()
+    revalidateAdminSubscriptionPaths(clinicId)
 
     return {
         success: true,

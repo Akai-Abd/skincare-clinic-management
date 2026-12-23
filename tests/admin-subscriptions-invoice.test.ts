@@ -75,13 +75,21 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         ]) {
             assert.match(actions, new RegExp(`revalidatePath\\('${path}'\\)`), `Missing revalidatePath(${path})`)
         }
-        const revalCalls = actions.match(/revalidateAdminSubscriptionPaths\(\)/g) ?? []
-        assert.ok(revalCalls.length >= 6, `Expected >= 6 revalidateAdminSubscriptionPaths() calls, got ${revalCalls.length}`)
+        const revalCalls = actions.match(/revalidateAdminSubscriptionPaths\([^)]*\)/g) ?? []
+        assert.ok(revalCalls.length >= 6, `Expected >= 6 revalidateAdminSubscriptionPaths(...) calls, got ${revalCalls.length}`)
+        assert.match(actions, /revalidatePath\(`\/admin\/clinics\/\$\{clinicId\}`\)/)
 
-        // transferClinicLicense returns subscriptionWarning instead of swallowing subUpdateError
+        // transferClinicLicense uses keyring verifier and detects both error and 0-row subscription sync
+        assert.match(actions, /loadKeyringVerifier\(/)
         assert.match(actions, /subscriptionWarning:\s*string \| null/)
-        assert.match(actions, /if \(subUpdateError\)[\s\S]*?subscriptionWarning =/)
-        assert.match(actions, /subscription_sync_failed:\s*Boolean\(subUpdateError\)/)
+        assert.match(actions, /\.eq\('clinic_id',\s*clinicId\)\s*\.select\('id'\)\s*\.maybeSingle\(\)/)
+        assert.match(actions, /const subscriptionSyncFailed = Boolean\(subUpdateError \|\| !updatedSub\)/)
+        assert.match(actions, /if \(subscriptionSyncFailed\)[\s\S]*?subscriptionWarning =/)
+        assert.match(actions, /subscription_sync_failed:\s*subscriptionSyncFailed/)
+
+        // utrCheckIncomplete flag exposed on queue data
+        assert.match(actions, /utrCheckIncomplete\?:\s*boolean/)
+        assert.match(actions, /const utrCheckIncomplete = Boolean\(allUtrsRes\.error \|\| allUtrsRes\.truncated\)/)
 
         // cancelPendingSubscriptionOrder with optimistic pending_payment guard & safe audit log
         const cancelFnStart = actions.indexOf('export async function cancelPendingSubscriptionOrder(')
@@ -93,7 +101,7 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         assert.match(cancelBody, /\.eq\('status',\s*'pending_payment'\)/)
         assert.match(cancelBody, /reason_length:\s*parsedReason\.data\.length/)
         assert.match(cancelBody, /logAuditEvent\(/)
-        assert.match(cancelBody, /revalidateAdminSubscriptionPaths\(\)/)
+        assert.match(cancelBody, /revalidateAdminSubscriptionPaths\(String\(updated\.clinic_id\)\)/)
 
         // getAdminOrderInvoice guard, approved-only check, GSTIN, masked UTR, server sellerName
         const invoiceBody = actions.slice(cancelFnEnd, actions.indexOf('export async function revokeClinicLicense('))
@@ -115,12 +123,20 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         assert.match(page, /resolveAdminRolePermission\(admin\.role,\s*'subscriptions:read'\)/)
         assert.match(page, /notFound\(\)/)
         assert.match(page, /getAdminOrderInvoice\(/)
+        assert.match(page, /admin\.source === 'env'/)
+        assert.match(page, /Back to Clinic/)
+        assert.match(page, /Back to Overview/)
         assert.match(page, /SubscriptionTaxInvoiceClient/)
 
         const client = readRepoFile('src/components/admin/SubscriptionTaxInvoiceClient.tsx')
         assert.match(client, /'use client'/)
         assert.match(client, /window\.print\(\)/)
         assert.match(client, /print:hidden/)
+        assert.match(client, /print:overflow-visible/)
+        assert.match(client, /scope="col"/)
+        assert.match(client, /shouldShowClinicNameSubline/)
+        assert.match(client, /backHref/)
+        assert.match(client, /backLabel/)
         assert.match(client, /utrMasked/)
         assert.match(client, /CGST/)
         assert.match(client, /SGST/)
@@ -145,6 +161,8 @@ describe('Task 5: /admin/subscriptions fixes, duplicate UTR, order details & GST
         assert.match(adminClient, /subscriptionWarning/)
         assert.match(adminClient, /hasMoreOrders/)
         assert.match(adminClient, /hasMoreLicenses/)
+        assert.match(adminClient, /utrCheckIncomplete/)
+        assert.match(adminClient, /Cross-order duplicate UTR checking is temporarily incomplete/)
         assert.doesNotMatch(adminClient, /process\.env\./)
 
         const transferTab = readRepoFile('src/components/admin/TransferLicenseTab.tsx')

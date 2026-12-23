@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label'
 
 interface SubscriptionTaxInvoiceClientProps {
     invoice: AdminOrderInvoiceDTO
+    backHref?: string
+    backLabel?: string
 }
 
 function formatInvoiceMoney(amount: number, currency = 'INR'): string {
@@ -36,17 +38,26 @@ function formatDateTime(iso: string | null): string {
     })
 }
 
-export function SubscriptionTaxInvoiceClient({ invoice }: SubscriptionTaxInvoiceClientProps) {
+export function SubscriptionTaxInvoiceClient({
+    invoice,
+    backHref = '/admin/subscriptions',
+    backLabel = 'Back to Subscriptions',
+}: SubscriptionTaxInvoiceClientProps) {
     const [showMaskedUtr, setShowMaskedUtr] = useState(Boolean(invoice.utrMasked))
+    const trimmedBillingName = invoice.billingName.trim()
+    const trimmedClinicName = invoice.clinicName.trim()
+    const shouldShowClinicNameSubline =
+        trimmedBillingName.length > 0 &&
+        trimmedBillingName.toLowerCase() !== trimmedClinicName.toLowerCase()
 
     return (
         <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 md:py-10 print:min-h-0 print:bg-white print:p-0 print:text-black">
             {/* Screen-only toolbar */}
             <div className="mx-auto mb-6 flex max-w-[21cm] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
                 <Button variant="outline" asChild className="w-full sm:w-auto">
-                    <Link href="/admin/subscriptions">
+                    <Link href={backHref}>
                         <ArrowLeft className="mr-2 h-4 w-4" />
-                        Back to Subscriptions
+                        {backLabel}
                     </Link>
                 </Button>
 
@@ -117,9 +128,11 @@ export function SubscriptionTaxInvoiceClient({ invoice }: SubscriptionTaxInvoice
                             Billed To
                         </h2>
                         <p className="text-base font-semibold text-neutral-900">
-                            {invoice.billingName || invoice.clinicName}
+                            {trimmedBillingName || invoice.clinicName}
                         </p>
-                        <p className="text-sm text-neutral-700">{invoice.clinicName}</p>
+                        {shouldShowClinicNameSubline ? (
+                            <p className="text-sm text-neutral-700">{invoice.clinicName}</p>
+                        ) : null}
                         {invoice.billingAddress ? (
                             <p className="whitespace-pre-line text-sm text-neutral-600">
                                 {invoice.billingAddress}
@@ -171,15 +184,15 @@ export function SubscriptionTaxInvoiceClient({ invoice }: SubscriptionTaxInvoice
                     </div>
                 </section>
 
-                <section className="mt-8 overflow-x-auto rounded-md border border-neutral-200">
+                <section className="mt-8 overflow-x-auto print:overflow-visible rounded-md border border-neutral-200">
                     <table className="w-full border-collapse text-sm">
                         <thead>
                             <tr className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-semibold uppercase tracking-wider text-neutral-600">
-                                <th className="px-4 py-3">Description</th>
-                                <th className="px-4 py-3 text-center">Qty</th>
-                                <th className="px-4 py-3 text-right">Base Rate</th>
-                                <th className="px-4 py-3 text-right">Discount</th>
-                                <th className="px-4 py-3 text-right">Taxable Value</th>
+                                <th scope="col" className="px-4 py-3">Description</th>
+                                <th scope="col" className="px-4 py-3 text-center">Qty</th>
+                                <th scope="col" className="px-4 py-3 text-right">Base Rate</th>
+                                <th scope="col" className="px-4 py-3 text-right">Discount</th>
+                                <th scope="col" className="px-4 py-3 text-right">Taxable Value</th>
                             </tr>
                         </thead>
                         <tbody>

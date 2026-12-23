@@ -12,6 +12,7 @@ import {
     Package,
     TicketPercent,
 } from 'lucide-react'
+import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 import { getAdminOverviewData } from '@/actions/saas-admin'
 import { Badge } from '@/components/ui/badge'
@@ -69,7 +70,14 @@ const CRON_STATUS_CLASS: Record<'ok' | 'partial_error' | 'error', string> = {
 }
 
 export default async function AdminOverviewPage() {
-    await requirePlatformAdminPage()
+    const admin = await requirePlatformAdminPage()
+    const canReadRenewals = resolveAdminRolePermission(admin.role, 'renewals:read')
+    const canReadAnalytics = resolveAdminRolePermission(admin.role, 'analytics:read')
+    const canManagePlans = resolveAdminRolePermission(admin.role, 'plans:manage')
+    const canManageCoupons = resolveAdminRolePermission(admin.role, 'coupons:manage')
+    const canReadAudit = resolveAdminRolePermission(admin.role, 'audit:read')
+    const canOpenSubscriptionsConsole =
+        admin.source === 'env' && resolveAdminRolePermission(admin.role, 'subscriptions:read')
     const result = await getAdminOverviewData()
 
     if (!result.success) {
@@ -91,9 +99,11 @@ export default async function AdminOverviewPage() {
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
                         <span>{result.error}</span>
                     </div>
-                    <Button asChild size="sm" variant="outline" className="border-red-300 bg-background text-red-900 hover:bg-red-100 dark:border-red-500/40 dark:text-red-200 dark:hover:bg-red-950">
-                        <Link href="/admin/audit">Check Audit &amp; Health</Link>
-                    </Button>
+                    {canReadAudit && (
+                        <Button asChild size="sm" variant="outline" className="border-red-300 bg-background text-red-900 hover:bg-red-100 dark:border-red-500/40 dark:text-red-200 dark:hover:bg-red-950">
+                            <Link href="/admin/audit">Check Audit &amp; Health</Link>
+                        </Button>
+                    )}
                 </div>
             </div>
         )
@@ -192,36 +202,46 @@ export default async function AdminOverviewPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button asChild size="sm" variant="outline">
-                        <Link href="/admin/renewals">
-                            <BellRing className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Renewals &amp; Radar
-                        </Link>
-                    </Button>
-                    <Button asChild size="sm" variant="outline">
-                        <Link href="/admin/analytics">
-                            <BarChart3 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Analytics
-                        </Link>
-                    </Button>
-                    <Button asChild size="sm" variant="outline">
-                        <Link href="/admin/plans">
-                            <Package className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Plans
-                        </Link>
-                    </Button>
-                    <Button asChild size="sm" variant="outline">
-                        <Link href="/admin/coupons">
-                            <TicketPercent className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            Coupons
-                        </Link>
-                    </Button>
-                    <Button asChild size="sm" className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
-                        <Link href="/admin/subscriptions">
-                            <KeyRound className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            License Console
-                        </Link>
-                    </Button>
+                    {canReadRenewals && (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/renewals">
+                                <BellRing className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                Renewals &amp; Radar
+                            </Link>
+                        </Button>
+                    )}
+                    {canReadAnalytics && (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/analytics">
+                                <BarChart3 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                Analytics
+                            </Link>
+                        </Button>
+                    )}
+                    {canManagePlans && (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/plans">
+                                <Package className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                Plans
+                            </Link>
+                        </Button>
+                    )}
+                    {canManageCoupons && (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href="/admin/coupons">
+                                <TicketPercent className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                Coupons
+                            </Link>
+                        </Button>
+                    )}
+                    {canOpenSubscriptionsConsole && (
+                        <Button asChild size="sm" className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
+                            <Link href="/admin/subscriptions">
+                                <KeyRound className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                License Console
+                            </Link>
+                        </Button>
+                    )}
                 </div>
             </div>
 
@@ -237,9 +257,11 @@ export default async function AdminOverviewPage() {
                             {missingRequiredEnvCount === 1 ? ' is' : 's are'} missing in this deployment.
                         </span>
                     </div>
-                    <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
-                        <Link href="/admin/audit">View Readiness Checklist</Link>
-                    </Button>
+                    {canReadAudit && (
+                        <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
+                            <Link href="/admin/audit">View Readiness Checklist</Link>
+                        </Button>
+                    )}
                 </div>
             )}
 
@@ -255,9 +277,11 @@ export default async function AdminOverviewPage() {
                             their expiry-evaluated status.
                         </span>
                     </div>
-                    <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
-                        <Link href="/admin/audit">Reconcile Status Drift</Link>
-                    </Button>
+                    {canReadAudit && (
+                        <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
+                            <Link href="/admin/audit">Reconcile Status Drift</Link>
+                        </Button>
+                    )}
                 </div>
             )}
 
@@ -312,12 +336,14 @@ export default async function AdminOverviewPage() {
                                 </div>
                             </div>
                         </div>
-                        <Button asChild size="sm" variant="outline">
-                            <Link href="/admin/renewals">
-                                Open radar
-                                <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            </Link>
-                        </Button>
+                        {canReadRenewals && (
+                            <Button asChild size="sm" variant="outline">
+                                <Link href="/admin/renewals">
+                                    Open radar
+                                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        )}
                     </CardContent>
                 </Card>
 
@@ -347,12 +373,14 @@ export default async function AdminOverviewPage() {
                                 </div>
                             </div>
                         </div>
-                        <Button asChild size="sm" variant="outline">
-                            <Link href="/admin/audit">
-                                View health
-                                <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                            </Link>
-                        </Button>
+                        {canReadAudit && (
+                            <Button asChild size="sm" variant="outline">
+                                <Link href="/admin/audit">
+                                    View health
+                                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                </Link>
+                            </Button>
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -364,13 +392,15 @@ export default async function AdminOverviewPage() {
                             <CardTitle className="text-base">Recent Subscription Orders</CardTitle>
                             <CardDescription>Latest UPI orders across all clinics.</CardDescription>
                         </div>
-                        <Link
-                            href="/admin/subscriptions"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
-                        >
-                            Open queue
-                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                        </Link>
+                        {canOpenSubscriptionsConsole && (
+                            <Link
+                                href="/admin/subscriptions"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                            >
+                                Open queue
+                                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                            </Link>
+                        )}
                     </CardHeader>
                     <CardContent className="overflow-x-auto">
                         {recentOrders.length === 0 ? (
@@ -422,13 +452,15 @@ export default async function AdminOverviewPage() {
                             <CardTitle className="text-base">Recent Audit Activity</CardTitle>
                             <CardDescription>Immutable log of latest platform &amp; clinic events.</CardDescription>
                         </div>
-                        <Link
-                            href="/admin/audit"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
-                        >
-                            View all
-                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                        </Link>
+                        {canReadAudit && (
+                            <Link
+                                href="/admin/audit"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                            >
+                                View all
+                                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                            </Link>
+                        )}
                     </CardHeader>
                     <CardContent className="space-y-3">
                         {recentAudit.length === 0 ? (

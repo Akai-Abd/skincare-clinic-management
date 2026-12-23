@@ -156,6 +156,7 @@ export function SubscriptionAdminClient({
     const [plans, setPlans] = useState<AdminPlanOptionDTO[]>(initialData.plans ?? [])
     const [hasMoreOrders, setHasMoreOrders] = useState<boolean>(Boolean(initialData.hasMoreOrders))
     const [hasMoreLicenses, setHasMoreLicenses] = useState<boolean>(Boolean(initialData.hasMoreLicenses))
+    const [utrCheckIncomplete, setUtrCheckIncomplete] = useState<boolean>(Boolean(initialData.utrCheckIncomplete))
     const [loadError, setLoadError] = useState<string | null>(initialError)
     const [referenceNowMs, setReferenceNowMs] = useState<number>(() => Date.parse(initialNowIso))
     const [filter, setFilter] = useState<OrderFilter>('utr_submitted')
@@ -208,6 +209,7 @@ export function SubscriptionAdminClient({
             setPlans(res.data.plans ?? [])
             setHasMoreOrders(Boolean(res.data.hasMoreOrders))
             setHasMoreLicenses(Boolean(res.data.hasMoreLicenses))
+            setUtrCheckIncomplete(Boolean(res.data.utrCheckIncomplete))
             setReferenceNowMs(Date.now())
         })
     }
@@ -357,6 +359,19 @@ export function SubscriptionAdminClient({
                 >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-400" />
                     <span>{loadError}</span>
+                </div>
+            ) : null}
+
+            {utrCheckIncomplete ? (
+                <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200"
+                >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
+                    <span>
+                        Cross-order duplicate UTR checking is temporarily incomplete; the database
+                        unique index still enforces uniqueness on submission.
+                    </span>
                 </div>
             ) : null}
 

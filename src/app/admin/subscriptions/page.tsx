@@ -27,7 +27,7 @@ export default async function AdminSubscriptionsPage() {
     const renderedAtIso = new Date().toISOString()
 
     return (
-        <AdminShell adminEmail={user.email}>
+        <AdminShell adminEmail={user.email} role="super_admin" isEnvAllowlisted={true}>
             <div className="space-y-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="space-y-1">

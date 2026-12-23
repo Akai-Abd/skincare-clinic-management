@@ -392,14 +392,19 @@ export async function removePlatformAdmin(
         }
     }
 
-    const { error: deleteError } = await context.serviceSupabase
+    const { data: deleted, error: deleteError } = await context.serviceSupabase
         .from('platform_admins')
         .delete()
         .eq('id', parsedId.data)
+        .select('id')
+        .maybeSingle()
 
     if (deleteError) {
         logGovernanceError('platform_admin_delete_failed', deleteError.code)
         return { success: false, error: 'Unable to remove platform admin record' }
+    }
+    if (!deleted) {
+        return { success: false, error: 'Operator not found or already removed.' }
     }
 
     await logAuditEvent(context.serviceSupabase, {

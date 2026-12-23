@@ -9,5 +9,13 @@ export default async function AdminConsoleLayout({
     children: React.ReactNode
 }) {
     const admin = await requirePlatformAdminPage()
-    return <AdminShell adminEmail={admin.email}>{children}</AdminShell>
+    return (
+        <AdminShell
+            adminEmail={admin.email}
+            role={admin.role}
+            isEnvAllowlisted={admin.source === 'env'}
+        >
+            {children}
+        </AdminShell>
+    )
 }

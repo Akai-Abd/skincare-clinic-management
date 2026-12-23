@@ -18,6 +18,7 @@ export interface VerifiedPlatformAdmin {
     role: PlatformAdminRole
     requireAal2: boolean
     aal: string | null
+    source: 'env' | 'db'
 }
 
 export interface PlatformAdminActionContext extends VerifiedPlatformAdmin {
@@ -119,6 +120,7 @@ export async function getVerifiedPlatformAdmin(): Promise<VerifiedPlatformAdmin 
         role: access.role,
         requireAal2: access.requireAal2,
         aal,
+        source: access.source,
     }
 }
 

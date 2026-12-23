@@ -4,9 +4,12 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
 import {
+    collectUnresolvedAuditActorIds,
     fetchAllRows,
     isMissingRelationError,
     isMissingRpcError,
+    resolveActorEmailsById,
+    resolveAuditActorEmail,
 } from '@/lib/auth/admin-query-helpers'
 import { generateInstallationId } from '@/lib/licensing/ecdsa-license'
 import { checkEcdsaKeyPairMatch } from '@/lib/licensing/key-pair-check'
@@ -74,10 +77,13 @@ function toStringArray(raw: unknown): string[] {
     return raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
 }
 
-function revalidateAdminPaths() {
+function revalidateAdminPaths(clinicId?: string) {
     revalidatePath('/admin')
     revalidatePath('/admin/subscriptions')
     revalidatePath('/admin/clinics')
+    if (clinicId) {
+        revalidatePath(`/admin/clinics/${clinicId}`)
+    }
     revalidatePath('/admin/plans')
     revalidatePath('/admin/coupons')
     revalidatePath('/admin/audit')
@@ -127,6 +133,7 @@ function normalizeAuditDateBound(raw: string, bound: 'start' | 'end'): string {
 function mapAuditRow(
     row: Record<string, unknown>,
     clinicNameById: ReadonlyMap<string, string>,
+    actorEmailById?: ReadonlyMap<string, string>,
 ): AdminAuditEntryDTO {
     const meta =
         row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
@@ -140,7 +147,11 @@ function mapAuditRow(
         action: String(row.action ?? ''),
         resourceType: String(row.resource_type ?? ''),
         resourceId: row.resource_id ? String(row.resource_id) : null,
-        actorEmail: typeof meta.actor_email === 'string' ? meta.actor_email : null,
+        actorEmail: actorEmailById
+            ? resolveAuditActorEmail(meta.actor_email, row.actor_user_id, actorEmailById)
+            : typeof meta.actor_email === 'string'
+              ? meta.actor_email
+              : null,
         metadataSummary: formatAuditMetadataSummary(meta),
         createdAt: String(row.created_at),
     }
@@ -405,7 +416,7 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
             .limit(6),
         serviceSupabase
             .from('audit_logs')
-            .select('id, clinic_id, action, resource_type, resource_id, metadata, created_at')
+            .select('id, clinic_id, actor_user_id, action, resource_type, resource_id, metadata, created_at')
             .order('created_at', { ascending: false })
             .limit(12),
         serviceSupabase
@@ -593,8 +604,10 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
         createdAt: String(order.created_at),
     }))
 
-    const recentAudit: AdminAuditEntryDTO[] = (auditRes.data ?? []).map((row) =>
-        mapAuditRow(row as Record<string, unknown>, clinicNameById),
+    const auditRows = (auditRes.data ?? []) as Record<string, unknown>[]
+    const overviewActorEmailById = await resolveAuditRowActorEmails(serviceSupabase, auditRows)
+    const recentAudit: AdminAuditEntryDTO[] = auditRows.map((row) =>
+        mapAuditRow(row, clinicNameById, overviewActorEmailById),
     )
 
     const readiness = getPlatformEnvReadiness(process.env)
@@ -691,6 +704,18 @@ export interface AdminClinicsData {
     pageSize: number
     totalPages: number
     hasTruncatedData?: boolean
+}
+
+async function resolveAuditRowActorEmails(
+    serviceSupabase: Parameters<typeof logAuditEvent>[0],
+    rows: ReadonlyArray<Record<string, unknown>>,
+): Promise<Map<string, string>> {
+    const unresolvedActorIds = collectUnresolvedAuditActorIds(rows)
+    if (unresolvedActorIds.length === 0) {
+        return new Map<string, string>()
+    }
+    const doctorEmails = await fetchDoctorEmailsById(serviceSupabase, unresolvedActorIds)
+    return resolveActorEmailsById(serviceSupabase, unresolvedActorIds, doctorEmails)
 }
 
 async function fetchDoctorEmailsById(
@@ -1211,7 +1236,7 @@ export async function extendClinicSubscription(
         },
     })
 
-    revalidateAdminPaths()
+    revalidateAdminPaths(input.clinicId)
     return { success: true, data: { expiresAt: nextExpiresAt, status: nextStatus } }
 }
 
@@ -1263,7 +1288,7 @@ export async function setClinicSubscriptionStatus(
         },
     })
 
-    revalidateAdminPaths()
+    revalidateAdminPaths(input.clinicId)
     return { success: true, data: { status: input.status } }
 }
 
@@ -2098,7 +2123,7 @@ export async function listAdminAuditAndHealth(
         let query = serviceSupabase
             .from('audit_logs')
             .select(
-                'id, clinic_id, action, resource_type, resource_id, metadata, created_at',
+                'id, clinic_id, actor_user_id, action, resource_type, resource_id, metadata, created_at',
                 useExactCount ? { count: 'exact' } : undefined,
             )
             .order('created_at', { ascending: false })
@@ -2152,8 +2177,11 @@ export async function listAdminAuditAndHealth(
         const clinicIds = rawRows
             .map((row) => (row.clinic_id ? String(row.clinic_id) : ''))
             .filter((id) => id.length > 0)
-        const clinicNameById = await fetchClinicNamesMap(serviceSupabase, clinicIds)
-        auditLogs = rawRows.map((row) => mapAuditRow(row, clinicNameById))
+        const [clinicNameById, actorEmailById] = await Promise.all([
+            fetchClinicNamesMap(serviceSupabase, clinicIds),
+            resolveAuditRowActorEmails(serviceSupabase, rawRows),
+        ])
+        auditLogs = rawRows.map((row) => mapAuditRow(row, clinicNameById, actorEmailById))
     } else {
         const [auditRes, clinicNameById] = await Promise.all([
             fetchAllRows<Record<string, unknown>>(
@@ -2176,8 +2204,9 @@ export async function listAdminAuditAndHealth(
             )
         }
         auditSearchTruncated = auditRes.truncated
+        const actorEmailById = await resolveAuditRowActorEmails(serviceSupabase, auditRes.data)
         const matched = auditRes.data
-            .map((row) => mapAuditRow(row, clinicNameById))
+            .map((row) => mapAuditRow(row, clinicNameById, actorEmailById))
             .filter((entry) => matchesAuditSearch(entry, needle))
         totalCount = matched.length
         totalPages = Math.max(1, Math.ceil(totalCount / filters.pageSize))
@@ -2224,7 +2253,7 @@ export async function exportAdminAuditCsv(
             (from, to) => {
                 let query = serviceSupabase
                     .from('audit_logs')
-                    .select('id, clinic_id, action, resource_type, resource_id, metadata, created_at')
+                    .select('id, clinic_id, actor_user_id, action, resource_type, resource_id, metadata, created_at')
                     .order('created_at', { ascending: false })
                     .order('id', { ascending: true })
                 if (filters.action) query = query.eq('action', filters.action)
@@ -2253,7 +2282,8 @@ export async function exportAdminAuditCsv(
         )
     }
 
-    const mapped = auditRes.data.map((row) => mapAuditRow(row, clinicNameById))
+    const actorEmailById = await resolveAuditRowActorEmails(serviceSupabase, auditRes.data)
+    const mapped = auditRes.data.map((row) => mapAuditRow(row, clinicNameById, actorEmailById))
     const filtered = needle ? mapped.filter((entry) => matchesAuditSearch(entry, needle)) : mapped
     const rows: AdminAuditCsvRow[] = filtered.map((entry) => ({
         createdAt: entry.createdAt,

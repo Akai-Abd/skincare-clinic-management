@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation'
+import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 import { listAdminCoupons } from '@/actions/saas-admin'
 import { CouponsAdminClient } from '@/components/admin/CouponsAdminClient'
@@ -9,7 +11,10 @@ export const metadata = {
 }
 
 export default async function AdminCouponsPage() {
-    await requirePlatformAdminPage()
+    const admin = await requirePlatformAdminPage()
+    if (!resolveAdminRolePermission(admin.role, 'coupons:manage')) {
+        notFound()
+    }
     const result = await listAdminCoupons()
 
     return (

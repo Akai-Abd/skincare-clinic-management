@@ -108,6 +108,8 @@ describe('Task 7: admin-governance.ts server action contracts', () => {
 
         // Missing-relation graceful fallback, audit events, and revalidation
         assert.match(src, /isMissingRelationError\(/)
+        assert.match(src, /\.delete\(\)\s*\.eq\('id',\s*parsedId\.data\)\s*\.select\('id'\)\s*\.maybeSingle\(\)/)
+        assert.match(src, /Operator not found or already removed\./)
         const auditMatches = src.match(/logAuditEvent\(/g) ?? []
         assert.ok(auditMatches.length >= 4, 'Expected logAuditEvent on upsert, remove, register, and status update')
         assert.match(src, /revalidatePath\('\/admin\/settings'\)/)

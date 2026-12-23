@@ -102,3 +102,140 @@ export async function fetchAllRows<T>(
 
     return { data: rows, error: null, truncated }
 }
+
+export const REDACTED_EMAIL_MARKER = '[REDACTED_EMAIL]'
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MAX_ACTOR_EMAIL_LOOKUPS = 50
+const ACTOR_EMAIL_LOOKUP_CONCURRENCY = 5
+
+export interface AdminAuthLookupClientLike {
+    auth?: {
+        admin?: {
+            getUserById?: (
+                id: string,
+            ) => PromiseLike<{
+                data?: { user?: { email?: string | null } | null } | null
+                error?: unknown
+            }>
+        }
+    }
+}
+
+function normalizeResolvedEmail(raw: unknown): string | null {
+    if (typeof raw !== 'string') return null
+    const trimmed = raw.trim()
+    if (!trimmed || trimmed === REDACTED_EMAIL_MARKER) return null
+    return trimmed.toLowerCase()
+}
+
+/**
+ * Resolves display emails for audit `actor_user_id` values without weakening PHI scrubbing.
+ * Checks `fallbackDoctorEmails` first, deduplicates valid UUIDs, caps remote Auth admin
+ * lookups to 50 unique IDs per call, and runs them with bounded concurrency of 5.
+ */
+export async function resolveActorEmailsById(
+    serviceSupabase: AdminAuthLookupClientLike,
+    userIds: ReadonlyArray<string | null | undefined>,
+    fallbackDoctorEmails?: ReadonlyMap<string, string>,
+): Promise<Map<string, string>> {
+    const resolved = new Map<string, string>()
+    const lookupIds: string[] = []
+    const seen = new Set<string>()
+
+    for (const rawId of userIds) {
+        if (typeof rawId !== 'string') continue
+        const trimmed = rawId.trim()
+        if (!trimmed || !UUID_REGEX.test(trimmed)) continue
+        const key = trimmed.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+
+        const fallback =
+            normalizeResolvedEmail(fallbackDoctorEmails?.get(trimmed)) ??
+            normalizeResolvedEmail(fallbackDoctorEmails?.get(key))
+        if (fallback) {
+            resolved.set(key, fallback)
+            continue
+        }
+
+        if (lookupIds.length < MAX_ACTOR_EMAIL_LOOKUPS) {
+            lookupIds.push(trimmed)
+        }
+    }
+
+    const getUserById = serviceSupabase.auth?.admin?.getUserById
+    if (lookupIds.length === 0 || typeof getUserById !== 'function') {
+        return resolved
+    }
+
+    for (let i = 0; i < lookupIds.length; i += ACTOR_EMAIL_LOOKUP_CONCURRENCY) {
+        const batch = lookupIds.slice(i, i + ACTOR_EMAIL_LOOKUP_CONCURRENCY)
+        const results = await Promise.all(
+            batch.map(async (id) => {
+                try {
+                    const { data, error } = await getUserById.call(serviceSupabase.auth?.admin, id)
+                    if (error) return null
+                    const email = normalizeResolvedEmail(data?.user?.email)
+                    return email ? { key: id.toLowerCase(), email } : null
+                } catch {
+                    return null
+                }
+            }),
+        )
+        for (const item of results) {
+            if (item) {
+                resolved.set(item.key, item.email)
+            }
+        }
+    }
+
+    return resolved
+}
+
+/**
+ * Returns the stored `meta.actor_email` when it is present and not redacted;
+ * otherwise falls back to the resolved Auth/doctor email for `actor_user_id`.
+ */
+export function resolveAuditActorEmail(
+    rawMetaEmail: unknown,
+    actorUserId: unknown,
+    resolvedEmails: ReadonlyMap<string, string>,
+): string | null {
+    if (typeof rawMetaEmail === 'string') {
+        const trimmed = rawMetaEmail.trim()
+        if (trimmed.length > 0 && trimmed !== REDACTED_EMAIL_MARKER) {
+            return trimmed
+        }
+    }
+    if (typeof actorUserId === 'string') {
+        const key = actorUserId.trim().toLowerCase()
+        if (key) {
+            return resolvedEmails.get(key) ?? null
+        }
+    }
+    return null
+}
+
+/**
+ * Returns deduplicated `actor_user_id` values whose audit metadata lacks a non-redacted email.
+ */
+export function collectUnresolvedAuditActorIds(
+    rows: ReadonlyArray<Record<string, unknown>>,
+): string[] {
+    const ids: string[] = []
+    for (const row of rows) {
+        const meta =
+            row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+                ? (row.metadata as Record<string, unknown>)
+                : {}
+        const rawEmail = typeof meta.actor_email === 'string' ? meta.actor_email.trim() : ''
+        if (rawEmail.length > 0 && rawEmail !== REDACTED_EMAIL_MARKER) {
+            continue
+        }
+        if (typeof row.actor_user_id === 'string' && row.actor_user_id.trim().length > 0) {
+            ids.push(row.actor_user_id.trim())
+        }
+    }
+    return ids
+}

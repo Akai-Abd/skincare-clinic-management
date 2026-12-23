@@ -4,9 +4,12 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
 import {
+    collectUnresolvedAuditActorIds,
     fetchAllRows,
     isMissingRelationError,
     isMissingRpcError,
+    resolveActorEmailsById,
+    resolveAuditActorEmail,
 } from '@/lib/auth/admin-query-helpers'
 import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
@@ -456,7 +459,7 @@ export async function getAdminClinicDetail(
         canViewAudit
             ? serviceSupabase
                   .from('audit_logs')
-                  .select('id, action, resource_type, resource_id, metadata, created_at')
+                  .select('id, actor_user_id, action, resource_type, resource_id, metadata, created_at')
                   .eq('clinic_id', validClinicId)
                   .order('created_at', { ascending: false })
                   .limit(AUDIT_LIMIT)
@@ -776,23 +779,42 @@ export async function getAdminClinicDetail(
         }
     })
 
-    const auditLogs: AdminClinicAuditEntryDTO[] = (auditRes.error ? [] : (auditRes.data ?? [])).map(
-        (row) => {
-            const meta =
-                row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
-                    ? (row.metadata as Record<string, unknown>)
-                    : {}
-            return {
-                id: String(row.id),
-                action: String(row.action ?? ''),
-                resourceType: String(row.resource_type ?? ''),
-                resourceId: normalizeNullableString(row.resource_id),
-                actorEmail: normalizeNullableString(meta.actor_email),
-                metadataSummary: formatAuditMetadataSummary(meta),
-                createdAt: String(row.created_at),
-            }
-        },
-    )
+    const rawAuditRows = (auditRes.error ? [] : (auditRes.data ?? [])) as Record<string, unknown>[]
+    const unresolvedAuditActorIds = collectUnresolvedAuditActorIds(rawAuditRows)
+    const fallbackDoctorEmails = new Map<string, string>()
+    for (const [docId, doc] of doctorById.entries()) {
+        if (doc.email) {
+            fallbackDoctorEmails.set(docId, doc.email)
+        }
+    }
+    const resolvedAuditActorEmails =
+        unresolvedAuditActorIds.length > 0
+            ? await resolveActorEmailsById(
+                  serviceSupabase,
+                  unresolvedAuditActorIds,
+                  fallbackDoctorEmails,
+              )
+            : new Map<string, string>()
+
+    const auditLogs: AdminClinicAuditEntryDTO[] = rawAuditRows.map((row) => {
+        const meta =
+            row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+                ? (row.metadata as Record<string, unknown>)
+                : {}
+        return {
+            id: String(row.id),
+            action: String(row.action ?? ''),
+            resourceType: String(row.resource_type ?? ''),
+            resourceId: normalizeNullableString(row.resource_id),
+            actorEmail: resolveAuditActorEmail(
+                meta.actor_email,
+                row.actor_user_id,
+                resolvedAuditActorEmails,
+            ),
+            metadataSummary: formatAuditMetadataSummary(meta),
+            createdAt: String(row.created_at),
+        }
+    })
 
     const notes: AdminClinicNoteDTO[] = (notesRes.error ? [] : (notesRes.data ?? [])).map((row) => ({
         id: String(row.id),

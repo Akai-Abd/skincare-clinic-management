@@ -20,6 +20,11 @@ import {
     X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import {
+    resolveAdminRolePermission,
+    type AdminPermission,
+    type PlatformAdminRole,
+} from '@/lib/auth/admin-rbac'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { ModeToggle } from '@/components/ui/mode-toggle'
@@ -27,26 +32,48 @@ import { cn } from '@/lib/utils'
 
 interface AdminShellProps {
     adminEmail: string
+    role?: PlatformAdminRole
+    isEnvAllowlisted?: boolean
     children: React.ReactNode
 }
 
-const ADMIN_NAV_ITEMS = [
-    { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
-    { href: '/admin/subscriptions', label: 'Subscriptions & Licenses', icon: KeyRound, exact: false },
-    { href: '/admin/clinics', label: 'Clinics', icon: Building2, exact: false },
-    { href: '/admin/renewals', label: 'Renewals & Radar', icon: BellRing, exact: false },
-    { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, exact: false },
-    { href: '/admin/plans', label: 'Plans & Pricing', icon: Package, exact: false },
-    { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, exact: false },
-    { href: '/admin/audit', label: 'Audit & Health', icon: Activity, exact: false },
-    { href: '/admin/settings', label: 'Governance & Keys', icon: Settings, exact: false },
-] as const
+interface AdminNavItem {
+    href: string
+    label: string
+    icon: typeof LayoutDashboard
+    exact: boolean
+    permission: AdminPermission
+    requiresEnvAllowlist?: boolean
+}
 
-export function AdminShell({ adminEmail, children }: AdminShellProps) {
+const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
+    { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true, permission: 'overview:read' },
+    { href: '/admin/subscriptions', label: 'Subscriptions & Licenses', icon: KeyRound, exact: false, permission: 'subscriptions:read', requiresEnvAllowlist: true },
+    { href: '/admin/clinics', label: 'Clinics', icon: Building2, exact: false, permission: 'clinics:read' },
+    { href: '/admin/renewals', label: 'Renewals & Radar', icon: BellRing, exact: false, permission: 'renewals:read' },
+    { href: '/admin/analytics', label: 'Analytics', icon: BarChart3, exact: false, permission: 'analytics:read' },
+    { href: '/admin/plans', label: 'Plans & Pricing', icon: Package, exact: false, permission: 'plans:manage' },
+    { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent, exact: false, permission: 'coupons:manage' },
+    { href: '/admin/audit', label: 'Audit & Health', icon: Activity, exact: false, permission: 'audit:read' },
+    { href: '/admin/settings', label: 'Governance & Keys', icon: Settings, exact: false, permission: 'governance:manage' },
+]
+
+export function AdminShell({
+    adminEmail,
+    role = 'support',
+    isEnvAllowlisted = false,
+    children,
+}: AdminShellProps) {
     const pathname = usePathname()
     const router = useRouter()
     const [mobileOpen, setMobileOpen] = useState(false)
     const [signingOut, setSigningOut] = useState(false)
+
+    const visibleNavItems = ADMIN_NAV_ITEMS.filter(
+        (item) =>
+            (!item.requiresEnvAllowlist || isEnvAllowlisted) &&
+            resolveAdminRolePermission(role, item.permission),
+    )
 
     const isItemActive = (href: string, exact: boolean) => {
         if (exact) return pathname === href
@@ -88,7 +115,7 @@ export function AdminShell({ adminEmail, children }: AdminShellProps) {
             </div>
 
             <nav aria-label="SaaS Admin Navigation" className="flex-1 space-y-1 px-3 py-4">
-                {ADMIN_NAV_ITEMS.map((item) => {
+                {visibleNavItems.map((item) => {
                     const Icon = item.icon
                     const active = isItemActive(item.href, item.exact)
                     return (

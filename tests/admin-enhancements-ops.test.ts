@@ -276,4 +276,136 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(auditClient, /type="date"/)
         assert.doesNotMatch(auditClient, /process\.env\.|SUPABASE_SERVICE_ROLE_KEY|LICENSE_SIGNING_PRIVATE_KEY_PEM/)
     })
+
+    it('should enforce RBAC nav filtering, plans/coupons page guards, and redacted audit actor email resolution', async () => {
+        const {
+            REDACTED_EMAIL_MARKER,
+            collectUnresolvedAuditActorIds,
+            resolveActorEmailsById,
+            resolveAuditActorEmail,
+        } = await import('../src/lib/auth/admin-query-helpers.ts')
+
+        const docId = '11111111-1111-4111-8111-111111111111'
+        const authId = '22222222-2222-4222-8222-222222222222'
+        const failId = '33333333-3333-4333-8333-333333333333'
+        const extraIds = Array.from(
+            { length: 55 },
+            (_, idx) => `44444444-4444-4444-8444-${String(idx).padStart(12, '0')}`,
+        )
+
+        let inFlight = 0
+        let maxInFlight = 0
+        let remoteCalls = 0
+        const fakeClient = {
+            auth: {
+                admin: {
+                    async getUserById(id: string) {
+                        remoteCalls += 1
+                        inFlight += 1
+                        maxInFlight = Math.max(maxInFlight, inFlight)
+                        await new Promise((r) => setTimeout(r, 2))
+                        inFlight -= 1
+                        if (id === failId) {
+                            throw new Error('auth lookup failed')
+                        }
+                        if (id === authId) {
+                            return { data: { user: { email: '  Ops.Admin@Example.com ' } }, error: null }
+                        }
+                        return { data: { user: { email: `${id}@example.com` } }, error: null }
+                    },
+                },
+            },
+        }
+
+        const fallbackMap = new Map([[docId, 'Doctor.Owner@Clinic.in']])
+        const resolved = await resolveActorEmailsById(
+            fakeClient,
+            [docId, docId, authId, authId.toUpperCase(), failId, 'not-a-uuid', '', null, ...extraIds],
+            fallbackMap,
+        )
+
+        assert.equal(resolved.get(docId), 'doctor.owner@clinic.in')
+        assert.equal(resolved.get(authId), 'ops.admin@example.com')
+        assert.equal(resolved.has(failId), false)
+        assert.equal(remoteCalls, 50, 'Expected remote lookups capped at 50 unique valid UUIDs')
+        assert.ok(maxInFlight <= 5, `Expected bounded concurrency <= 5, got ${maxInFlight}`)
+
+        // resolveAuditActorEmail keeps non-redacted meta email and replaces [REDACTED_EMAIL] / missing
+        assert.equal(
+            resolveAuditActorEmail('kept@clinic.in', authId, resolved),
+            'kept@clinic.in',
+        )
+        assert.equal(
+            resolveAuditActorEmail(REDACTED_EMAIL_MARKER, authId, resolved),
+            'ops.admin@example.com',
+        )
+        assert.equal(
+            resolveAuditActorEmail(null, docId, resolved),
+            'doctor.owner@clinic.in',
+        )
+        assert.equal(
+            resolveAuditActorEmail(REDACTED_EMAIL_MARKER, failId, resolved),
+            null,
+        )
+
+        assert.deepEqual(
+            collectUnresolvedAuditActorIds([
+                { actor_user_id: docId, metadata: { actor_email: 'already@clinic.in' } },
+                { actor_user_id: authId, metadata: { actor_email: REDACTED_EMAIL_MARKER } },
+                { actor_user_id: failId, metadata: {} },
+            ]),
+            [authId, failId],
+        )
+
+        // RBAC wiring checks
+        const reqAdmin = readRepoFile('src/lib/auth/require-platform-admin.ts')
+        assert.match(reqAdmin, /source:\s*'env' \| 'db'/)
+        assert.match(reqAdmin, /source:\s*access\.source/)
+
+        const shell = readRepoFile('src/components/admin/AdminShell.tsx')
+        assert.match(shell, /resolveAdminRolePermission\(role,\s*item\.permission\)/)
+        assert.match(shell, /requiresEnvAllowlist:\s*true/)
+        assert.match(shell, /!item\.requiresEnvAllowlist \|\| isEnvAllowlisted/)
+        assert.doesNotMatch(shell, /process\.env\.|node:crypto/)
+
+        const layout = readRepoFile('src/app/admin/(console)/layout.tsx')
+        assert.match(layout, /role=\{admin\.role\}/)
+        assert.match(layout, /isEnvAllowlisted=\{admin\.source === 'env'\}/)
+
+        const subsPage = readRepoFile('src/app/admin/subscriptions/page.tsx')
+        assert.match(subsPage, /role="super_admin"/)
+        assert.match(subsPage, /isEnvAllowlisted=\{true\}/)
+
+        const overview = readRepoFile('src/app/admin/(console)/page.tsx')
+        assert.match(overview, /canOpenSubscriptionsConsole/)
+        assert.match(overview, /canReadRenewals/)
+        assert.match(overview, /canReadAnalytics/)
+        assert.match(overview, /canManagePlans/)
+        assert.match(overview, /canManageCoupons/)
+        assert.match(overview, /canReadAudit/)
+
+        const plansPage = readRepoFile('src/app/admin/(console)/plans/page.tsx')
+        assert.match(plansPage, /await requirePlatformAdminPage\(\)/)
+        assert.match(plansPage, /resolveAdminRolePermission\(admin\.role,\s*'plans:manage'\)/)
+        assert.match(plansPage, /notFound\(\)/)
+
+        const couponsPage = readRepoFile('src/app/admin/(console)/coupons/page.tsx')
+        assert.match(couponsPage, /await requirePlatformAdminPage\(\)/)
+        assert.match(couponsPage, /resolveAdminRolePermission\(admin\.role,\s*'coupons:manage'\)/)
+        assert.match(couponsPage, /notFound\(\)/)
+
+        const saasActions = readRepoFile('src/actions/saas-admin.ts')
+        assert.match(saasActions, /revalidatePath\(`\/admin\/clinics\/\$\{clinicId\}`\)/)
+        assert.match(saasActions, /revalidateAdminPaths\(input\.clinicId\)/)
+        assert.match(saasActions, /resolveAuditRowActorEmails\(/)
+        assert.ok(
+            (saasActions.match(/actor_user_id/g) ?? []).length >= 3,
+            'Expected actor_user_id selected across overview, audit list, and CSV export',
+        )
+
+        const clinicActions = readRepoFile('src/actions/admin-clinics.ts')
+        assert.match(clinicActions, /actor_user_id/)
+        assert.match(clinicActions, /resolveActorEmailsById\(/)
+        assert.match(clinicActions, /resolveAuditActorEmail\(/)
+    })
 })
