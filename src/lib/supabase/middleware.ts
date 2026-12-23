@@ -22,6 +22,7 @@ function buildContentSecurityPolicy(): string {
         "'unsafe-inline'",
         ...(isDev ? ["'unsafe-eval'"] : []),
         'https://va.vercel-scripts.com',
+        'https://static.cloudflareinsights.com',
     ].join(' ')
     const connectSrc = [
         "'self'",
@@ -30,6 +31,7 @@ function buildContentSecurityPolicy(): string {
         ...(supabaseOrigin ? [supabaseOrigin, supabaseOrigin.replace(/^http/, 'ws')] : []),
         ...(sentryOrigin ? [sentryOrigin] : []),
         'https://vitals.vercel-insights.com',
+        'https://cloudflareinsights.com',
     ].join(' ')
     return [
         "default-src 'self'",

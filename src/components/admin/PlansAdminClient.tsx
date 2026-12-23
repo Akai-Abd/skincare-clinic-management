@@ -177,7 +177,11 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <CardTitle className="text-base">Subscription Plans ({plans.length})</CardTitle>
-                        <CardDescription>Changes propagate immediately to `/pricing` and new checkout orders.</CardDescription>
+                        <CardDescription>
+                            Changes propagate immediately to{' '}
+                            <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-xs text-slate-700">/pricing</code>{' '}
+                            and new checkout orders.
+                        </CardDescription>
                     </div>
                     <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800">
                         <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />

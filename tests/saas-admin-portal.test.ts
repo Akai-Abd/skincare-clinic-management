@@ -291,4 +291,25 @@ describe('SaaS Admin portal security & routing contracts', () => {
             )
         }
     })
+
+    it('isolates the light-surface admin console from .dark theme tokens and variants', () => {
+        const shell = readRepoFile('src/components/admin/AdminShell.tsx')
+        const globals = readRepoFile('src/app/globals.css')
+        assert.match(shell, /data-admin-surface="light"/)
+        assert.match(globals, /@custom-variant dark \(.*data-admin-surface="light"/)
+        assert.match(globals, /\.dark:not\(:has\(\[data-admin-surface="light"\]\)\)/)
+    })
+
+    it('avoids literal backticks in plans copy and keeps subscription badge on one line', () => {
+        const plans = readRepoFile('src/components/admin/PlansAdminClient.tsx')
+        const subscriptionsPage = readRepoFile('src/app/admin/subscriptions/page.tsx')
+        assert.doesNotMatch(plans, /`\/pricing`/)
+        assert.match(subscriptionsPage, /whitespace-nowrap[^>]*>[\s\S]*Access Protected · Supabase Synced/)
+    })
+
+    it('allows Cloudflare Web Analytics beacon in CSP', () => {
+        const middleware = readRepoFile('src/lib/supabase/middleware.ts')
+        assert.match(middleware, /https:\/\/static\.cloudflareinsights\.com/)
+        assert.match(middleware, /https:\/\/cloudflareinsights\.com/)
+    })
 })

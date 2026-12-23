@@ -133,7 +133,7 @@ export function AdminShell({ adminEmail, children }: AdminShellProps) {
     )
 
     return (
-        <div className="min-h-screen bg-slate-50 lg:flex">
+        <div data-admin-surface="light" className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
             {/* Desktop sidebar */}
             <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:bg-slate-900">
                 {renderNavContent()}
