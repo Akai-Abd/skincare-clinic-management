@@ -1,5 +1,7 @@
 # Remove Revenue from Dashboard Implementation Plan
 
+> **Status:** Shipped — verified against the repository on 2026-12-23 (`RevenueAreaChart.tsx` deleted; zero lingering dashboard revenue/cost/invoice references). Historical task checkboxes are preserved as authored.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Remove the Revenue KPI card, Revenue Trend chart, Recent Treatments rupee cost, and all invoice/cost queries from the dashboard while reflowing the remaining cards cleanly.

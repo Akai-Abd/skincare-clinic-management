@@ -1,5 +1,7 @@
 # Doctor's Pro Future Roadmap Implementation Plan
 
+> **Status:** Shipped — verified against the repository on 2026-12-23 (all 35 planned files across Phases 1–4 exist). Historical task checkboxes are preserved as authored.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close Doctor's Pro's wired-gap and launch SaaS growth across four independently shippable phases: (1) core clinical UI wiring & doc sync, (2) production cron automation, PHI-scrubbed error tracking & smoke tests, (3) atomic billing/packages/claims, inventory ledger, ANC visits & custom form builder, and (4) public `/#pricing`, `/pricing`, `/faq`, direct UPI/UTR payments, ECDSA-signed license/subscription activation, operator approval console & expiry reminders.
