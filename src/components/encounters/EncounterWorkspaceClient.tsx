@@ -451,6 +451,7 @@ export function EncounterWorkspaceClient({
                                     fields={form.fields}
                                     values={getCustomFormValues(specialtyData, form.id)}
                                     disabled={isLocked}
+                                    idPrefix={`cf-${form.id}`}
                                     onChange={(k, v) =>
                                         setSpecialtyData(prev => setCustomFormFieldValue(prev, form.id, k, v))
                                     }

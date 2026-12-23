@@ -18,6 +18,7 @@ interface DynamicFieldRendererProps {
     values: Record<string, unknown>
     onChange: (key: string, value: unknown) => void
     disabled?: boolean
+    idPrefix?: string
 }
 
 export function DynamicFieldRenderer({
@@ -25,6 +26,7 @@ export function DynamicFieldRenderer({
     values,
     onChange,
     disabled = false,
+    idPrefix = 'dyn',
 }: DynamicFieldRendererProps) {
     if (fields.length === 0) return null
 
@@ -32,7 +34,7 @@ export function DynamicFieldRenderer({
         <div className="grid gap-4 md:grid-cols-2">
             {fields.map(field => {
                 const rawVal = values[field.key]
-                const id = `dyn-${field.key}`
+                const id = `${idPrefix}-${field.key}`
 
                 if (field.type === 'textarea') {
                     return (

@@ -1418,8 +1418,14 @@ describe('Task 10: Custom form builder schema hardening, RBAC, and encounter run
         assert.match(settings, /CustomFormsBuilder/)
         assert.match(settings, /value="custom-forms"/)
 
+        const dynamicRenderer = readRepoFile('src/components/specialties/DynamicFieldRenderer.tsx')
+        assert.match(dynamicRenderer, /idPrefix\?:\s*string/)
+        assert.match(dynamicRenderer, /idPrefix\s*=\s*'dyn'/)
+        assert.match(dynamicRenderer, /const\s+id\s*=\s*`\$\{idPrefix\}-\$\{field\.key\}`/)
+
         const encounterClient = readRepoFile(ENCOUNTER_CLIENT_PATH)
         assert.match(encounterClient, /DynamicFieldRenderer/)
+        assert.match(encounterClient, /idPrefix=\{`cf-\$\{form\.id\}`\}/)
         assert.match(encounterClient, /getCustomFormValues/)
         assert.match(encounterClient, /setCustomFormFieldValue/)
         assert.match(encounterClient, /customFormsLoadError/)
