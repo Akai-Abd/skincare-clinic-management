@@ -232,3 +232,4 @@ Verification:
 # Project Notes
 
 - Do not remind or prompt the user to enable Supabase `auth_leaked_password_protection` (Leaked Password Protection); it is intentionally deferred / Dashboard-only.
+- Always end responses with a concise **Recommended next steps** section presenting clear, prioritized options (mark the best option as `(Recommended)` with a brief rationale/trade-off) so the user can easily pick the next direction for the project.
