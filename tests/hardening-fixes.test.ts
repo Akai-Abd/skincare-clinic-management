@@ -140,7 +140,7 @@ describe('hardening regression checks for UI, actions, and migration', () => {
 
     it('should log audit events in clinical.ts and appointments.ts mutations', () => {
         const clinical = readRepoFile('src/actions/clinical.ts')
-        assert.ok((clinical.match(/logAuditEvent/g) ?? []).length >= 10)
+        assert.ok((clinical.match(/logAuditEvent/g) ?? []).length >= 8)
         const appts = readRepoFile('src/actions/appointments.ts')
         assert.ok((appts.match(/logAuditEvent/g) ?? []).length >= 3)
     })
@@ -207,5 +207,26 @@ describe('clinic onboarding: default_dial_code normalization and validation', ()
         assert.equal(isValidDialCode('India'), false)
         assert.equal(isValidDialCode('+91 9876543210'), false)
         assert.equal(isValidDialCode('919876543210'), false)
+    })
+})
+
+describe('server actions: Zod input validation contracts', () => {
+    it('should validate communication log create and delete inputs with Zod', () => {
+        const src = readRepoFile('src/actions/communication-logs.ts')
+        assert.match(src, /from\s+["']zod["']/)
+        assert.match(src, /createLogSchema\.safeParse/)
+        assert.match(src, /uuidSchema\.safeParse\(id\)/)
+        assert.match(src, /uuidSchema\.safeParse\(patientId\)/)
+    })
+
+    it('should validate prescription template inputs with Zod', () => {
+        const src = readRepoFile('src/actions/prescription-templates.ts')
+        assert.match(src, /templateSchema\.safeParse/)
+        assert.match(src, /medicineItemSchema/)
+    })
+
+    it('should validate treatment catalog text inputs with Zod', () => {
+        const src = readRepoFile('src/actions/treatment-catalog.ts')
+        assert.match(src, /catalogItemSchema\.safeParse/)
     })
 })

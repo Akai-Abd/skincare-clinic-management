@@ -1,6 +1,5 @@
 'use server'
 
-import { formatDateInTimeZone } from '@/lib/utils'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
@@ -38,43 +37,6 @@ const updateAppointmentSchema = z.object({
     room_label: z.string().max(50).optional(),
     cancellation_reason: z.string().max(500).optional(),
 })
-
-export async function getAppointments(start: Date, end: Date) {
-    const guard = await requireClinicContext('appointments:read')
-    if (!guard.ok) return []
-
-    const tz = guard.ctx.clinic.timezone
-    const { data, error } = await guard.supabase
-        .from('appointments')
-        .select(
-            `
-            id,
-            clinic_id,
-            patient_id,
-            doctor_id,
-            appointment_date,
-            appointment_time,
-            duration,
-            type,
-            status,
-            notes,
-            token_number,
-            room_label,
-            is_telehealth,
-            patient:patients!patient_id (full_name)
-        `
-        )
-        .eq('clinic_id', guard.ctx.clinicId)
-        .gte('appointment_date', formatDateInTimeZone(start, tz))
-        .lte('appointment_date', formatDateInTimeZone(end, tz))
-
-    if (error) {
-        console.error('Error fetching appointments:', error)
-        return []
-    }
-
-    return data
-}
 
 export async function createAppointment(data: z.input<typeof createAppointmentSchema>) {
     const guard = await requireClinicContext('appointments:write')

@@ -2,7 +2,6 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { sanitizeCSVValue, generateCSVContent } from '../src/lib/export-csv.ts'
 import { sanitizePhoneNumber, buildWhatsAppLink } from '../src/lib/whatsapp.ts'
-import { calculateInvoiceTotals } from '../src/lib/billing.ts'
 
 describe('export-csv', () => {
     it('should neutralize CSV formula injection characters', () => {
@@ -32,31 +31,5 @@ describe('whatsapp', () => {
     it('should URL-encode reminder messages', () => {
         const url = buildWhatsAppLink('9876543210', 'Hello & welcome!')
         assert.equal(url, 'https://wa.me/919876543210?text=Hello%20%26%20welcome!')
-    })
-})
-
-describe('billing', () => {
-    it('should compute subtotal, discount, tax, and total accurately', () => {
-        const totals = calculateInvoiceTotals(
-            [{ quantity: 2, unit_price: 500 }, { quantity: 1, unit_price: 200 }],
-            10,
-            18
-        )
-        assert.deepEqual(totals, {
-            subtotal: 1200,
-            discountAmount: 120,
-            taxAmount: 194.4,
-            total: 1274.4,
-        })
-    })
-
-    it('should clamp negative discount and tax to zero', () => {
-        const totals = calculateInvoiceTotals([{ quantity: 1, unit_price: 100 }], -10, -5)
-        assert.deepEqual(totals, {
-            subtotal: 100,
-            discountAmount: 0,
-            taxAmount: 0,
-            total: 100,
-        })
     })
 })

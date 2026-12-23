@@ -23,31 +23,6 @@ const addTreatmentMedicineSchema = z.object({
     allergy_override_reason: z.string().max(500).optional(),
 })
 
-export async function getMedicinesForTreatment(treatmentId: string) {
-    const guard = await requireClinicContext('treatments:read')
-    if (!guard.ok) return []
-
-    const { data: treatment } = await guard.supabase
-        .from('treatments')
-        .select('id')
-        .eq('id', treatmentId)
-        .eq('clinic_id', guard.ctx.clinicId)
-        .maybeSingle()
-    if (!treatment) return []
-
-    const { data, error } = await guard.supabase
-        .from('treatment_medicines')
-        .select('*')
-        .eq('treatment_id', treatmentId)
-        .order('created_at', { ascending: true })
-
-    if (error) {
-        console.error('Error fetching treatment medicines:', error)
-        return []
-    }
-    return data
-}
-
 interface AddMedicineData {
     treatment_id: string
     patient_id: string

@@ -7,6 +7,14 @@ import { logAuditEvent } from "@/lib/audit"
 
 const uuidSchema = z.string().uuid()
 
+const catalogItemSchema = z.object({
+    name: z.string().trim().min(2, 'Treatment name is required').max(200),
+    description: z.string().trim().max(2000).optional(),
+    default_cost: z.string().max(50).optional(),
+    duration_minutes: z.string().max(20).optional(),
+    category: z.string().trim().max(100).optional(),
+})
+
 function parseOptionalNonNegative(raw: string | undefined, integerOnly: boolean): number | null | 'invalid' {
     if (!raw || raw.trim() === '') return null
     const trimmed = raw.trim()
@@ -15,23 +23,6 @@ function parseOptionalNonNegative(raw: string | undefined, integerOnly: boolean)
     const parsed = Number(trimmed)
     if (!Number.isFinite(parsed) || parsed < 0) return 'invalid'
     return parsed
-}
-
-export async function getCatalogItems() {
-    const guard = await requireClinicContext('treatments:read')
-    if (!guard.ok) return []
-
-    const { data, error } = await guard.supabase
-        .from('treatment_catalog')
-        .select('*')
-        .eq('clinic_id', guard.ctx.clinicId)
-        .order('name', { ascending: true })
-
-    if (error) {
-        console.error('Error fetching treatment catalog:', error)
-        return []
-    }
-    return data
 }
 
 interface CatalogItemData {
@@ -46,10 +37,15 @@ export async function createCatalogItem(data: CatalogItemData) {
     const guard = await requireClinicContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
 
-    const defaultCost = parseOptionalNonNegative(data.default_cost, false)
+    const parsed = catalogItemSchema.safeParse(data)
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message || 'Invalid catalog item data' }
+    }
+
+    const defaultCost = parseOptionalNonNegative(parsed.data.default_cost, false)
     if (defaultCost === 'invalid') return { error: 'Default cost must be a non-negative number' }
 
-    const durationMinutes = parseOptionalNonNegative(data.duration_minutes, true)
+    const durationMinutes = parseOptionalNonNegative(parsed.data.duration_minutes, true)
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
     const { error } = await guard.supabase
@@ -57,11 +53,11 @@ export async function createCatalogItem(data: CatalogItemData) {
         .insert({
             clinic_id: guard.ctx.clinicId,
             doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
-            name: data.name,
-            description: data.description,
+            name: parsed.data.name,
+            description: parsed.data.description,
             default_cost: defaultCost,
             duration_minutes: durationMinutes,
-            category: data.category,
+            category: parsed.data.category,
         })
 
     if (error) {
@@ -78,20 +74,25 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid catalog item ID' }
 
-    const defaultCost = parseOptionalNonNegative(data.default_cost, false)
+    const parsed = catalogItemSchema.safeParse(data)
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message || 'Invalid catalog item data' }
+    }
+
+    const defaultCost = parseOptionalNonNegative(parsed.data.default_cost, false)
     if (defaultCost === 'invalid') return { error: 'Default cost must be a non-negative number' }
 
-    const durationMinutes = parseOptionalNonNegative(data.duration_minutes, true)
+    const durationMinutes = parseOptionalNonNegative(parsed.data.duration_minutes, true)
     if (durationMinutes === 'invalid') return { error: 'Duration must be a non-negative integer' }
 
     const { data: updated, error } = await guard.supabase
         .from('treatment_catalog')
         .update({
-            name: data.name,
-            description: data.description,
+            name: parsed.data.name,
+            description: parsed.data.description,
             default_cost: defaultCost,
             duration_minutes: durationMinutes,
-            category: data.category,
+            category: parsed.data.category,
         })
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)

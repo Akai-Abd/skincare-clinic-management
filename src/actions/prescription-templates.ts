@@ -7,22 +7,19 @@ import { logAuditEvent } from "@/lib/audit"
 
 const uuidSchema = z.string().uuid()
 
-export async function getTemplates() {
-    const guard = await requireClinicContext('prescriptions:read')
-    if (!guard.ok) return []
+const medicineItemSchema = z.object({
+    medicine_name: z.string().trim().min(1, 'Medicine name is required').max(200),
+    dosage: z.string().trim().max(100).optional(),
+    frequency: z.string().trim().max(100).optional(),
+    duration: z.string().trim().max(100).optional(),
+    instructions: z.string().trim().max(1000).optional(),
+})
 
-    const { data, error } = await guard.supabase
-        .from('prescription_templates')
-        .select('*')
-        .eq('clinic_id', guard.ctx.clinicId)
-        .order('created_at', { ascending: false })
-
-    if (error) {
-        console.error('Error fetching templates:', error)
-        return []
-    }
-    return data
-}
+const templateSchema = z.object({
+    template_name: z.string().trim().min(2, 'Template name is required').max(200),
+    skin_concern: z.string().trim().max(200).optional(),
+    medicines: z.array(medicineItemSchema).min(1, 'At least one medicine is required').max(50),
+})
 
 interface TemplateData {
     template_name: string
@@ -34,14 +31,19 @@ export async function createTemplate(data: TemplateData) {
     const guard = await requireClinicContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
 
+    const parsed = templateSchema.safeParse(data)
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message || 'Invalid template data' }
+    }
+
     const { error } = await guard.supabase
         .from('prescription_templates')
         .insert({
             clinic_id: guard.ctx.clinicId,
             doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
-            template_name: data.template_name,
-            skin_concern: data.skin_concern,
-            medicines: data.medicines,
+            template_name: parsed.data.template_name,
+            skin_concern: parsed.data.skin_concern,
+            medicines: parsed.data.medicines,
         })
 
     if (error) {
@@ -58,12 +60,17 @@ export async function updateTemplate(id: string, data: TemplateData) {
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid template ID' }
 
+    const parsed = templateSchema.safeParse(data)
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message || 'Invalid template data' }
+    }
+
     const { data: updated, error } = await guard.supabase
         .from('prescription_templates')
         .update({
-            template_name: data.template_name,
-            skin_concern: data.skin_concern,
-            medicines: data.medicines,
+            template_name: parsed.data.template_name,
+            skin_concern: parsed.data.skin_concern,
+            medicines: parsed.data.medicines,
         })
         .eq('id', id)
         .eq('clinic_id', guard.ctx.clinicId)

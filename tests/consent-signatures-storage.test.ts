@@ -96,4 +96,18 @@ describe('Consent signatures storage migration and app wiring', () => {
         assert.match(detailPage, /'consent-signatures'/)
         assert.match(viewer, /form\.signature_url\s*\|\|\s*form\.signature_data/)
     })
+
+    it('should clean up orphaned signature uploads when signConsentForm DB update fails or loses a race', () => {
+        const consentActions = readRepoFile('src/actions/consent-forms.ts')
+        assert.match(consentActions, /getAdminServiceSupabaseClient/)
+        assert.match(consentActions, /cleanupOrphanedConsentSignature/)
+        assert.match(
+            consentActions,
+            /if\s*\(error\)\s*\{[\s\S]*?cleanupOrphanedConsentSignature\(storagePath\)/
+        )
+        assert.match(
+            consentActions,
+            /if\s*\(!updated\)\s*\{[\s\S]*?cleanupOrphanedConsentSignature\(storagePath\)/
+        )
+    })
 })

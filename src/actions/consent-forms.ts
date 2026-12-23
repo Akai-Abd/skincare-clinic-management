@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { getAdminServiceSupabaseClient } from "@/lib/auth/require-platform-admin"
 import {
     buildConsentSignaturePath,
     CONSENT_SIGNATURES_BUCKET,
@@ -33,61 +34,22 @@ const signConsentSchema = z.object({
 
 const statusSchema = z.enum(['pending', 'declined', 'expired'])
 
-export async function getConsentForms(filters?: {
-    status?: string
-    form_type?: string
-    search?: string
-    patient_id?: string
-}) {
-    const guard = await requireClinicContext('consents:read')
-    if (!guard.ok) return []
-
-    let query = guard.supabase
-        .from('consent_forms')
-        .select('*, patients(full_name, patient_code, profile_photo_url), treatments(treatment_name)')
-        .eq('clinic_id', guard.ctx.clinicId)
-        .order('created_at', { ascending: false })
-
-    if (filters?.status && filters.status !== 'all') {
-        query = query.eq('status', filters.status)
+async function cleanupOrphanedConsentSignature(storagePath: string): Promise<void> {
+    try {
+        const serviceClient = getAdminServiceSupabaseClient()
+        if (!serviceClient) {
+            console.error('Cannot clean up orphaned consent signature: missing SUPABASE_SERVICE_ROLE_KEY')
+            return
+        }
+        const { error: removeError } = await serviceClient.storage
+            .from(CONSENT_SIGNATURES_BUCKET)
+            .remove([storagePath])
+        if (removeError) {
+            console.error('Failed to clean up orphaned consent signature:', removeError)
+        }
+    } catch (cleanupError) {
+        console.error('Unexpected error cleaning up orphaned consent signature:', cleanupError)
     }
-    if (filters?.form_type && filters.form_type !== 'all') {
-        query = query.eq('form_type', filters.form_type)
-    }
-    if (filters?.patient_id) {
-        query = query.eq('patient_id', filters.patient_id)
-    }
-    if (filters?.search) {
-        query = query.ilike('title', `%${filters.search}%`)
-    }
-
-    const { data, error } = await query
-
-    if (error) {
-        console.error('Error fetching consent forms:', error)
-        return []
-    }
-
-    return data
-}
-
-export async function getConsentForm(id: string) {
-    const guard = await requireClinicContext('consents:read')
-    if (!guard.ok) return null
-
-    const { data, error } = await guard.supabase
-        .from('consent_forms')
-        .select('*, patients(full_name, patient_code, phone, email, profile_photo_url), treatments(treatment_name)')
-        .eq('id', id)
-        .eq('clinic_id', guard.ctx.clinicId)
-        .single()
-
-    if (error) {
-        console.error('Error fetching consent form:', error)
-        return null
-    }
-
-    return data
 }
 
 export async function createConsentForm(data: {
@@ -198,9 +160,11 @@ export async function signConsentForm(id: string, data: {
 
     if (error) {
         console.error('Error signing consent form:', error)
+        await cleanupOrphanedConsentSignature(storagePath)
         return { error: 'Failed to sign consent form' }
     }
     if (!updated) {
+        await cleanupOrphanedConsentSignature(storagePath)
         return { error: 'Consent form is not pending or not found' }
     }
 
@@ -240,33 +204,5 @@ export async function updateConsentFormStatus(id: string, status: string) {
 
     revalidatePath('/consent-forms')
     revalidatePath(`/consent-forms/${parsedId.data}`)
-    return { success: true }
-}
-
-export async function deleteConsentForm(id: string) {
-    const guard = await requireClinicContext('clinic:manage')
-    if (!guard.ok) return { error: guard.error }
-
-    const parsedId = z.string().uuid().safeParse(id)
-    if (!parsedId.success) return { error: 'Invalid consent form ID' }
-
-    const { data: deleted, error } = await guard.supabase
-        .from('consent_forms')
-        .delete()
-        .eq('id', parsedId.data)
-        .eq('clinic_id', guard.ctx.clinicId)
-        .neq('status', 'signed')
-        .select('id')
-        .maybeSingle()
-
-    if (error) {
-        console.error('Error deleting consent form:', error)
-        return { error: 'Failed to delete consent form' }
-    }
-    if (!deleted) {
-        return { error: 'Consent form not found or already signed (immutable)' }
-    }
-
-    revalidatePath('/consent-forms')
     return { success: true }
 }

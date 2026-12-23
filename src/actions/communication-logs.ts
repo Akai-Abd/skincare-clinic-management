@@ -1,25 +1,16 @@
 'use server'
 
 import { revalidatePath } from "next/cache"
+import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
 
-export async function getLogsForPatient(patientId: string) {
-    const guard = await requireClinicContext('patients:read')
-    if (!guard.ok) return []
-
-    const { data, error } = await guard.supabase
-        .from('communication_logs')
-        .select('*')
-        .eq('clinic_id', guard.ctx.clinicId)
-        .eq('patient_id', patientId)
-        .order('log_date', { ascending: false })
-
-    if (error) {
-        console.error('Error fetching communication logs:', error)
-        return []
-    }
-    return data
-}
+const uuidSchema = z.string().uuid()
+const createLogSchema = z.object({
+    patient_id: uuidSchema,
+    type: z.enum(['call', 'whatsapp', 'email', 'sms']),
+    note: z.string().trim().min(1, 'Note is required').max(4000, 'Note is too long'),
+    log_date: z.string().datetime({ offset: true }).optional(),
+})
 
 interface CreateLogData {
     patient_id: string
@@ -32,15 +23,20 @@ export async function createLog(data: CreateLogData) {
     const guard = await requireClinicContext('patients:write')
     if (!guard.ok) return { error: guard.error }
 
+    const parsed = createLogSchema.safeParse(data)
+    if (!parsed.success) {
+        return { error: parsed.error.issues[0]?.message || 'Invalid communication log data' }
+    }
+
     const { data: created, error } = await guard.supabase
         .from('communication_logs')
         .insert({
             clinic_id: guard.ctx.clinicId,
-            patient_id: data.patient_id,
+            patient_id: parsed.data.patient_id,
             doctor_id: guard.ctx.isProvider ? guard.ctx.userId : null,
-            type: data.type,
-            note: data.note,
-            log_date: data.log_date || new Date().toISOString(),
+            type: parsed.data.type,
+            note: parsed.data.note,
+            log_date: parsed.data.log_date || new Date().toISOString(),
         })
         .select()
         .single()
@@ -50,13 +46,15 @@ export async function createLog(data: CreateLogData) {
         return { error: 'Failed to create communication log' }
     }
 
-    revalidatePath(`/patients/${data.patient_id}`)
+    revalidatePath(`/patients/${parsed.data.patient_id}`)
     return { success: true, data: created }
 }
 
 export async function deleteLog(id: string, patientId: string) {
     const guard = await requireClinicContext('clinic:manage')
     if (!guard.ok) return { error: guard.error }
+    if (!uuidSchema.safeParse(id).success) return { error: 'Invalid communication log ID' }
+    if (!uuidSchema.safeParse(patientId).success) return { error: 'Invalid patient ID' }
 
     const { data: deleted, error } = await guard.supabase
         .from('communication_logs')
