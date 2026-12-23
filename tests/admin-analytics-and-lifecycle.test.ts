@@ -311,6 +311,31 @@ describe('computeAdminAnalytics', () => {
         assert.equal(planRows[2].planName, 'Global Monthly')
     })
 
+    it('defaults missing order currency to INR in buildPlanRevenueBreakdown consistently with trend and KPIs', () => {
+        const months = buildRecentUtcMonths(now, 3)
+        const nullCurrencyOrder: AnalyticsOrderInput = {
+            id: 'o-null-curr',
+            clinicId: 'c3',
+            planId: 'plan-usd',
+            couponId: null,
+            status: 'approved',
+            baseAmount: 100,
+            discountAmount: 0,
+            taxableAmount: 100,
+            gstAmount: 18,
+            totalAmount: 118,
+            currency: null,
+            reviewedAt: '2026-12-12T10:00:00.000Z',
+            createdAt: '2026-12-12T09:00:00.000Z',
+        }
+        const breakdown = buildPlanRevenueBreakdown([nullCurrencyOrder], plans, new Set(months))
+        const trend = buildMonthlyRevenueTrend([nullCurrencyOrder], months, ['INR', 'USD'])
+        assert.equal(breakdown.length, 1)
+        assert.equal(breakdown[0].currency, 'INR')
+        const inrTrendDec = trend.find((point) => point.currency === 'INR' && point.month === '2026-12')
+        assert.equal(inrTrendDec?.totalAmount, 118)
+    })
+
     it('handles empty datasets cleanly with zero KPIs and default INR currency', () => {
         const result = computeAdminAnalytics({
             now,
@@ -343,9 +368,34 @@ describe('Analytics and lifecycle security & UI contracts', () => {
         assert.doesNotMatch(action, /^export (?!async function|interface|type)\w+/m)
         assert.match(action, /requirePlatformAdminAction\('analytics:read'\)/)
         assert.doesNotMatch(action, /utr_number/)
+        assert.doesNotMatch(action, /subscription_coupons/)
+        assert.match(action, /clinicsCountRes\.error \|\| clinicsCountRes\.count === null/)
     })
 
-    it('keeps saas-admin.ts strictly use-server compliant with fail-closed delete guards and no UTR leak', () => {
+    it('defines race-free delete_unused_coupon_atomic RPC in migration 20261244 with service_role-only grants', () => {
+        const sql = readRepoFile('supabase/migrations/20261244_admin_panel_enhancements.sql')
+        const fnMatch = sql.match(
+            /CREATE OR REPLACE FUNCTION public\.delete_unused_coupon_atomic\([\s\S]*?\$\$;/,
+        )
+        assert.ok(fnMatch, 'Expected delete_unused_coupon_atomic RPC definition')
+        const fnSql = fnMatch[0]
+        assert.match(fnSql, /SECURITY DEFINER/)
+        assert.match(fnSql, /SET search_path = public/)
+        assert.match(fnSql, /FROM public\.subscription_coupons\s+WHERE id = p_coupon_id\s+FOR UPDATE;/)
+        assert.match(fnSql, /redemptions_count > 0/)
+        assert.match(fnSql, /FROM public\.subscription_orders\s+WHERE coupon_id = p_coupon_id/)
+        assert.match(fnSql, /DELETE FROM public\.subscription_coupons/)
+        assert.match(
+            sql,
+            /REVOKE EXECUTE ON FUNCTION public\.delete_unused_coupon_atomic\(UUID\) FROM PUBLIC, anon, authenticated;/,
+        )
+        assert.match(
+            sql,
+            /GRANT EXECUTE ON FUNCTION public\.delete_unused_coupon_atomic\(UUID\) TO service_role;/,
+        )
+    })
+
+    it('keeps saas-admin.ts strictly use-server compliant with atomic coupon delete, effective plan counts, and no UTR leak', () => {
         const action = readRepoFile('src/actions/saas-admin.ts')
         assert.match(action, /^'use server'/)
         assert.doesNotMatch(action, /^export (?!async function|interface|type)\w+/m)
@@ -359,6 +409,28 @@ describe('Analytics and lifecycle security & UI contracts', () => {
         )
         assert.ok(redemptionFnMatch, 'Expected listAdminCouponRedemptions implementation')
         assert.doesNotMatch(redemptionFnMatch[0], /utr_number/)
+
+        const deleteCouponMatch = action.match(
+            /export async function deleteAdminCoupon[\s\S]*?export async function upsertAdminCoupon/,
+        )
+        assert.ok(deleteCouponMatch, 'Expected deleteAdminCoupon implementation')
+        assert.match(deleteCouponMatch[0], /rpc\(\s*['"]delete_unused_coupon_atomic['"]/)
+        assert.match(deleteCouponMatch[0], /isMissingRpcError\(rpcError\)/)
+        assert.doesNotMatch(deleteCouponMatch[0], /\.from\(['"]subscription_coupons['"]\)\s*\.delete\(/)
+
+        const listPlansMatch = action.match(
+            /export async function listAdminPlans[\s\S]*?export async function deleteAdminPlan/,
+        )
+        assert.ok(listPlansMatch, 'Expected listAdminPlans implementation')
+        assert.match(listPlansMatch[0], /\.select\(['"]plan_id, status, expires_at['"]\)/)
+        assert.match(listPlansMatch[0], /getEffectiveSubscriptionStatus\(/)
+
+        const clinicNamesMatch = action.match(
+            /async function fetchClinicNamesMap[\s\S]*?function matchesAuditSearch/,
+        )
+        assert.ok(clinicNamesMatch, 'Expected fetchClinicNamesMap implementation')
+        assert.match(clinicNamesMatch[0], /logSaasAdminError\(['"]admin_clinic_names_chunk_failed['"]/)
+        assert.doesNotMatch(clinicNamesMatch[0], /if \(error\) break/)
     })
 
     it('avoids secrets, process.env, and window.confirm across analytics, plans, and coupons clients', () => {
@@ -381,10 +453,14 @@ describe('Analytics and lifecycle security & UI contracts', () => {
         const analytics = readRepoFile('src/components/admin/AdminAnalyticsClient.tsx')
         assert.match(plans, /AlertDialog/)
         assert.match(plans, /Active subscribers affected/)
+        assert.match(plans, /active\/trial/)
         assert.match(coupons, /AlertDialog/)
         assert.match(coupons, /Redemptions/)
+        assert.match(coupons, /onClick=\{closeRedemptions\}/)
         assert.match(analytics, /exportToCSV/)
         assert.match(analytics, /ResponsiveContainer/)
         assert.match(analytics, /Export Monthly GST CSV/)
+        assert.doesNotMatch(analytics, /ReceiptIndianRupee/)
+        assert.match(analytics, /Coupon-Attributed Revenue \(\{analytics\.monthsBack\}m · \{activeCurrency\}\)/)
     })
 })

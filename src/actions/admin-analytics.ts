@@ -72,7 +72,7 @@ export async function getAdminAnalyticsData(
     const now = new Date()
     const warnings: string[] = []
 
-    const [clinicsCountRes, subsRes, ordersRes, plansRes, couponsRes] = await Promise.all([
+    const [clinicsCountRes, subsRes, ordersRes, plansRes] = await Promise.all([
         serviceSupabase.from('clinics').select('id', { count: 'exact', head: true }),
         fetchAllRows<{
             clinic_id: string
@@ -131,24 +131,10 @@ export async function getAdminAnalyticsData(
                     .range(from, to),
             { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
         ),
-        fetchAllRows<{
-            id: string
-            code: string
-            redemptions_count: number | string | null
-            is_active: boolean | null
-        }>(
-            (from, to) =>
-                serviceSupabase
-                    .from('subscription_coupons')
-                    .select('id, code, redemptions_count, is_active')
-                    .order('id', { ascending: true })
-                    .range(from, to),
-            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
-        ),
     ])
 
-    if (clinicsCountRes.error) {
-        logAdminAnalyticsError('admin_analytics_clinics_count_failed', clinicsCountRes.error.code)
+    if (clinicsCountRes.error || clinicsCountRes.count === null) {
+        logAdminAnalyticsError('admin_analytics_clinics_count_failed', clinicsCountRes.error?.code)
         return { success: false, error: 'Failed to load clinic count for analytics' }
     }
     if (subsRes.error) {
@@ -163,13 +149,8 @@ export async function getAdminAnalyticsData(
         logAdminAnalyticsError('admin_analytics_plans_failed', plansRes.error.code)
         return { success: false, error: 'Failed to load subscription plans for analytics' }
     }
-    if (couponsRes.error) {
-        logAdminAnalyticsError('admin_analytics_coupons_failed', couponsRes.error.code)
-        warnings.push('Coupon metadata could not be loaded; discount totals come from orders.')
-    }
 
-    const hasTruncatedData =
-        subsRes.truncated || ordersRes.truncated || plansRes.truncated || couponsRes.truncated
+    const hasTruncatedData = subsRes.truncated || ordersRes.truncated || plansRes.truncated
     if (hasTruncatedData) {
         warnings.push(
             `Dataset exceeded ${MAX_FETCH_ROWS.toLocaleString('en-IN')} rows in one or more tables; totals may be partial.`,
@@ -216,23 +197,13 @@ export async function getAdminAnalyticsData(
         createdAt: String(row.created_at),
     }))
 
-    const coupons = couponsRes.error
-        ? []
-        : couponsRes.data.map((row) => ({
-              id: String(row.id),
-              code: String(row.code),
-              redemptionsCount: Math.max(0, Math.trunc(toNumber(row.redemptions_count, 0))),
-              isActive: Boolean(row.is_active),
-          }))
-
     const analytics = computeAdminAnalytics({
         now,
         monthsBack: parsedMonths.data,
-        totalClinics: clinicsCountRes.count ?? 0,
+        totalClinics: clinicsCountRes.count,
         orders,
         subscriptions,
         plans,
-        coupons,
     })
 
     return {

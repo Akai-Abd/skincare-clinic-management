@@ -136,6 +136,11 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
 
     const countsError = coupons.find((coupon) => Boolean(coupon.countsError))?.countsError ?? null
 
+    const closeRedemptions = () => {
+        redemptionsRequestRef.current += 1
+        setRedemptionsCoupon(null)
+    }
+
     const openRedemptions = (coupon: AdminCouponDTO) => {
         const requestId = redemptionsRequestRef.current + 1
         redemptionsRequestRef.current = requestId
@@ -480,10 +485,7 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
             <Dialog
                 open={redemptionsCoupon !== null}
                 onOpenChange={(open) => {
-                    if (!open) {
-                        redemptionsRequestRef.current += 1
-                        setRedemptionsCoupon(null)
-                    }
+                    if (!open) closeRedemptions()
                 }}
             >
                 <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
@@ -561,7 +563,7 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                         </div>
                     )}
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => setRedemptionsCoupon(null)}>
+                        <Button type="button" variant="outline" onClick={closeRedemptions}>
                             Close
                         </Button>
                     </DialogFooter>

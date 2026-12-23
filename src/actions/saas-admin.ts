@@ -1278,11 +1278,11 @@ export async function listAdminPlans(): Promise<ActionResult<AdminPlanDTO[]>> {
             .select('*')
             .order('sort_order', { ascending: true })
             .order('created_at', { ascending: true }),
-        fetchAllRows<{ plan_id: string; status: string }>(
+        fetchAllRows<{ plan_id: string; status: string; expires_at: string | null }>(
             (from, to) =>
                 serviceSupabase
                     .from('clinic_subscriptions')
-                    .select('plan_id, status')
+                    .select('plan_id, status, expires_at')
                     .order('id', { ascending: true })
                     .range(from, to),
             { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
@@ -1324,14 +1324,23 @@ export async function listAdminPlans(): Promise<ActionResult<AdminPlanDTO[]>> {
             ? `Unable to verify exact plan usage (${countErrorMessages.join(', ')}); plan deletion is temporarily disabled.`
             : null
 
+    const nowMs = Date.now()
     const activeSubsByPlan = new Map<string, number>()
     const totalSubsByPlan = new Map<string, number>()
     if (!subsUnavailable) {
         for (const row of subsRes.data) {
             const planId = String(row.plan_id)
             totalSubsByPlan.set(planId, (totalSubsByPlan.get(planId) ?? 0) + 1)
-            const status = String(row.status ?? '')
-            if (status === 'active' || status === 'trial' || status === 'grace_read_only') {
+            const effectiveStatus = getEffectiveSubscriptionStatus(
+                row.status,
+                row.expires_at ? String(row.expires_at) : null,
+                nowMs,
+            )
+            if (
+                effectiveStatus === 'active' ||
+                effectiveStatus === 'trial' ||
+                effectiveStatus === 'grace_read_only'
+            ) {
                 activeSubsByPlan.set(planId, (activeSubsByPlan.get(planId) ?? 0) + 1)
             }
         }
@@ -1732,68 +1741,51 @@ export async function deleteAdminCoupon(couponId: string): Promise<ActionResult<
     }
 
     const { serviceSupabase, userId, email } = guard.context
-    const [couponRes, ordersCountRes] = await Promise.all([
-        serviceSupabase
-            .from('subscription_coupons')
-            .select('id, code, redemptions_count')
-            .eq('id', parsedId.data)
-            .maybeSingle(),
-        serviceSupabase
-            .from('subscription_orders')
-            .select('id', { count: 'exact', head: true })
-            .eq('coupon_id', parsedId.data),
-    ])
+    const { data: rpcData, error: rpcError } = await serviceSupabase.rpc(
+        'delete_unused_coupon_atomic',
+        { p_coupon_id: parsedId.data },
+    )
 
-    if (couponRes.error) {
-        logSaasAdminError('admin_coupon_delete_lookup_failed', couponRes.error.code)
-        return { success: false, error: 'Failed to verify coupon before deleting' }
-    }
-    if (!couponRes.data) {
-        return { success: false, error: 'Coupon was not found' }
-    }
-    if (ordersCountRes.error || ordersCountRes.count === null) {
-        logSaasAdminError('admin_coupon_delete_orders_count_failed', ordersCountRes.error?.code)
-        return { success: false, error: 'Unable to verify coupon orders before deletion' }
-    }
-
-    const redemptionsCount = toNumber(couponRes.data.redemptions_count, 0)
-    if (redemptionsCount > 0 || ordersCountRes.count > 0) {
-        return {
-            success: false,
-            error: `Cannot delete coupon with ${redemptionsCount} redemption(s) and ${ordersCountRes.count} order(s). Disable it instead.`,
+    if (rpcError) {
+        logSaasAdminError('admin_coupon_delete_rpc_failed', rpcError.code)
+        if (isMissingRpcError(rpcError)) {
+            return {
+                success: false,
+                error: 'Atomic coupon deletion requires database migration 20261244_admin_panel_enhancements.sql.',
+            }
         }
-    }
-
-    const { data: deleted, error: deleteError } = await serviceSupabase
-        .from('subscription_coupons')
-        .delete()
-        .eq('id', parsedId.data)
-        .eq('redemptions_count', 0)
-        .select('id')
-        .maybeSingle()
-
-    if (deleteError) {
-        logSaasAdminError('admin_coupon_delete_failed', deleteError.code)
         return { success: false, error: 'Failed to delete coupon' }
     }
-    if (!deleted) {
-        return { success: false, error: 'Coupon could not be deleted (it may have just been redeemed)' }
+
+    const result =
+        rpcData && typeof rpcData === 'object' && !Array.isArray(rpcData)
+            ? (rpcData as Record<string, unknown>)
+            : null
+    if (!result || result.success !== true || typeof result.id !== 'string') {
+        const errorMessage =
+            typeof result?.error === 'string' && result.error.trim().length > 0
+                ? result.error
+                : 'Coupon could not be deleted (it may have just been referenced by an order)'
+        return { success: false, error: errorMessage }
     }
+
+    const deletedId = result.id
+    const couponCode = typeof result.code === 'string' ? result.code : ''
 
     await logAuditEvent(serviceSupabase, {
         clinicId: null,
         actorUserId: userId,
         action: 'delete',
         resourceType: 'subscription_coupon',
-        resourceId: String(deleted.id),
+        resourceId: deletedId,
         metadata: {
             actor_email: email,
-            coupon_code: String(couponRes.data.code),
+            coupon_code: couponCode,
         },
     })
 
     revalidateAdminPaths()
-    return { success: true, data: { id: String(deleted.id) } }
+    return { success: true, data: { id: deletedId } }
 }
 
 export async function upsertAdminCoupon(
@@ -1969,7 +1961,10 @@ async function fetchClinicNamesMap(
                 .from('clinics')
                 .select('id, name')
                 .in('id', chunk)
-            if (error) break
+            if (error) {
+                logSaasAdminError('admin_clinic_names_chunk_failed', error.code)
+                continue
+            }
             for (const row of data ?? []) {
                 clinicNameById.set(String(row.id), String(row.name ?? 'Clinic'))
             }

@@ -7,6 +7,9 @@
 --   4. public.license_signing_keys (service_role only): ECDSA public keyring for rotation.
 --   5. public.get_admin_overview_metrics_v2(TIMESTAMPTZ): SECURITY DEFINER RPC returning
 --      drift-aware, multi-currency, GST-split overview KPIs (service_role only).
+--   6. public.delete_unused_coupon_atomic(UUID): SECURITY DEFINER RPC atomically
+--      deleting a coupon only when redemptions_count = 0 and no orders reference it
+--      (service_role only).
 -- =============================================================================
 
 -- =============================================================================
@@ -302,3 +305,70 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.get_admin_overview_metrics_v2(TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_admin_overview_metrics_v2(TIMESTAMPTZ) TO service_role;
+
+-- =============================================================================
+-- 6. SECURITY DEFINER RPC: delete_unused_coupon_atomic (service_role only)
+--    Locks the coupon row FOR UPDATE before checking redemptions_count and
+--    referencing subscription_orders rows so concurrent pending order inserts
+--    cannot race with DELETE ... ON DELETE SET NULL.
+-- =============================================================================
+CREATE OR REPLACE FUNCTION public.delete_unused_coupon_atomic(
+    p_coupon_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_coupon RECORD;
+    v_order_count BIGINT := 0;
+BEGIN
+    SELECT id, code, redemptions_count
+    INTO v_coupon
+    FROM public.subscription_coupons
+    WHERE id = p_coupon_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('success', false, 'error', 'Coupon was not found');
+    END IF;
+
+    IF v_coupon.redemptions_count > 0 THEN
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', format(
+                'Cannot delete coupon with %s redemption(s). Disable it instead.',
+                v_coupon.redemptions_count
+            )
+        );
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_order_count
+    FROM public.subscription_orders
+    WHERE coupon_id = p_coupon_id;
+
+    IF v_order_count > 0 THEN
+        RETURN jsonb_build_object(
+            'success', false,
+            'error', format(
+                'Cannot delete coupon with %s order(s). Disable it instead.',
+                v_order_count
+            )
+        );
+    END IF;
+
+    DELETE FROM public.subscription_coupons
+    WHERE id = p_coupon_id;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'id', v_coupon.id,
+        'code', v_coupon.code
+    );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.delete_unused_coupon_atomic(UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_unused_coupon_atomic(UUID) TO service_role;

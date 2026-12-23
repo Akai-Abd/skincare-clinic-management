@@ -321,13 +321,14 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                             ) : (
                                                 <Badge
                                                     variant="outline"
+                                                    title="Includes active, trial, and grace read-only subscriptions"
                                                     className={
                                                         plan.subscriberCount > 0
                                                             ? 'border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300'
                                                             : 'border-border bg-muted text-muted-foreground'
                                                     }
                                                 >
-                                                    {plan.subscriberCount} active
+                                                    {plan.subscriberCount} active/trial
                                                 </Badge>
                                             )}
                                             <div className="mt-0.5 text-[11px] text-muted-foreground">

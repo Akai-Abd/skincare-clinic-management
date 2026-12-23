@@ -294,7 +294,7 @@ export function buildPlanRevenueBreakdown(
         const planName = plan?.name ?? 'Unknown Plan'
         const billingInterval: BillingIntervalValue =
             plan && isBillingInterval(plan.billingInterval) ? plan.billingInterval : 'monthly'
-        const currency = normalizeCurrencyCode(order.currency ?? plan?.currency)
+        const currency = normalizeCurrencyCode(order.currency)
         const key = `${order.planId}|${billingInterval}|${currency}`
         const { base, gst, total } = resolveOrderAmounts(order)
         const existing = accMap.get(key) ?? {
