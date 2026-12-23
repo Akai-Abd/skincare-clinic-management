@@ -64,6 +64,7 @@ function getPublicPaths() {
         '/rx/verify',
         '/portal',
         '/api/health',
+        '/api/cron/reminders',
         ...PUBLIC_INFO_PATHS,
     ]
     if (process.env.NODE_ENV !== 'production' || process.env.ALLOW_PUBLIC_SETUP === 'true') {

@@ -1,0 +1,149 @@
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+    buildDueReminderBatch,
+    noopReminderDispatcher,
+    verifyCronBearerToken,
+} from '../src/lib/notifications/reminder-dispatcher.ts'
+
+const root = path.resolve(import.meta.dirname, '..')
+const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8')
+
+describe('verifyCronBearerToken', () => {
+    it('should fail closed with 503 when CRON_SECRET is missing or blank', () => {
+        assert.deepEqual(verifyCronBearerToken(null, undefined), { ok: false, status: 503 })
+        assert.deepEqual(verifyCronBearerToken('Bearer secret-123', ''), { ok: false, status: 503 })
+        assert.deepEqual(verifyCronBearerToken('Bearer secret-123', '   '), { ok: false, status: 503 })
+    })
+
+    it('should reject missing, malformed, or mismatched bearer tokens with 401', () => {
+        assert.deepEqual(verifyCronBearerToken(null, 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('', 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('Bearer ', 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('Bearer    ', 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('Basic secret-123', 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('bearer secret-123', 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('Bearer wrong', 'secret-123'), { ok: false, status: 401 })
+        assert.deepEqual(verifyCronBearerToken('Bearer secret-123-extra', 'secret-123'), { ok: false, status: 401 })
+    })
+
+    it('should accept an exact matching bearer token', () => {
+        assert.deepEqual(verifyCronBearerToken('Bearer secret-123', 'secret-123'), { ok: true })
+    })
+})
+
+describe('buildDueReminderBatch', () => {
+    const nowIso = '2026-12-23T03:00:00.000Z'
+
+    it('should include only pending due/overdue recalls not already reminded on the same UTC date', () => {
+        const batch = buildDueReminderBatch(
+            [
+                { id: 'due-today', clinic_id: 'c1', due_date: '2026-12-23', status: 'pending', reminded_at: null },
+                { id: 'overdue-prev-reminded', clinic_id: 'c1', due_date: '2026-12-20', status: 'pending', reminded_at: '2026-12-22T23:59:59.000Z' },
+                { id: 'reminded-same-utc', clinic_id: 'c1', due_date: '2026-12-23', status: 'pending', reminded_at: '2026-12-23T00:05:00.000Z' },
+                { id: 'reminded-same-utc-offset', clinic_id: 'c1', due_date: '2026-12-23', status: 'pending', reminded_at: '2026-12-23T05:35:00+05:30' },
+                { id: 'status-reminded', clinic_id: 'c1', due_date: '2026-12-23', status: 'reminded', reminded_at: null },
+                { id: 'status-booked', clinic_id: 'c1', due_date: '2026-12-23', status: 'booked', reminded_at: null },
+                { id: 'status-completed', clinic_id: 'c1', due_date: '2026-12-23', status: 'completed', reminded_at: null },
+                { id: 'status-dismissed', clinic_id: 'c1', due_date: '2026-12-23', status: 'dismissed', reminded_at: null },
+                { id: 'future-due', clinic_id: 'c1', due_date: '2026-12-24', status: 'pending', reminded_at: null },
+            ],
+            [],
+            nowIso
+        )
+
+        assert.equal(batch.date, '2026-12-23')
+        assert.deepEqual(batch.recallIds, ['due-today', 'overdue-prev-reminded'])
+        assert.equal(batch.recalls.length, 2)
+    })
+
+    it('should exclude cancelled, no-show, and completed appointments', () => {
+        const batch = buildDueReminderBatch(
+            [],
+            [
+                { id: 'a-scheduled', clinic_id: 'c1', appointment_date: '2026-12-23', status: 'scheduled' },
+                { id: 'a-checked-in', clinic_id: 'c1', appointment_date: '2026-12-23', status: 'checked_in' },
+                { id: 'a-waiting', clinic_id: 'c1', appointment_date: '2026-12-24', status: 'in_waiting' },
+                { id: 'a-cancelled', clinic_id: 'c1', appointment_date: '2026-12-23', status: 'cancelled' },
+                { id: 'a-cancelled-upper', clinic_id: 'c1', appointment_date: '2026-12-23', status: 'CANCELLED' },
+                { id: 'a-no-show', clinic_id: 'c1', appointment_date: '2026-12-23', status: 'no-show' },
+                { id: 'a-completed', clinic_id: 'c1', appointment_date: '2026-12-23', status: 'completed' },
+            ],
+            nowIso
+        )
+
+        assert.deepEqual(batch.appointmentIds, ['a-scheduled', 'a-checked-in', 'a-waiting'])
+        assert.equal(batch.appointments.length, 3)
+    })
+
+    it('should safely handle null and undefined inputs', () => {
+        const batch = buildDueReminderBatch(null, undefined, nowIso)
+        assert.deepEqual(batch, {
+            date: '2026-12-23',
+            recallIds: [],
+            recalls: [],
+            appointmentIds: [],
+            appointments: [],
+        })
+    })
+})
+
+describe('noopReminderDispatcher', () => {
+    it('should return zero dispatched without throwing', async () => {
+        const batch = buildDueReminderBatch([], [], '2026-12-23T03:00:00.000Z')
+        assert.deepEqual(await noopReminderDispatcher.dispatch(batch), { dispatched: 0 })
+    })
+})
+
+describe('cron reminder route, middleware, vercel.json, and env contracts', () => {
+    it('should use constant-time SHA-256 comparison in reminder-dispatcher.ts', () => {
+        const src = read('src/lib/notifications/reminder-dispatcher.ts')
+        assert.match(src, /createHash\(['"]sha256['"]\)/)
+        assert.match(src, /timingSafeEqual\(/)
+        assert.match(src, /export\s+interface\s+ReminderDispatcher\b/)
+        assert.match(src, /export\s+const\s+noopReminderDispatcher\b/)
+    })
+
+    it('should authenticate, use server-only service role key, mark idempotently, and avoid PHI in route.ts', () => {
+        const src = read('src/app/api/cron/reminders/route.ts')
+        assert.match(src, /export\s+async\s+function\s+POST\b/)
+        assert.match(src, /verifyCronBearerToken\(/)
+        assert.match(src, /process\.env\.CRON_SECRET/)
+        assert.match(src, /process\.env\.SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(src, /persistSession:\s*false/)
+        assert.match(src, /autoRefreshToken:\s*false/)
+        assert.match(src, /status:\s*503/)
+        assert.match(src, /\.from\('follow_up_recalls'\)/)
+        assert.match(src, /\.eq\('status',\s*'pending'\)/)
+        assert.match(src, /\.or\(/)
+        assert.match(src, /recallsMarked/)
+        assert.match(src, /appointmentsFound/)
+        assert.match(src, /dispatched/)
+        assert.match(src, /date:\s*todayUtc/)
+        assert.doesNotMatch(src, /full_name/)
+        assert.doesNotMatch(src, /\bphone\b/)
+        assert.doesNotMatch(src, /\bemail\b/)
+        assert.doesNotMatch(src, /\.message\b/)
+        assert.doesNotMatch(src, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/)
+    })
+
+    it('should allowlist /api/cron/reminders in middleware getPublicPaths()', () => {
+        const src = read('src/lib/supabase/middleware.ts')
+        assert.match(src, /['"]\/api\/cron\/reminders['"]/)
+    })
+
+    it('should configure a daily cron schedule in vercel.json', () => {
+        const parsed = JSON.parse(read('vercel.json')) as { crons?: Array<{ path?: string; schedule?: string }> }
+        assert.ok(Array.isArray(parsed.crons) && parsed.crons.length >= 1)
+        const entry = parsed.crons.find(c => c.path === '/api/cron/reminders')
+        assert.ok(entry, 'Expected /api/cron/reminders entry in vercel.json crons')
+        assert.ok(entry.schedule && entry.schedule.trim().length > 0)
+    })
+
+    it('should document optional SUPABASE_SERVICE_ROLE_KEY in .env.example', () => {
+        const envExample = read('.env.example')
+        assert.match(envExample, /SUPABASE_SERVICE_ROLE_KEY=/)
+    })
+})
