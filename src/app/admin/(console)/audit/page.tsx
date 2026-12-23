@@ -1,3 +1,5 @@
+import { notFound } from 'next/navigation'
+import { resolveAdminRolePermission } from '@/lib/auth/admin-rbac'
 import { requirePlatformAdminPage } from '@/lib/auth/require-platform-admin'
 import { listAdminAuditAndHealth } from '@/actions/saas-admin'
 import { AuditHealthClient } from '@/components/admin/AuditHealthClient'
@@ -9,7 +11,11 @@ export const metadata = {
 }
 
 export default async function AdminAuditPage() {
-    await requirePlatformAdminPage()
+    const admin = await requirePlatformAdminPage()
+    if (!resolveAdminRolePermission(admin.role, 'audit:read')) {
+        notFound()
+    }
+    const canReconcile = resolveAdminRolePermission(admin.role, 'clinics:manage')
     const result = await listAdminAuditAndHealth({ page: 1, pageSize: 25 })
 
     return (
@@ -36,10 +42,12 @@ export default async function AdminAuditPage() {
                               dbConnected: false,
                               dbPingMs: null,
                               keyPairStatus: { configured: false, matches: null },
-                              statusDriftCount: 0,
+                              statusDriftCount: null,
                               recentCronRuns: [],
+                              auditSearchTruncated: false,
                           }
                 }
+                canReconcile={canReconcile}
                 initialError={result.success ? null : result.error}
             />
         </div>

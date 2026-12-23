@@ -303,7 +303,9 @@ export default async function AdminOverviewPage() {
                             </span>
                             <div>
                                 <div className="text-sm font-medium text-foreground">
-                                    {stuckClinicsCount} clinic{stuckClinicsCount === 1 ? '' : 's'} flagged in onboarding radar
+                                    {stuckClinicsCount === null
+                                        ? 'Onboarding radar unavailable'
+                                        : `${stuckClinicsCount} clinic${stuckClinicsCount === 1 ? '' : 's'} flagged in onboarding radar`}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
                                     Missing subscription, no specialty, stale invites, or solo &gt;3 days.

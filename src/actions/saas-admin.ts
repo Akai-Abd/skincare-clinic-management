@@ -8,7 +8,6 @@ import {
     isMissingRelationError,
     isMissingRpcError,
 } from '@/lib/auth/admin-query-helpers'
-import { generateCSVContent } from '@/lib/export-csv'
 import { generateInstallationId } from '@/lib/licensing/ecdsa-license'
 import { checkEcdsaKeyPairMatch } from '@/lib/licensing/key-pair-check'
 import { chunkIds } from '@/lib/notifications/reminder-dispatcher'
@@ -52,6 +51,12 @@ const STUCK_INVITE_AGE_MS = 48 * 60 * 60 * 1000
 const STUCK_SOLO_CLINIC_AGE_MS = 3 * DAY_MS
 const uuidSchema = z.string().trim().uuid('Invalid identifier')
 const SUBSCRIPTION_STATUS_SET = new Set<string>(CLINIC_SUBSCRIPTION_STATUSES)
+const VALID_CLINIC_STATUS_FILTERS = new Set<string>([
+    'all',
+    'none',
+    'drift',
+    ...CLINIC_SUBSCRIPTION_STATUSES,
+])
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
 
@@ -292,7 +297,7 @@ export interface AdminOverviewData {
     statusDriftCount: number
     expiringIn14DaysCount: number
     lastCronRun: AdminCronRunDTO | null
-    stuckClinicsCount: number
+    stuckClinicsCount: number | null
     recentOrders: AdminRecentOrderDTO[]
     recentAudit: AdminAuditEntryDTO[]
     missingRequiredEnvCount: number
@@ -421,9 +426,23 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
         )
         return { success: false, error: 'Failed to load subscription overview metrics' }
     }
+    if (auditRes.error) {
+        logSaasAdminError('admin_overview_audit_failed', auditRes.error.code)
+        return { success: false, error: 'Failed to load recent audit activity' }
+    }
 
-    if (clinicsRes.truncated || subsRes.truncated || membersRes.truncated) {
-        console.warn(JSON.stringify({ level: 'warn', event: 'admin_overview_rows_truncated', maxRows: MAX_FETCH_ROWS }))
+    if (clinicsRes.truncated || subsRes.truncated || membersRes.truncated || invitesRes.truncated) {
+        console.warn(
+            JSON.stringify({
+                level: 'warn',
+                event: 'admin_overview_rows_truncated',
+                maxRows: MAX_FETCH_ROWS,
+                clinics: clinicsRes.truncated,
+                subscriptions: subsRes.truncated,
+                members: membersRes.truncated,
+                invites: invitesRes.truncated,
+            }),
+        )
     }
 
     const clinicNameById = new Map<string, string>()
@@ -484,6 +503,10 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
             logSaasAdminError('admin_overview_orders_fallback_failed', allOrdersRes.error.code)
             return { success: false, error: 'Failed to load subscription overview metrics' }
         }
+        if (licensesRes.error) {
+            logSaasAdminError('admin_overview_licenses_fallback_failed', licensesRes.error.code)
+            return { success: false, error: 'Failed to load license overview metrics' }
+        }
         if (allOrdersRes.truncated) {
             console.warn(JSON.stringify({ level: 'warn', event: 'admin_overview_orders_truncated', maxRows: MAX_FETCH_ROWS }))
         }
@@ -515,7 +538,11 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
 
     const subscribedClinicIds = new Set(subsRes.data.map((row) => String(row.clinic_id)))
     const nonOwnerStaffClinicIds = new Set<string>()
-    if (!membersRes.error) {
+    let radarQueryFailed = false
+    if (membersRes.error) {
+        logSaasAdminError('admin_overview_members_failed', membersRes.error.code)
+        radarQueryFailed = true
+    } else {
         for (const row of membersRes.data) {
             if (row.role !== 'clinic_owner') {
                 nonOwnerStaffClinicIds.add(String(row.clinic_id))
@@ -535,15 +562,18 @@ export async function getAdminOverviewData(): Promise<ActionResult<AdminOverview
         }
     } else if (!isMissingRelationError(invitesRes.error)) {
         logSaasAdminError('admin_overview_invites_failed', invitesRes.error.code)
+        radarQueryFailed = true
     }
 
-    const stuckClinicsCount = countStuckClinics({
-        clinics: clinicsForRadar,
-        subscribedClinicIds,
-        nonOwnerStaffClinicIds,
-        staleInviteClinicIds,
-        nowMs,
-    })
+    const stuckClinicsCount = radarQueryFailed
+        ? null
+        : countStuckClinics({
+              clinics: clinicsForRadar,
+              subscribedClinicIds,
+              nonOwnerStaffClinicIds,
+              staleInviteClinicIds,
+              nowMs,
+          })
 
     let lastCronRun: AdminCronRunDTO | null = null
     if (!cronRes.error && cronRes.data?.[0]) {
@@ -656,6 +686,7 @@ export interface AdminClinicsData {
     page: number
     pageSize: number
     totalPages: number
+    hasTruncatedData?: boolean
 }
 
 async function fetchDoctorEmailsById(
@@ -676,7 +707,7 @@ async function fetchDoctorEmailsById(
             if (!isMissingRelationError(error)) {
                 logSaasAdminError('admin_doctor_emails_failed', error.code)
             }
-            break
+            continue
         }
         for (const row of data ?? []) {
             if (typeof row.email === 'string' && row.email.trim().length > 0) {
@@ -704,6 +735,9 @@ export async function listAdminClinics(
     const { page, pageSize } = pagination.data
     const needle = normalizeOptionalFilterValue(params?.search)?.toLowerCase() ?? ''
     const statusFilter = normalizeOptionalFilterValue(params?.statusFilter) ?? 'all'
+    if (!VALID_CLINIC_STATUS_FILTERS.has(statusFilter)) {
+        return { success: false, error: 'Invalid status filter' }
+    }
     const nowMs = Date.now()
 
     const [clinicsRes, subsRes, plansRes, membersRes, locationsRes] = await Promise.all([
@@ -784,6 +818,21 @@ export async function listAdminClinics(
     }
     if (locationsRes.error && !isMissingRelationError(locationsRes.error)) {
         logSaasAdminError('admin_clinics_locations_failed', locationsRes.error.code)
+    }
+    const hasTruncatedData =
+        clinicsRes.truncated || subsRes.truncated || membersRes.truncated || locationsRes.truncated
+    if (hasTruncatedData) {
+        console.warn(
+            JSON.stringify({
+                level: 'warn',
+                event: 'admin_clinics_rows_truncated',
+                maxRows: MAX_FETCH_ROWS,
+                clinics: clinicsRes.truncated,
+                subscriptions: subsRes.truncated,
+                members: membersRes.truncated,
+                locations: locationsRes.truncated,
+            }),
+        )
     }
 
     const planById = new Map<string, { name: string; quotas: AdminClinicQuotas }>()
@@ -939,6 +988,7 @@ export async function listAdminClinics(
             page: safePage,
             pageSize,
             totalPages,
+            hasTruncatedData,
         },
     }
 }
@@ -949,6 +999,7 @@ export async function reconcileDriftedSubscriptionStatuses(): Promise<
         toGraceCount: number
         toExpiredCount: number
         failedCount: number
+        hasTruncatedData: boolean
     }>
 > {
     const guard = await requirePlatformAdminAction('clinics:manage')
@@ -979,6 +1030,15 @@ export async function reconcileDriftedSubscriptionStatuses(): Promise<
     if (subsRes.error) {
         logSaasAdminError('admin_reconcile_drift_fetch_failed', subsRes.error.code)
         return { success: false, error: 'Failed to inspect drifted subscriptions' }
+    }
+    if (subsRes.truncated) {
+        console.warn(
+            JSON.stringify({
+                level: 'warn',
+                event: 'admin_reconcile_drift_truncated',
+                maxRows: MAX_FETCH_ROWS,
+            }),
+        )
     }
 
     const buckets = new Map<string, { from: ClinicSubscriptionStatusValue; to: 'grace_read_only' | 'expired'; ids: string[] }>()
@@ -1047,13 +1107,20 @@ export async function reconcileDriftedSubscriptionStatuses(): Promise<
             to_grace_count: toGraceCount,
             to_expired_count: toExpiredCount,
             failed_count: failedCount,
+            truncated: subsRes.truncated,
         },
     })
 
     revalidateAdminPaths()
     return {
         success: true,
-        data: { updatedCount, toGraceCount, toExpiredCount, failedCount },
+        data: {
+            updatedCount,
+            toGraceCount,
+            toExpiredCount,
+            failedCount,
+            hasTruncatedData: subsRes.truncated,
+        },
     }
 }
 
@@ -1494,8 +1561,9 @@ export interface AdminAuditAndHealthData {
     dbConnected: boolean
     dbPingMs: number | null
     keyPairStatus: { configured: boolean; matches: boolean | null }
-    statusDriftCount: number
+    statusDriftCount: number | null
     recentCronRuns: AdminCronRunDTO[]
+    auditSearchTruncated?: boolean
 }
 
 export interface AdminAuditCsvRow {
@@ -1511,19 +1579,8 @@ export interface AdminAuditCsvRow {
 export interface AdminAuditCsvExportData {
     filename: string
     rows: AdminAuditCsvRow[]
-    csvContent: string
     truncated: boolean
 }
-
-const AUDIT_CSV_HEADERS = [
-    { label: 'Timestamp (UTC)', key: 'createdAt' },
-    { label: 'Action', key: 'action' },
-    { label: 'Resource Type', key: 'resourceType' },
-    { label: 'Resource ID', key: 'resourceId' },
-    { label: 'Clinic', key: 'clinicName' },
-    { label: 'Actor Email', key: 'actorEmail' },
-    { label: 'Summary', key: 'metadataSummary' },
-]
 
 function parseAuditFilters(rawFilters?: Partial<AdminAuditFilterInput>) {
     return adminAuditFilterSchema.safeParse({
@@ -1589,12 +1646,6 @@ function matchesAuditSearch(entry: AdminAuditEntryDTO, needle: string): boolean 
 export async function listAdminAuditAndHealth(
     rawFilters?: Partial<AdminAuditFilterInput>,
 ): Promise<ActionResult<AdminAuditAndHealthData>> {
-    const envReadiness = getPlatformEnvReadiness(process.env)
-    const keyPairStatus = checkEcdsaKeyPairMatch(
-        process.env.LICENSE_SIGNING_PRIVATE_KEY_PEM,
-        process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM,
-    )
-
     const guard = await requirePlatformAdminAction('audit:read')
     if (!guard.ok) {
         // Still allow verified audit-permitted admins to view env readiness when service key is unset.
@@ -1612,17 +1663,27 @@ export async function listAdminAuditAndHealth(
                     page: 1,
                     pageSize: 25,
                     totalPages: 1,
-                    envReadiness,
+                    envReadiness: getPlatformEnvReadiness(process.env),
                     dbConnected: false,
                     dbPingMs: null,
-                    keyPairStatus,
-                    statusDriftCount: 0,
+                    keyPairStatus: checkEcdsaKeyPairMatch(
+                        process.env.LICENSE_SIGNING_PRIVATE_KEY_PEM,
+                        process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM,
+                    ),
+                    statusDriftCount: null,
                     recentCronRuns: [],
+                    auditSearchTruncated: false,
                 },
             }
         }
         return { success: false, error: guard.error }
     }
+
+    const envReadiness = getPlatformEnvReadiness(process.env)
+    const keyPairStatus = checkEcdsaKeyPairMatch(
+        process.env.LICENSE_SIGNING_PRIVATE_KEY_PEM,
+        process.env.LICENSE_SIGNING_PUBLIC_KEY_PEM,
+    )
 
     const parsed = parseAuditFilters(rawFilters)
     if (!parsed.success) {
@@ -1633,22 +1694,21 @@ export async function listAdminAuditAndHealth(
     const { serviceSupabase } = guard.context
     const nowMs = Date.now()
     const nowIso = new Date(nowMs).toISOString()
+    const graceCutoffIso = new Date(nowMs - GRACE_PERIOD_MS).toISOString()
 
     const pingStart = performance.now()
-    const [pingRes, subsDriftRes, cronRes] = await Promise.all([
+    const [pingRes, pastDueRes, pastGraceRes, cronRes] = await Promise.all([
         serviceSupabase.from('clinics').select('id', { count: 'exact', head: true }),
-        fetchAllRows<{ status: string; expires_at: string | null }>(
-            (from, to) =>
-                serviceSupabase
-                    .from('clinic_subscriptions')
-                    .select('status, expires_at')
-                    .in('status', ['active', 'trial', 'grace_read_only'])
-                    .not('expires_at', 'is', null)
-                    .lte('expires_at', nowIso)
-                    .order('id', { ascending: true })
-                    .range(from, to),
-            { pageSize: FETCH_PAGE_SIZE, maxRows: MAX_FETCH_ROWS },
-        ),
+        serviceSupabase
+            .from('clinic_subscriptions')
+            .select('id', { count: 'exact', head: true })
+            .in('status', ['active', 'trial'])
+            .lte('expires_at', nowIso),
+        serviceSupabase
+            .from('clinic_subscriptions')
+            .select('id', { count: 'exact', head: true })
+            .eq('status', 'grace_read_only')
+            .lt('expires_at', graceCutoffIso),
         serviceSupabase
             .from('cron_runs')
             .select('id, job_name, status, started_at, finished_at, duration_ms, metrics, error_summary')
@@ -1658,13 +1718,14 @@ export async function listAdminAuditAndHealth(
     const dbPingMs = pingRes.error ? null : Math.max(0, Math.round(performance.now() - pingStart))
     const dbConnected = !pingRes.error
 
-    let statusDriftCount = 0
-    if (!subsDriftRes.error) {
-        for (const row of subsDriftRes.data) {
-            if (isSubscriptionStatusDrifted(row.status, row.expires_at, nowMs)) {
-                statusDriftCount += 1
-            }
-        }
+    let statusDriftCount: number | null = null
+    if (pastDueRes.error || pastGraceRes.error) {
+        logSaasAdminError(
+            'admin_health_drift_count_failed',
+            pastDueRes.error?.code || pastGraceRes.error?.code,
+        )
+    } else {
+        statusDriftCount = (pastDueRes.count ?? 0) + (pastGraceRes.count ?? 0)
     }
 
     let recentCronRuns: AdminCronRunDTO[] = []
@@ -1707,6 +1768,7 @@ export async function listAdminAuditAndHealth(
     let totalCount = 0
     let safePage = filters.page
     let totalPages = 1
+    let auditSearchTruncated = false
 
     if (!needle) {
         const from = (filters.page - 1) * filters.pageSize
@@ -1747,6 +1809,16 @@ export async function listAdminAuditAndHealth(
             logSaasAdminError('admin_audit_search_failed', auditRes.error.code)
             return { success: false, error: 'Failed to load audit log entries' }
         }
+        if (auditRes.truncated) {
+            console.warn(
+                JSON.stringify({
+                    level: 'warn',
+                    event: 'admin_audit_search_truncated',
+                    maxRows: AUDIT_SEARCH_MAX_ROWS,
+                }),
+            )
+        }
+        auditSearchTruncated = auditRes.truncated
         const matched = auditRes.data
             .map((row) => mapAuditRow(row, clinicNameById))
             .filter((entry) => matchesAuditSearch(entry, needle))
@@ -1771,6 +1843,7 @@ export async function listAdminAuditAndHealth(
             keyPairStatus,
             statusDriftCount,
             recentCronRuns,
+            auditSearchTruncated,
         },
     }
 }
@@ -1813,6 +1886,15 @@ export async function exportAdminAuditCsv(
         logSaasAdminError('admin_audit_export_failed', auditRes.error.code)
         return { success: false, error: 'Failed to export audit logs' }
     }
+    if (auditRes.truncated) {
+        console.warn(
+            JSON.stringify({
+                level: 'warn',
+                event: 'admin_audit_export_truncated',
+                maxRows: AUDIT_CSV_MAX_ROWS,
+            }),
+        )
+    }
 
     const mapped = auditRes.data.map((row) => mapAuditRow(row, clinicNameById))
     const filtered = needle ? mapped.filter((entry) => matchesAuditSearch(entry, needle)) : mapped
@@ -1826,10 +1908,6 @@ export async function exportAdminAuditCsv(
         metadataSummary: entry.metadataSummary,
     }))
 
-    const csvContent = generateCSVContent(
-        AUDIT_CSV_HEADERS,
-        rows as unknown as Record<string, unknown>[],
-    )
     const filename = `doctors-pro-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
 
     await logAuditEvent(serviceSupabase, {
@@ -1850,7 +1928,6 @@ export async function exportAdminAuditCsv(
         data: {
             filename,
             rows,
-            csvContent,
             truncated: auditRes.truncated,
         },
     }

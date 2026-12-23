@@ -57,7 +57,7 @@ async function countDriftedSubscriptions(
     supabase: SupabaseClient,
     nowIso: string,
     sevenDaysAgoIso: string,
-): Promise<number> {
+): Promise<number | null> {
     try {
         const [pastDueRes, pastGraceRes] = await Promise.all([
             supabase
@@ -71,12 +71,26 @@ async function countDriftedSubscriptions(
                 .eq('status', 'grace_read_only')
                 .lt('expires_at', sevenDaysAgoIso),
         ])
-        if (pastDueRes.error && pastGraceRes.error) {
-            return 0
+        if (pastDueRes.error || pastGraceRes.error) {
+            console.error(
+                JSON.stringify({
+                    level: 'error',
+                    event: 'cron_drifted_subscriptions_count_failed',
+                    pastDueCode: pastDueRes.error?.code ?? null,
+                    pastGraceCode: pastGraceRes.error?.code ?? null,
+                }),
+            )
+            return null
         }
         return (pastDueRes.count ?? 0) + (pastGraceRes.count ?? 0)
     } catch {
-        return 0
+        console.error(
+            JSON.stringify({
+                level: 'error',
+                event: 'cron_drifted_subscriptions_count_exception',
+            }),
+        )
+        return null
     }
 }
 

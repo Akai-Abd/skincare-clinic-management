@@ -80,6 +80,26 @@ describe('admin-query-helpers', () => {
         assert.equal(result.data.length, 2)
         assert.equal(result.error?.code, '57014')
     })
+
+    it('should guard invalid maxRows/pageSize and fail-safe truncated=true when boundary probe errors', async () => {
+        const fallbackRes = await fetchAllRows(
+            async () => ({ data: [{ id: 1 }], error: null }),
+            { pageSize: Number.NaN, maxRows: 0 },
+        )
+        assert.equal(fallbackRes.error, null)
+        assert.equal(fallbackRes.data.length, 1)
+        assert.equal(fallbackRes.truncated, false)
+
+        const probeFailRes = await fetchAllRows(
+            async (from) => {
+                if (from === 0) return { data: [{ id: 1 }, { id: 2 }], error: null }
+                return { data: null, error: { code: '57014', message: 'timeout' } }
+            },
+            { pageSize: 2, maxRows: 2 },
+        )
+        assert.equal(probeFailRes.data.length, 2)
+        assert.equal(probeFailRes.truncated, true)
+    })
 })
 
 describe('audit CSV formula injection protection', () => {
@@ -153,12 +173,34 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(src, /\.eq\('status',\s*bucket\.from\)/)
         assert.match(src, /clinic_subscription_status_reconcile/)
         assert.match(src, /checkEcdsaKeyPairMatch\(/)
-        assert.match(src, /generateCSVContent\(/)
         assert.match(src, /resourceType:\s*'audit_log_export'/)
         assert.match(src, /dbPingMs/)
         assert.match(src, /recentCronRuns/)
         assert.match(src, /currencyBreakdowns/)
         assert.match(src, /stuckClinicsCount/)
+
+        // Review fix regressions: error checks, count queries, truncation flags, RBAC ordering, statusFilter validation
+        assert.match(src, /admin_overview_members_failed/)
+        assert.match(src, /admin_overview_licenses_fallback_failed/)
+        assert.match(src, /admin_overview_audit_failed/)
+        assert.match(src, /admin_health_drift_count_failed/)
+        assert.match(src, /statusDriftCount:\s*number\s*\|\s*null/)
+        assert.match(src, /stuckClinicsCount:\s*number\s*\|\s*null/)
+        assert.match(src, /auditSearchTruncated/)
+        assert.match(src, /hasTruncatedData/)
+        assert.match(src, /VALID_CLINIC_STATUS_FILTERS/)
+        assert.doesNotMatch(src, /generateCSVContent\(/)
+        assert.doesNotMatch(src, /csvContent/)
+        const auditFnStart = src.indexOf('export async function listAdminAuditAndHealth(')
+        assert.ok(auditFnStart !== -1)
+        const auditFnHead = src.slice(auditFnStart, auditFnStart + 1600)
+        const guardIdx = auditFnHead.indexOf("requirePlatformAdminAction('audit:read')")
+        const readinessIdx = auditFnHead.indexOf('getPlatformEnvReadiness(')
+        assert.ok(guardIdx !== -1 && readinessIdx !== -1 && guardIdx < readinessIdx, 'Env readiness check must run after audit:read guard')
+        const doctorEmailsFnStart = src.indexOf('async function fetchDoctorEmailsById(')
+        const doctorEmailsFnEnd = src.indexOf('export async function listAdminClinics(')
+        assert.match(src.slice(doctorEmailsFnStart, doctorEmailsFnEnd), /continue/)
+        assert.doesNotMatch(src.slice(doctorEmailsFnStart, doctorEmailsFnEnd), /\bbreak\b/)
     })
 
     it('should log aggregate cron_runs metrics and driftedSubscriptionsCount without PHI in cron route', () => {
@@ -168,6 +210,8 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(src, /job_name:\s*CRON_JOB_NAME/)
         assert.match(src, /duration_ms:/)
         assert.match(src, /driftedSubscriptionsCount/)
+        assert.match(src, /cron_drifted_subscriptions_count_failed/)
+        assert.match(src, /Promise<number \| null>/)
         assert.match(src, /recallsMarked/)
         assert.match(src, /appointmentsFound/)
         assert.match(src, /dispatched/)
@@ -191,9 +235,16 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(overview, /hasMultipleMrrCurrencies|hasMultipleRevCurrencies/)
         assert.match(overview, /statusDriftCount > 0/)
         assert.match(overview, /href="\/admin\/audit"/)
-        assert.match(overview, /stuckClinicsCount/)
+        assert.match(overview, /stuckClinicsCount === null/)
+        assert.match(overview, /Onboarding radar unavailable/)
         assert.match(overview, /href="\/admin\/renewals"/)
         assert.match(overview, /Last Reminder Cron Run/)
+
+        const auditPage = readRepoFile('src/app/admin/(console)/audit/page.tsx')
+        assert.match(auditPage, /requirePlatformAdminPage\(\)/)
+        assert.match(auditPage, /resolveAdminRolePermission\(admin\.role,\s*'audit:read'\)/)
+        assert.match(auditPage, /canReconcile=\{/)
+        assert.match(auditPage, /resolveAdminRolePermission\(admin\.role,\s*'clinics:manage'\)/)
 
         const clinicsClient = readRepoFile('src/components/admin/ClinicsAdminClient.tsx')
         assert.match(clinicsClient, /href=\{`\/admin\/clinics\/\$\{clinic\.id\}`\}/)
@@ -201,6 +252,7 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(clinicsClient, /Previous/)
         assert.match(clinicsClient, /Next/)
         assert.match(clinicsClient, /Page \{data\.page\} of \{data\.totalPages\}/)
+        assert.match(clinicsClient, /data\.hasTruncatedData/)
         assert.doesNotMatch(clinicsClient, /process\.env\.|SUPABASE_SERVICE_ROLE_KEY|LICENSE_SIGNING_PRIVATE_KEY_PEM/)
 
         const auditClient = readRepoFile('src/components/admin/AuditHealthClient.tsx')
@@ -208,6 +260,16 @@ describe('Task 2 security, RBAC, cron, and UI contracts', () => {
         assert.match(auditClient, /Database Ping/)
         assert.match(auditClient, /ECDSA Key Pair/)
         assert.match(auditClient, /reconcileDriftedSubscriptionStatuses/)
+        assert.match(auditClient, /canReconcile/)
+        assert.match(auditClient, /dark:bg-teal-600/)
+        assert.match(auditClient, /Drift check unavailable/)
+        assert.match(auditClient, /auditSearchTruncated/)
+        assert.match(auditClient, /metrics\.dispatched/)
+        assert.match(auditClient, /metrics\.failedChunks/)
+        assert.match(auditClient, /metrics\.subUpdateFailedChunks/)
+        assert.match(auditClient, /aria-label="Search audit logs"/)
+        assert.match(auditClient, /aria-label="Filter by audit action"/)
+        assert.match(auditClient, /aria-label="Filter by resource type"/)
         assert.match(auditClient, /Cron Run History/)
         assert.match(auditClient, /exportAdminAuditCsv/)
         assert.match(auditClient, /exportToCSV\(/)

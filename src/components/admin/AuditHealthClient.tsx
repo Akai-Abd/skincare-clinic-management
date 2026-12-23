@@ -44,6 +44,7 @@ import {
 
 interface AuditHealthClientProps {
     initialData: AdminAuditAndHealthData
+    canReconcile?: boolean
     initialError?: string | null
 }
 
@@ -88,12 +89,17 @@ function formatCronMetricsSummary(metrics: Record<string, number | string | bool
     const parts: string[] = []
     if (typeof metrics.recallsMarked === 'number') parts.push(`recalls: ${metrics.recallsMarked}`)
     if (typeof metrics.appointmentsFound === 'number') parts.push(`appts: ${metrics.appointmentsFound}`)
+    if (typeof metrics.dispatched === 'number') parts.push(`dispatched: ${metrics.dispatched}`)
     if (typeof metrics.expiringSubscriptionsFound === 'number') parts.push(`expiring: ${metrics.expiringSubscriptionsFound}`)
     if (typeof metrics.driftedSubscriptionsCount === 'number') parts.push(`drifted: ${metrics.driftedSubscriptionsCount}`)
+    if (typeof metrics.failedChunks === 'number' && metrics.failedChunks > 0) parts.push(`failedChunks: ${metrics.failedChunks}`)
+    if (typeof metrics.subUpdateFailedChunks === 'number' && metrics.subUpdateFailedChunks > 0) {
+        parts.push(`subFailed: ${metrics.subUpdateFailedChunks}`)
+    }
     return parts.length > 0 ? parts.join(' · ') : '—'
 }
 
-export function AuditHealthClient({ initialData, initialError }: AuditHealthClientProps) {
+export function AuditHealthClient({ initialData, canReconcile = false, initialError }: AuditHealthClientProps) {
     const [data, setData] = useState<AdminAuditAndHealthData>(initialData)
     const [error, setError] = useState<string | null>(initialError ?? null)
 
@@ -169,14 +175,15 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                 toast.error(res.error)
                 return
             }
-            const { updatedCount, toGraceCount, toExpiredCount, failedCount } = res.data
+            const { updatedCount, toGraceCount, toExpiredCount, failedCount, hasTruncatedData } = res.data
+            const suffix = hasTruncatedData ? ' More drifted rows remain — re-run reconciliation.' : ''
             if (failedCount > 0) {
                 toast.warning(
-                    `Reconciled ${updatedCount} subscription(s) (${toGraceCount} grace, ${toExpiredCount} expired); ${failedCount} failed.`,
+                    `Reconciled ${updatedCount} subscription(s) (${toGraceCount} grace, ${toExpiredCount} expired); ${failedCount} failed.${suffix}`,
                 )
             } else {
                 toast.success(
-                    `Reconciled ${updatedCount} subscription(s) (${toGraceCount} grace, ${toExpiredCount} expired).`,
+                    `Reconciled ${updatedCount} subscription(s) (${toGraceCount} grace, ${toExpiredCount} expired).${suffix}`,
                 )
             }
             loadPage(data.page)
@@ -298,20 +305,32 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                                     Drifted Subscriptions
                                 </div>
                                 <div className="mt-1 text-xs text-muted-foreground">
-                                    {data.statusDriftCount} stored status{data.statusDriftCount === 1 ? '' : 'es'} behind expiry
+                                    {data.statusDriftCount === null
+                                        ? 'Drift check unavailable'
+                                        : `${data.statusDriftCount} stored status${data.statusDriftCount === 1 ? '' : 'es'} behind expiry`}
                                 </div>
                             </div>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={data.statusDriftCount > 0 ? 'default' : 'outline'}
-                                disabled={isReconciling || !data.dbConnected || data.statusDriftCount === 0}
-                                onClick={handleReconcile}
-                                className={data.statusDriftCount > 0 ? 'bg-teal-700 text-white hover:bg-teal-800' : ''}
-                            >
-                                {isReconciling && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                                Reconcile
-                            </Button>
+                            {canReconcile ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={data.statusDriftCount !== null && data.statusDriftCount > 0 ? 'default' : 'outline'}
+                                    disabled={isReconciling || !data.dbConnected || data.statusDriftCount === null || data.statusDriftCount === 0}
+                                    onClick={handleReconcile}
+                                    className={
+                                        data.statusDriftCount !== null && data.statusDriftCount > 0
+                                            ? 'bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500'
+                                            : ''
+                                    }
+                                >
+                                    {isReconciling && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                                    Reconcile
+                                </Button>
+                            ) : (
+                                <Badge variant="outline" className="shrink-0 border-border bg-muted text-muted-foreground">
+                                    View only
+                                </Badge>
+                            )}
                         </div>
                     </div>
 
@@ -440,11 +459,12 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search clinic, actor, summary..."
+                                aria-label="Search audit logs"
                                 className="pl-9"
                             />
                         </div>
                         <Select value={actionFilter} onValueChange={setActionFilter}>
-                            <SelectTrigger>
+                            <SelectTrigger aria-label="Filter by audit action">
                                 <SelectValue placeholder="All actions" />
                             </SelectTrigger>
                             <SelectContent>
@@ -460,6 +480,7 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                             value={resourceType}
                             onChange={(e) => setResourceType(e.target.value)}
                             placeholder="Resource type"
+                            aria-label="Filter by resource type"
                         />
                         <Input
                             type="date"
@@ -482,6 +503,12 @@ export function AuditHealthClient({ initialData, initialError }: AuditHealthClie
                             </Button>
                         </div>
                     </form>
+
+                    {data.auditSearchTruncated && (
+                        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-200">
+                            Search scanned the most recent matching window only. Narrow the date range, action, or resource type for complete results.
+                        </div>
+                    )}
 
                     <div className="overflow-x-auto">
                         {data.auditLogs.length === 0 ? (

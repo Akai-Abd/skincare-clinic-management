@@ -41,8 +41,18 @@ export async function fetchAllRows<T>(
     }>,
     options?: FetchAllRowsOptions,
 ): Promise<FetchAllRowsResult<T>> {
-    const pageSize = Math.max(1, Math.min(Math.trunc(options?.pageSize ?? 500), 1000))
-    const maxRows = Math.max(1, Math.trunc(options?.maxRows ?? 10_000))
+    const rawPageSize = options?.pageSize
+    const safePageSize =
+        typeof rawPageSize === 'number' && Number.isFinite(rawPageSize) && rawPageSize > 0
+            ? Math.trunc(rawPageSize)
+            : 500
+    const rawMaxRows = options?.maxRows
+    const safeMaxRows =
+        typeof rawMaxRows === 'number' && Number.isFinite(rawMaxRows) && rawMaxRows > 0
+            ? Math.trunc(rawMaxRows)
+            : 10_000
+    const pageSize = Math.max(1, Math.min(safePageSize, 1000))
+    const maxRows = Math.max(1, safeMaxRows)
     const rows: T[] = []
     let from = 0
     let truncated = false
@@ -73,7 +83,16 @@ export async function fetchAllRows<T>(
         if (rows.length >= maxRows) {
             // Check whether at least one row exists beyond the cap before flagging truncation.
             const { data: probe, error: probeError } = await fetchPage(rows.length, rows.length)
-            if (!probeError && (probe?.length ?? 0) > 0) {
+            if (probeError) {
+                console.warn(
+                    JSON.stringify({
+                        level: 'warn',
+                        event: 'fetch_all_rows_probe_failed',
+                        code: probeError.code ?? null,
+                    }),
+                )
+                truncated = true
+            } else if ((probe?.length ?? 0) > 0) {
                 truncated = true
             }
             break
