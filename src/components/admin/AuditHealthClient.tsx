@@ -236,7 +236,7 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                             Real-time database latency, ECDSA key-pair match, subscription drift reconciliation, and cron history.
                         </CardDescription>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => loadPage(data.page)} disabled={isPending}>
+                    <Button variant="outline" size="sm" onClick={() => loadPage(data.page)} disabled={isPending} className="w-full shrink-0 sm:w-auto">
                         <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isPending ? 'animate-spin' : ''}`} aria-hidden="true" />
                         Refresh
                     </Button>
@@ -299,10 +299,10 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                             </Badge>
                         </div>
 
-                        <div className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 p-3">
+                        <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                             <div className="min-w-0">
                                 <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                                    <Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                                    <Activity className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     Drifted Subscriptions
                                 </div>
                                 <div className="mt-1 text-xs text-muted-foreground">
@@ -320,15 +320,15 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                                     onClick={handleReconcile}
                                     className={
                                         data.statusDriftCount !== null && data.statusDriftCount > 0
-                                            ? 'bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500'
-                                            : ''
+                                            ? 'w-full shrink-0 bg-teal-700 text-white hover:bg-teal-800 sm:w-auto dark:bg-teal-600 dark:hover:bg-teal-500'
+                                            : 'w-full shrink-0 sm:w-auto'
                                     }
                                 >
                                     {isReconciling && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
                                     Reconcile
                                 </Button>
                             ) : (
-                                <Badge variant="outline" className="shrink-0 border-border bg-muted text-muted-foreground">
+                                <Badge variant="outline" className="w-fit shrink-0 border-border bg-muted text-muted-foreground">
                                     View only
                                 </Badge>
                             )}
@@ -337,13 +337,40 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
 
                     <div className="space-y-2">
                         <div className="text-sm font-medium text-foreground">Cron Run History</div>
-                        <div className="overflow-x-auto rounded-lg border border-border">
-                            {data.recentCronRuns.length === 0 ? (
+                        {data.recentCronRuns.length === 0 ? (
+                            <div className="rounded-lg border border-border">
                                 <p className="py-6 text-center text-sm text-muted-foreground">
                                     No cron runs recorded yet (migration 20261244 enables run logging).
                                 </p>
-                            ) : (
-                                <Table>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="space-y-2.5 md:hidden">
+                                    {data.recentCronRuns.map((run) => (
+                                        <div key={run.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <span className="break-all font-mono font-medium text-foreground">{run.jobName}</span>
+                                                <Badge variant="outline" className={`shrink-0 ${CRON_STATUS_CLASS[run.status]}`}>
+                                                    {run.status.replace(/_/g, ' ')}
+                                                </Badge>
+                                            </div>
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+                                                <span>{formatDateTime(run.startedAt)}</span>
+                                                <span className="tabular-nums">{run.durationMs !== null ? `${run.durationMs} ms` : '—'}</span>
+                                            </div>
+                                            <div className="break-words font-mono text-[11px] text-muted-foreground">
+                                                {formatCronMetricsSummary(run.metrics)}
+                                            </div>
+                                            {run.errorSummary && (
+                                                <div className="break-words font-mono text-[11px] text-red-700 dark:text-red-400">
+                                                    {run.errorSummary}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="hidden overflow-x-auto rounded-lg border border-border md:block">
+                                    <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Job</TableHead>
@@ -379,8 +406,9 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                                         ))}
                                     </TableBody>
                                 </Table>
-                            )}
-                        </div>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </CardContent>
             </Card>
@@ -441,6 +469,7 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                         type="button"
                         variant="outline"
                         size="sm"
+                        className="w-full shrink-0 sm:w-auto"
                         disabled={isExporting || !data.dbConnected}
                         onClick={handleExportCsv}
                     >
@@ -453,8 +482,8 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                     </Button>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <form onSubmit={handleApplyFilters} className="grid gap-3 md:grid-cols-6">
-                        <div className="relative md:col-span-2">
+                    <form onSubmit={handleApplyFilters} className="grid gap-3 sm:grid-cols-2 md:grid-cols-6">
+                        <div className="relative sm:col-span-2 md:col-span-2">
                             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                             <Input
                                 value={search}
@@ -465,7 +494,7 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                             />
                         </div>
                         <Select value={actionFilter} onValueChange={setActionFilter}>
-                            <SelectTrigger aria-label="Filter by audit action">
+                            <SelectTrigger aria-label="Filter by audit action" className="w-full">
                                 <SelectValue placeholder="All actions" />
                             </SelectTrigger>
                             <SelectContent>
@@ -495,11 +524,11 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                             aria-label="Date to"
                             onChange={(e) => setDateTo(e.target.value)}
                         />
-                        <div className="flex gap-2 md:col-span-6">
-                            <Button type="submit" size="sm" variant="outline" disabled={isPending}>
+                        <div className="flex gap-2 sm:col-span-2 md:col-span-6">
+                            <Button type="submit" size="sm" variant="outline" disabled={isPending} className="flex-1 sm:flex-initial">
                                 Apply Filters
                             </Button>
-                            <Button type="button" size="sm" variant="ghost" disabled={isPending} onClick={handleResetFilters}>
+                            <Button type="button" size="sm" variant="ghost" disabled={isPending} onClick={handleResetFilters} className="flex-1 sm:flex-initial">
                                 Reset
                             </Button>
                         </div>
@@ -517,13 +546,40 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                         </div>
                     )}
 
-                    <div className="overflow-x-auto">
-                        {data.auditLogs.length === 0 ? (
-                            <p className="py-10 text-center text-sm text-muted-foreground">
-                                No audit entries match the current filters.
-                            </p>
-                        ) : (
-                            <Table>
+                    {data.auditLogs.length === 0 ? (
+                        <p className="py-10 text-center text-sm text-muted-foreground">
+                            No audit entries match the current filters.
+                        </p>
+                    ) : (
+                        <>
+                            <div className="space-y-2.5 md:hidden">
+                                {data.auditLogs.map((entry) => (
+                                    <div key={entry.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="font-medium text-foreground">
+                                                {entry.action}{' '}
+                                                <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                                    {entry.resourceType}
+                                                </span>
+                                            </div>
+                                            <span className="text-[11px] text-muted-foreground">
+                                                {formatDateTime(entry.createdAt)}
+                                            </span>
+                                        </div>
+                                        <div className="break-all text-foreground">
+                                            {entry.clinicName ?? 'Platform'}{' '}
+                                            <span className="text-muted-foreground">
+                                                · {formatAuditActorLabel(entry.actorEmail, entry.hasActorUser)}
+                                            </span>
+                                        </div>
+                                        <div className="break-words font-mono text-[11px] text-muted-foreground">
+                                            {entry.metadataSummary}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto md:block">
+                                <Table>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Time (IST)</TableHead>
@@ -553,36 +609,41 @@ export function AuditHealthClient({ initialData, canReconcile = false, initialEr
                                     ))}
                                 </TableBody>
                             </Table>
-                        )}
-                    </div>
+                            </div>
+                        </>
+                    )}
 
                     <div className="flex flex-col gap-3 border-t border-border pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             Showing {startRow}–{endRow} of {data.totalCount} event{data.totalCount === 1 ? '' : 's'}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-1.5 sm:justify-end sm:gap-2">
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                className="px-2.5 sm:px-3"
                                 disabled={isPending || data.page <= 1}
                                 onClick={() => loadPage(data.page - 1)}
                             >
-                                <ChevronLeft className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                                Previous
+                                <ChevronLeft className="mr-0.5 h-3.5 w-3.5 sm:mr-1" aria-hidden="true" />
+                                <span className="min-[420px]:hidden">Prev</span>
+                                <span className="hidden min-[420px]:inline">Previous</span>
                             </Button>
-                            <span className="min-w-[84px] text-center font-medium text-foreground">
-                                Page {data.page} of {data.totalPages}
+                            <span className="whitespace-nowrap px-1 text-center font-medium text-foreground min-[420px]:min-w-[84px]">
+                                <span className="min-[420px]:hidden">{data.page} / {data.totalPages}</span>
+                                <span className="hidden min-[420px]:inline">Page {data.page} of {data.totalPages}</span>
                             </span>
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                className="px-2.5 sm:px-3"
                                 disabled={isPending || data.page >= data.totalPages}
                                 onClick={() => loadPage(data.page + 1)}
                             >
                                 Next
-                                <ChevronRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
+                                <ChevronRight className="ml-0.5 h-3.5 w-3.5 sm:ml-1" aria-hidden="true" />
                             </Button>
                         </div>
                     </div>

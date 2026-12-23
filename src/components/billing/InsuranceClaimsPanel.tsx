@@ -280,44 +280,107 @@ export function InsuranceClaimsPanel({
                             {loadError}
                         </div>
                     )}
-                    <div className="rounded-md border overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Patient</TableHead>
-                                    <TableHead>Insurer</TableHead>
-                                    <TableHead>Invoice</TableHead>
-                                    <TableHead>Claimed</TableHead>
-                                    <TableHead>Approved</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Submitted</TableHead>
-                                    {canWriteBilling && (
-                                        <TableHead className="text-right">Actions</TableHead>
-                                    )}
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loadError ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={canWriteBilling ? 8 : 7}
-                                            className="h-20 text-center text-destructive"
+                    {loadError ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-destructive">
+                            Unable to display insurance claims. Please refresh the page.
+                        </div>
+                    ) : claims.length === 0 ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-muted-foreground">
+                            No insurance claims found.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="space-y-3 md:hidden">
+                                {claims.map((claim) => {
+                                    const nextStatuses = CLAIM_STATUS_TRANSITIONS[claim.status] ?? []
+                                    return (
+                                        <div
+                                            key={claim.id}
+                                            className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5 text-xs"
                                         >
-                                            Unable to display insurance claims. Please refresh the
-                                            page.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : claims.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={canWriteBilling ? 8 : 7}
-                                            className="h-20 text-center text-muted-foreground"
-                                        >
-                                            No insurance claims found.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    claims.map((claim) => {
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="break-words text-sm font-medium text-foreground">
+                                                        {claim.patient?.full_name || "Unknown Patient"}
+                                                    </div>
+                                                    <div className="break-words text-muted-foreground">
+                                                        {claim.insurer_name}
+                                                    </div>
+                                                </div>
+                                                <Badge
+                                                    variant={getClaimBadgeVariant(claim.status)}
+                                                    className="shrink-0"
+                                                >
+                                                    {CLAIM_STATUS_LABELS[claim.status]}
+                                                </Badge>
+                                            </div>
+                                            {(claim.policy_number || claim.claim_reference || claim.invoice?.invoice_number) && (
+                                                <div className="break-all font-mono text-[11px] text-muted-foreground">
+                                                    {[
+                                                        claim.invoice?.invoice_number,
+                                                        claim.policy_number,
+                                                        claim.claim_reference,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(" · ")}
+                                                </div>
+                                            )}
+                                            <div className="grid grid-cols-3 gap-2 tabular-nums">
+                                                <div>
+                                                    <div className="text-[11px] text-muted-foreground">Claimed</div>
+                                                    <div className="font-medium text-foreground">
+                                                        {formatCurrency(Number(claim.claimed_amount) || 0, currency, locale)}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-[11px] text-muted-foreground">Approved</div>
+                                                    <div className="font-medium text-foreground">
+                                                        {formatCurrency(Number(claim.approved_amount ?? 0), currency, locale)}
+                                                    </div>
+                                                </div>
+                                                <div className="text-right">
+                                                    <div className="text-[11px] text-muted-foreground">Submitted</div>
+                                                    <div className="text-foreground">{formatDate(claim.submitted_at)}</div>
+                                                </div>
+                                            </div>
+                                            {canWriteBilling && nextStatuses.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                                    {nextStatuses.map((next) => (
+                                                        <Button
+                                                            key={next}
+                                                            type="button"
+                                                            variant={next === "rejected" ? "outline" : "secondary"}
+                                                            size="sm"
+                                                            className="flex-1"
+                                                            onClick={() => openTransitionDialog(claim, next)}
+                                                        >
+                                                            {CLAIM_STATUS_LABELS[next]}
+                                                        </Button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                            <div className="hidden overflow-x-auto rounded-md border md:block">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Patient</TableHead>
+                                            <TableHead>Insurer</TableHead>
+                                            <TableHead>Invoice</TableHead>
+                                            <TableHead>Claimed</TableHead>
+                                            <TableHead>Approved</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            <TableHead>Submitted</TableHead>
+                                            {canWriteBilling && (
+                                                <TableHead className="text-right">Actions</TableHead>
+                                            )}
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {claims.map((claim) => {
                                         const nextStatuses =
                                             CLAIM_STATUS_TRANSITIONS[claim.status] ?? []
                                         return (
@@ -400,11 +463,12 @@ export function InsuranceClaimsPanel({
                                                 )}
                                             </TableRow>
                                         )
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                    })}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
 

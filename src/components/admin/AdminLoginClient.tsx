@@ -82,7 +82,7 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
     }
 
     return (
-        <div className="relative flex min-h-screen flex-col items-center justify-center overflow-x-hidden bg-slate-950 px-4 py-10">
+        <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-x-hidden bg-slate-950 px-4 py-8 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-teal-900/35 via-slate-950 to-slate-950" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_bottom_left,_var(--tw-gradient-stops))] from-slate-800/40 via-transparent to-transparent" />
 
@@ -96,7 +96,7 @@ export function AdminLoginClient({ nextPath }: AdminLoginClientProps) {
                 </Link>
             </div>
 
-            <Card className="relative z-10 w-full max-w-md border-slate-800 bg-slate-900/85 text-slate-100 shadow-2xl backdrop-blur-xl">
+            <Card className="relative z-10 w-full max-w-md gap-4 border-slate-800 bg-slate-900/85 py-5 text-slate-100 shadow-2xl backdrop-blur-xl sm:gap-6 sm:py-6">
                 <CardHeader className="space-y-2 text-center">
                     <div className="mx-auto mb-1 flex h-12 w-12 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-500/15 text-teal-300">
                         <ShieldCheck className="h-6 w-6" aria-hidden="true" />

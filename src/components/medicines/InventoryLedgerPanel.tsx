@@ -251,39 +251,71 @@ export function InventoryLedgerPanel({
                         </Select>
                     </div>
 
-                    <div className="rounded-md border overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Date</TableHead>
-                                    <TableHead>Medicine</TableHead>
-                                    <TableHead>Type</TableHead>
-                                    <TableHead className="text-right">Qty Delta</TableHead>
-                                    <TableHead>Batch</TableHead>
-                                    <TableHead>Reason</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loadError ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-24 text-center text-sm text-destructive"
-                                        >
-                                            Unable to display inventory movements. Please refresh the page.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : filteredMovements.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-24 text-center text-sm text-muted-foreground"
-                                        >
-                                            No inventory movements recorded yet.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    filteredMovements.map((entry) => {
+                    {loadError ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-destructive">
+                            Unable to display inventory movements. Please refresh the page.
+                        </div>
+                    ) : filteredMovements.length === 0 ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-muted-foreground">
+                            No inventory movements recorded yet.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="space-y-2.5 md:hidden">
+                                {filteredMovements.map((entry) => {
+                                    const medName =
+                                        entry.medicine?.name ||
+                                        medicineNameById.get(entry.medicine_id) ||
+                                        "Unknown Medicine"
+                                    const isPositive = entry.quantity_delta > 0
+                                    return (
+                                        <div key={entry.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="break-words text-sm font-medium text-foreground">{medName}</div>
+                                                    <div className="text-[11px] text-muted-foreground">{formatDateTime(entry.created_at)}</div>
+                                                </div>
+                                                <span
+                                                    className={`shrink-0 font-mono text-sm font-semibold ${
+                                                        isPositive
+                                                            ? "text-emerald-600 dark:text-emerald-400"
+                                                            : "text-destructive"
+                                                    }`}
+                                                >
+                                                    {isPositive ? `+${entry.quantity_delta}` : String(entry.quantity_delta)}
+                                                </span>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <Badge variant={getMovementBadgeVariant(entry.movement_type)}>
+                                                    {MOVEMENT_LABELS[entry.movement_type] ?? entry.movement_type}
+                                                </Badge>
+                                                {entry.batch_number && (
+                                                    <span className="font-mono text-[11px] text-muted-foreground">
+                                                        Batch: {entry.batch_number}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {entry.reason && (
+                                                <div className="break-words text-muted-foreground">{entry.reason}</div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                            <div className="hidden overflow-x-auto rounded-md border md:block">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Date</TableHead>
+                                            <TableHead>Medicine</TableHead>
+                                            <TableHead>Type</TableHead>
+                                            <TableHead className="text-right">Qty Delta</TableHead>
+                                            <TableHead>Batch</TableHead>
+                                            <TableHead>Reason</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {filteredMovements.map((entry) => {
                                         const medName =
                                             entry.medicine?.name ||
                                             medicineNameById.get(entry.medicine_id) ||
@@ -321,11 +353,12 @@ export function InventoryLedgerPanel({
                                                 </TableCell>
                                             </TableRow>
                                         )
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                    })}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
 
@@ -345,7 +378,7 @@ export function InventoryLedgerPanel({
                                 value={selectedMedicineId}
                                 onValueChange={setSelectedMedicineId}
                             >
-                                <SelectTrigger id="ledger-medicine">
+                                <SelectTrigger id="ledger-medicine" className="w-full">
                                     <SelectValue placeholder="Select medicine" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -367,7 +400,7 @@ export function InventoryLedgerPanel({
                                         setMovementType(value as InventoryMovementType)
                                     }
                                 >
-                                    <SelectTrigger id="ledger-type">
+                                    <SelectTrigger id="ledger-type" className="w-full">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>

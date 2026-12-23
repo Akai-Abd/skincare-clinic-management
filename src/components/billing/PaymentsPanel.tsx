@@ -235,40 +235,77 @@ export function PaymentsPanel({
                             {loadError}
                         </div>
                     )}
-                    <div className="rounded-md border overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Date</TableHead>
-                                    <TableHead>Type</TableHead>
-                                    <TableHead>Method</TableHead>
-                                    <TableHead>Reference</TableHead>
-                                    <TableHead>Notes</TableHead>
-                                    <TableHead className="text-right">Amount</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loadError ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-20 text-center text-destructive"
-                                        >
-                                            Unable to display payment history. Please refresh the
-                                            page before recording a payment.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : initialPayments.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={6}
-                                            className="h-20 text-center text-muted-foreground"
-                                        >
-                                            No payments recorded yet.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    initialPayments.map((payment) => (
+                    {loadError ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-destructive">
+                            Unable to display payment history. Please refresh the page before recording a payment.
+                        </div>
+                    ) : initialPayments.length === 0 ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-muted-foreground">
+                            No payments recorded yet.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="space-y-2.5 md:hidden">
+                                {initialPayments.map((payment) => (
+                                    <div
+                                        key={payment.id}
+                                        className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <Badge
+                                                    variant={payment.is_refund ? "destructive" : "secondary"}
+                                                >
+                                                    {payment.is_refund ? "Refund" : "Payment"}
+                                                </Badge>
+                                                <span className="font-medium text-foreground">
+                                                    {formatMethodLabel(payment.method)}
+                                                </span>
+                                            </div>
+                                            <span
+                                                className={`shrink-0 text-sm font-semibold tabular-nums ${
+                                                    payment.is_refund
+                                                        ? "text-destructive"
+                                                        : "text-emerald-600 dark:text-emerald-400"
+                                                }`}
+                                            >
+                                                {formatCurrency(
+                                                    Number(payment.amount) || 0,
+                                                    payment.currency || currency,
+                                                    locale
+                                                )}
+                                            </span>
+                                        </div>
+                                        <div className="text-[11px] text-muted-foreground">
+                                            {formatDateTime(payment.paid_at)}
+                                        </div>
+                                        {payment.reference && (
+                                            <div className="break-all font-mono text-[11px] text-muted-foreground">
+                                                Ref: {payment.reference}
+                                            </div>
+                                        )}
+                                        {payment.notes && (
+                                            <div className="break-words text-muted-foreground">
+                                                {payment.notes}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto rounded-md border md:block">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Date</TableHead>
+                                            <TableHead>Type</TableHead>
+                                            <TableHead>Method</TableHead>
+                                            <TableHead>Reference</TableHead>
+                                            <TableHead>Notes</TableHead>
+                                            <TableHead className="text-right">Amount</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {initialPayments.map((payment) => (
                                         <TableRow key={payment.id}>
                                             <TableCell className="whitespace-nowrap">
                                                 {formatDateTime(payment.paid_at)}
@@ -303,11 +340,12 @@ export function PaymentsPanel({
                                                 )}
                                             </TableCell>
                                         </TableRow>
-                                    ))
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                    ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
 

@@ -260,8 +260,44 @@ export function PackagesPanel({
                             No treatment packages created yet.
                         </p>
                     ) : (
-                        <div className="rounded-md border overflow-x-auto">
-                            <Table>
+                        <>
+                            <div className="space-y-2.5 md:hidden">
+                                {packages.map((pkg) => (
+                                    <div key={pkg.id} className="space-y-2 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="break-words text-sm font-medium text-foreground">{pkg.name}</div>
+                                                {pkg.description && (
+                                                    <div className="break-words text-muted-foreground">{pkg.description}</div>
+                                                )}
+                                            </div>
+                                            <Badge variant={pkg.is_active ? "default" : "secondary"} className="shrink-0">
+                                                {pkg.is_active ? "Active" : "Inactive"}
+                                            </Badge>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2 tabular-nums">
+                                            <div>
+                                                <div className="text-[11px] text-muted-foreground">Sessions</div>
+                                                <div className="font-medium text-foreground">{pkg.total_sessions}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] text-muted-foreground">Price</div>
+                                                <div className="font-medium text-foreground">
+                                                    {formatCurrency(Number(pkg.price) || 0, currency, locale)}
+                                                </div>
+                                            </div>
+                                            <div className="text-right">
+                                                <div className="text-[11px] text-muted-foreground">Validity</div>
+                                                <div className="text-foreground">
+                                                    {pkg.validity_days ? `${pkg.validity_days}d` : "No expiry"}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto rounded-md border md:block">
+                                <Table>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Name</TableHead>
@@ -306,7 +342,8 @@ export function PackagesPanel({
                                     ))}
                                 </TableBody>
                             </Table>
-                        </div>
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -345,43 +382,113 @@ export function PackagesPanel({
                             {assignmentsLoadError}
                         </div>
                     )}
-                    <div className="rounded-md border overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Patient</TableHead>
-                                    <TableHead>Package</TableHead>
-                                    <TableHead>Sessions</TableHead>
-                                    <TableHead>Paid</TableHead>
-                                    <TableHead>Expires</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    {canWriteBilling && (
-                                        <TableHead className="text-right">Actions</TableHead>
-                                    )}
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {assignmentsLoadError ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={canWriteBilling ? 7 : 6}
-                                            className="h-20 text-center text-destructive"
-                                        >
-                                            Unable to display assigned packages. Please refresh the
-                                            page.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : patientPackages.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={canWriteBilling ? 7 : 6}
-                                            className="h-20 text-center text-muted-foreground"
-                                        >
-                                            No packages assigned to patients yet.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    patientPackages.map((item) => {
+                    {assignmentsLoadError ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-destructive">
+                            Unable to display assigned packages. Please refresh the page.
+                        </div>
+                    ) : patientPackages.length === 0 ? (
+                        <div className="rounded-md border px-4 py-8 text-center text-sm text-muted-foreground">
+                            No packages assigned to patients yet.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="space-y-3 md:hidden">
+                                {patientPackages.map((item) => {
+                                    const remaining = Math.max(0, item.sessions_total - item.sessions_used)
+                                    const isBusy = updatingId === item.id
+                                    return (
+                                        <div key={item.id} className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5 text-xs">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="break-words text-sm font-medium text-foreground">
+                                                        {item.patient?.full_name || "Unknown Patient"}
+                                                    </div>
+                                                    <div className="break-words text-muted-foreground">
+                                                        {item.package?.name || "Package"}
+                                                    </div>
+                                                </div>
+                                                <Badge
+                                                    className="shrink-0"
+                                                    variant={
+                                                        item.status === "completed"
+                                                            ? "default"
+                                                            : item.status === "active"
+                                                              ? "secondary"
+                                                              : "outline"
+                                                    }
+                                                >
+                                                    {item.status}
+                                                </Badge>
+                                            </div>
+                                            <div className="grid grid-cols-3 gap-2 tabular-nums">
+                                                <div>
+                                                    <div className="text-[11px] text-muted-foreground">Sessions</div>
+                                                    <div className="font-medium text-foreground">
+                                                        {item.sessions_used}/{item.sessions_total} ({remaining})
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-[11px] text-muted-foreground">Paid</div>
+                                                    <div className="font-medium text-foreground">
+                                                        {formatCurrency(Number(item.amount_paid) || 0, currency, locale)}
+                                                    </div>
+                                                </div>
+                                                <div className="text-right">
+                                                    <div className="text-[11px] text-muted-foreground">Expires</div>
+                                                    <div className="text-foreground">{formatDate(item.expires_at)}</div>
+                                                </div>
+                                            </div>
+                                            {canWriteBilling && item.status === "active" && (
+                                                <div className="flex gap-2 pt-1">
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="flex-1"
+                                                        aria-label="Restore 1 session"
+                                                        disabled={isBusy || item.sessions_used <= 0}
+                                                        onClick={() => handleSessionDelta(item.id, -1)}
+                                                    >
+                                                        <Minus className="mr-1 h-3.5 w-3.5" />
+                                                        Restore 1
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        className="flex-1"
+                                                        disabled={isBusy || remaining <= 0}
+                                                        onClick={() => handleSessionDelta(item.id, 1)}
+                                                    >
+                                                        {isBusy ? (
+                                                            <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                                        ) : (
+                                                            <Plus className="mr-1 h-3.5 w-3.5" />
+                                                        )}
+                                                        Use 1
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                            <div className="hidden overflow-x-auto rounded-md border md:block">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Patient</TableHead>
+                                            <TableHead>Package</TableHead>
+                                            <TableHead>Sessions</TableHead>
+                                            <TableHead>Paid</TableHead>
+                                            <TableHead>Expires</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            {canWriteBilling && (
+                                                <TableHead className="text-right">Actions</TableHead>
+                                            )}
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {patientPackages.map((item) => {
                                         const remaining = Math.max(
                                             0,
                                             item.sessions_total - item.sessions_used
@@ -476,11 +583,12 @@ export function PackagesPanel({
                                                 )}
                                             </TableRow>
                                         )
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                    })}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
 

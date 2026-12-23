@@ -395,13 +395,13 @@ export function GovernanceSettingsClient({
 
     return (
         <Tabs defaultValue="roles" className="space-y-6">
-            <TabsList className="grid w-full max-w-md grid-cols-2">
-                <TabsTrigger value="roles" className="gap-2">
-                    <UserCog className="h-4 w-4" aria-hidden="true" />
+            <TabsList className="grid w-full grid-cols-2 sm:max-w-md">
+                <TabsTrigger value="roles" className="gap-1.5 px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm">
+                    <UserCog className="hidden h-4 w-4 min-[400px]:inline" aria-hidden="true" />
                     Admin Roles &amp; MFA
                 </TabsTrigger>
-                <TabsTrigger value="keys" className="gap-2">
-                    <KeyRound className="h-4 w-4" aria-hidden="true" />
+                <TabsTrigger value="keys" className="gap-1.5 px-2 text-xs sm:gap-2 sm:px-3 sm:text-sm">
+                    <KeyRound className="hidden h-4 w-4 min-[400px]:inline" aria-hidden="true" />
                     License Key Rotation
                 </TabsTrigger>
             </TabsList>
@@ -431,7 +431,7 @@ export function GovernanceSettingsClient({
                             )}
                             <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-sm font-semibold text-foreground">
+                                    <span className="break-all text-sm font-semibold text-foreground">
                                         Your session: {adminsOverview.currentOperator.email}
                                     </span>
                                     <Badge
@@ -467,6 +467,7 @@ export function GovernanceSettingsClient({
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="w-full shrink-0 sm:w-auto"
                             disabled={isPending}
                             onClick={refreshAdmins}
                             aria-label="Refresh operator roster"
@@ -501,7 +502,7 @@ export function GovernanceSettingsClient({
                 )}
 
                 {/* KPI summary row */}
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-3 sm:gap-4">
                     <Card>
                         <CardHeader className="pb-2">
                             <CardDescription>Env Bootstrap Super Admins</CardDescription>
@@ -550,6 +551,7 @@ export function GovernanceSettingsClient({
                         <Button
                             type="button"
                             size="sm"
+                            className="w-full shrink-0 sm:w-auto"
                             disabled={!adminsOverview.tableAvailable || isPending}
                             onClick={openCreateAdminDialog}
                         >
@@ -563,12 +565,85 @@ export function GovernanceSettingsClient({
                                 No DB-managed operators configured yet. Env-bootstrapped super admins retain full access.
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Email</TableHead>
-                                            <TableHead>Role</TableHead>
+                            <>
+                                <div className="space-y-3 md:hidden">
+                                    {adminsOverview.admins.map((row) => (
+                                        <div key={row.id} className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5 text-xs">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="break-all font-medium text-foreground">
+                                                        {row.email}
+                                                        {row.email === adminsOverview.currentOperator.email && (
+                                                            <span className="ml-1.5 text-muted-foreground">(you)</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="mt-1 flex flex-wrap gap-1.5">
+                                                        <Badge variant="outline" className={ROLE_BADGE_CLASSES[row.role]}>
+                                                            {ROLE_LABELS[row.role]}
+                                                        </Badge>
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={
+                                                                row.requireAal2
+                                                                    ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-200'
+                                                                    : 'text-muted-foreground'
+                                                            }
+                                                        >
+                                                            <Lock className="mr-1 h-3 w-3" aria-hidden="true" />
+                                                            {row.requireAal2 ? 'AAL2 Required' : 'Optional'}
+                                                        </Badge>
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={
+                                                                row.isActive
+                                                                    ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 dark:text-emerald-200'
+                                                                    : 'border-slate-500/30 bg-slate-500/10 text-muted-foreground'
+                                                            }
+                                                        >
+                                                            {row.isActive ? 'Active' : 'Inactive'}
+                                                        </Badge>
+                                                    </div>
+                                                </div>
+                                                <div className="flex shrink-0 items-center gap-1">
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-9 w-9 p-0"
+                                                        disabled={isPending}
+                                                        aria-label={`Edit operator ${row.email}`}
+                                                        onClick={() => openEditAdminDialog(row)}
+                                                    >
+                                                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-9 w-9 p-0 text-destructive hover:text-destructive"
+                                                        disabled={isPending}
+                                                        aria-label={`Remove operator ${row.email}`}
+                                                        onClick={() => setAdminToRemove(row)}
+                                                    >
+                                                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                                    </Button>
+                                                </div>
+                                            </div>
+                                            {row.notes && (
+                                                <p className="break-words text-muted-foreground">{row.notes}</p>
+                                            )}
+                                            <div className="text-[11px] text-muted-foreground">
+                                                Updated {formatDateTime(row.updatedAt)}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="hidden overflow-x-auto md:block">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Email</TableHead>
+                                                <TableHead>Role</TableHead>
                                             <TableHead>MFA Gate</TableHead>
                                             <TableHead>Status</TableHead>
                                             <TableHead>Notes</TableHead>
@@ -650,7 +725,8 @@ export function GovernanceSettingsClient({
                                         ))}
                                     </TableBody>
                                 </Table>
-                            </div>
+                                </div>
+                            </>
                         )}
                     </CardContent>
                 </Card>
@@ -659,15 +735,42 @@ export function GovernanceSettingsClient({
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2 text-base">
-                            <Shield className="h-4 w-4 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                            <Shield className="h-4 w-4 shrink-0 text-teal-600 dark:text-teal-300" aria-hidden="true" />
                             RBAC Permission Summary
                         </CardTitle>
                         <CardDescription>
                             Env-bootstrapped allowlist operators always resolve to Super Admin for bootstrap recovery.
                         </CardDescription>
                     </CardHeader>
-                    <CardContent className="overflow-x-auto">
-                        <Table>
+                    <CardContent>
+                        <div className="space-y-3 md:hidden">
+                            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
+                                <Badge variant="outline" className={ROLE_BADGE_CLASSES.super_admin}>
+                                    Super Admin
+                                </Badge>
+                                <p className="text-xs text-muted-foreground">
+                                    Full access including clinic offboarding, license revocation, governance/RBAC management, and ECDSA key rotation.
+                                </p>
+                            </div>
+                            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
+                                <Badge variant="outline" className={ROLE_BADGE_CLASSES.billing_desk}>
+                                    Billing Desk
+                                </Badge>
+                                <p className="text-xs text-muted-foreground">
+                                    Overview, clinics read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or clinic offboarding).
+                                </p>
+                            </div>
+                            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3">
+                                <Badge variant="outline" className={ROLE_BADGE_CLASSES.support}>
+                                    Support
+                                </Badge>
+                                <p className="text-xs text-muted-foreground">
+                                    Read-only access to overview, clinics, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="hidden overflow-x-auto md:block">
+                            <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Role</TableHead>
@@ -681,7 +784,7 @@ export function GovernanceSettingsClient({
                                             Super Admin
                                         </Badge>
                                     </TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">
+                                    <TableCell className="whitespace-normal text-xs text-muted-foreground">
                                         Full access including clinic offboarding, license revocation, governance/RBAC management, and ECDSA key rotation.
                                     </TableCell>
                                 </TableRow>
@@ -691,7 +794,7 @@ export function GovernanceSettingsClient({
                                             Billing Desk
                                         </Badge>
                                     </TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">
+                                    <TableCell className="whitespace-normal text-xs text-muted-foreground">
                                         Overview, clinics read, renewals, analytics, plans, coupons, UTR order approvals, manual license issuance, transfers, and GST tax invoices (no license revocation or clinic offboarding).
                                     </TableCell>
                                 </TableRow>
@@ -701,12 +804,13 @@ export function GovernanceSettingsClient({
                                             Support
                                         </Badge>
                                     </TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">
+                                    <TableCell className="whitespace-normal text-xs text-muted-foreground">
                                         Read-only access to overview, clinics, subscriptions &amp; licenses, GST tax invoices, renewals radar, and audit logs.
                                     </TableCell>
                                 </TableRow>
                             </TableBody>
                         </Table>
+                        </div>
                     </CardContent>
                 </Card>
             </TabsContent>
@@ -774,6 +878,7 @@ export function GovernanceSettingsClient({
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="w-full shrink-0 sm:w-auto"
                             disabled={isPending}
                             onClick={refreshKeys}
                             aria-label="Refresh license keyring"
@@ -808,7 +913,7 @@ export function GovernanceSettingsClient({
                 )}
 
                 {/* Key status counts */}
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-3 sm:gap-4">
                     <Card>
                         <CardHeader className="pb-2">
                             <CardDescription>Active Keys</CardDescription>
@@ -850,6 +955,7 @@ export function GovernanceSettingsClient({
                         <Button
                             type="button"
                             size="sm"
+                            className="w-full shrink-0 sm:w-auto"
                             disabled={!keysOverview.tableAvailable || isPending}
                             onClick={openRegisterKeyDialog}
                         >
@@ -863,12 +969,132 @@ export function GovernanceSettingsClient({
                                 No public keys registered in the DB yet. Verification currently falls back to the environment public key.
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Key ID</TableHead>
-                                            <TableHead>Label &amp; Env Match</TableHead>
+                            <>
+                                <div className="space-y-3 md:hidden">
+                                    {keysOverview.keys.map((keyRow) => (
+                                        <div key={keyRow.keyId} className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5 text-xs">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="break-all font-mono text-xs font-semibold text-foreground">
+                                                        {keyRow.keyId}
+                                                    </div>
+                                                    <div className="text-muted-foreground">{keyRow.label || '—'}</div>
+                                                </div>
+                                                <Badge
+                                                    variant="outline"
+                                                    className={`shrink-0 ${KEY_STATUS_BADGE_CLASSES[keyRow.status]}`}
+                                                >
+                                                    {keyRow.status}
+                                                </Badge>
+                                            </div>
+                                            {(keyRow.isCurrentlyEnvSigningKey || keyRow.isEnvFallbackKey) && (
+                                                <div className="flex flex-wrap gap-1">
+                                                    {keyRow.isCurrentlyEnvSigningKey && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-teal-500/40 bg-teal-500/12 text-[11px] text-teal-700 dark:text-teal-200"
+                                                        >
+                                                            Active Env Signing Key
+                                                        </Badge>
+                                                    )}
+                                                    {keyRow.isEnvFallbackKey && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="border-blue-500/30 bg-blue-500/10 text-[11px] text-blue-700 dark:text-blue-200"
+                                                        >
+                                                            Env Fallback Key
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                            )}
+                                            <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                                                <span title={keyRow.fingerprintSha256}>
+                                                    {formatFingerprintShort(keyRow.fingerprintSha256)}
+                                                </span>
+                                                {keyRow.fingerprintSha256 && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-7 w-7 p-0"
+                                                        aria-label={`Copy fingerprint for ${keyRow.keyId}`}
+                                                        onClick={() =>
+                                                            handleCopyFingerprint(
+                                                                keyRow.keyId,
+                                                                keyRow.fingerprintSha256,
+                                                            )
+                                                        }
+                                                    >
+                                                        {copiedKeyId === keyRow.keyId ? (
+                                                            <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                                                        ) : (
+                                                            <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                                        )}
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            <div className="text-[11px] text-muted-foreground">
+                                                <div>{formatDateTime(keyRow.createdAt)}</div>
+                                                {keyRow.retiredAt && (
+                                                    <div className="text-rose-600 dark:text-rose-300">
+                                                        Retired: {formatDateTime(keyRow.retiredAt)}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex flex-wrap gap-2 pt-1">
+                                                {keyRow.status === 'active' && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="w-full"
+                                                        disabled={isPending}
+                                                        onClick={() =>
+                                                            handleKeyStatusChange(keyRow.keyId, 'retiring')
+                                                        }
+                                                    >
+                                                        Mark Retiring
+                                                    </Button>
+                                                )}
+                                                {keyRow.status === 'retiring' && (
+                                                    <>
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="flex-1"
+                                                            disabled={isPending}
+                                                            onClick={() =>
+                                                                handleKeyStatusChange(keyRow.keyId, 'active')
+                                                            }
+                                                        >
+                                                            Restore Active
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="destructive"
+                                                            size="sm"
+                                                            className="flex-1"
+                                                            disabled={isPending}
+                                                            onClick={() => setKeyToRetire(keyRow)}
+                                                        >
+                                                            Retire Key
+                                                        </Button>
+                                                    </>
+                                                )}
+                                                {keyRow.status === 'retired' && (
+                                                    <span className="text-xs text-muted-foreground">Terminal</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="hidden overflow-x-auto md:block">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Key ID</TableHead>
+                                                <TableHead>Label &amp; Env Match</TableHead>
                                             <TableHead>Status</TableHead>
                                             <TableHead>SHA-256 Fingerprint</TableHead>
                                             <TableHead>Created / Retired</TableHead>
@@ -996,7 +1222,8 @@ export function GovernanceSettingsClient({
                                         ))}
                                     </TableBody>
                                 </Table>
-                            </div>
+                                </div>
+                            </>
                         )}
                     </CardContent>
                 </Card>
@@ -1014,6 +1241,7 @@ export function GovernanceSettingsClient({
                             type="button"
                             variant="outline"
                             size="sm"
+                            className="w-full shrink-0 sm:w-auto"
                             onClick={handleCopyChecklist}
                         >
                             {copiedChecklist ? (
@@ -1025,7 +1253,7 @@ export function GovernanceSettingsClient({
                         </Button>
                     </CardHeader>
                     <CardContent>
-                        <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed text-foreground">
+                        <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground sm:p-4 sm:text-xs">
                             {ROLLOVER_CHECKLIST}
                         </pre>
                     </CardContent>

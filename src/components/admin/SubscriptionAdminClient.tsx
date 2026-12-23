@@ -396,7 +396,7 @@ export function SubscriptionAdminClient({
                 </div>
             ) : null}
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <Card>
                     <CardHeader className="pb-2">
                         <CardDescription>Pending UTR Review</CardDescription>
@@ -459,7 +459,7 @@ export function SubscriptionAdminClient({
                         size="sm"
                         onClick={refreshQueue}
                         disabled={isRefreshing || isMutating}
-                        className="self-end sm:self-auto"
+                        className="w-full shrink-0 sm:w-auto"
                     >
                         <RefreshCw className={cn('mr-2 h-4 w-4', isRefreshing && 'animate-spin')} />
                         Refresh
@@ -496,8 +496,163 @@ export function SubscriptionAdminClient({
                                 })}
                             </div>
 
-                            <div className="overflow-x-auto rounded-md border">
-                                <Table>
+                            {filteredOrders.length === 0 ? (
+                                <div className="rounded-md border py-8 text-center text-sm text-muted-foreground">
+                                    No subscription orders match this filter.
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="space-y-3 md:hidden">
+                                        {filteredOrders.map((order) => {
+                                            const meta = ORDER_STATUS_META[order.status] ?? {
+                                                label: order.status,
+                                                className: 'border-border bg-muted text-muted-foreground',
+                                            }
+                                            const isApproving = isMutating && activeOrderId === order.id
+                                            return (
+                                                <div key={order.id} className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5 text-xs">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <div className="break-words text-sm font-medium text-foreground">
+                                                                {order.clinicName}
+                                                            </div>
+                                                            <div className="font-mono text-[11px] text-muted-foreground">
+                                                                {order.orderNumber}
+                                                                {order.clinicSlug ? ` · ${order.clinicSlug}` : ''}
+                                                            </div>
+                                                        </div>
+                                                        <Badge variant="outline" className={cn('shrink-0', meta.className)}>
+                                                            {meta.label}
+                                                        </Badge>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        <div>
+                                                            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Plan</div>
+                                                            <div className="text-foreground">{order.planName ?? order.planSlug ?? '—'}</div>
+                                                            {order.planDurationDays ? (
+                                                                <div className="text-[11px] text-muted-foreground">{order.planDurationDays} days</div>
+                                                            ) : null}
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Total</div>
+                                                            <div className="text-sm font-semibold tabular-nums text-foreground">
+                                                                {formatMoney(order.totalAmount, order.currency)}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    {order.utrNumber ? (
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleCopyText(order.utrNumber!, 'UTR')}
+                                                                className="inline-flex max-w-full items-center gap-1 break-all rounded bg-muted px-2 py-1 font-mono text-xs text-foreground hover:bg-accent"
+                                                                title="Copy UTR"
+                                                            >
+                                                                <span className="break-all">{order.utrNumber}</span>
+                                                                <Copy className="h-3 w-3 shrink-0 text-muted-foreground" />
+                                                            </button>
+                                                            {order.utrDuplicateCount > 0 ? (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className="border-amber-400 bg-amber-100 text-[10px] text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-200"
+                                                                >
+                                                                    <AlertTriangle className="mr-1 h-3 w-3" />
+                                                                    Duplicate UTR (+{order.utrDuplicateCount})
+                                                                </Badge>
+                                                            ) : null}
+                                                        </div>
+                                                    ) : null}
+                                                    <div className="text-[11px] text-muted-foreground">
+                                                        Submitted {formatDateTime(order.utrSubmittedAt ?? order.createdAt)}
+                                                    </div>
+                                                    {(order.status === 'rejected' || order.status === 'cancelled') && order.rejectionReason ? (
+                                                        <div className="break-words rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+                                                            {order.rejectionReason}
+                                                        </div>
+                                                    ) : null}
+                                                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            onClick={() => setDetailTarget(order)}
+                                                        >
+                                                            <Eye className="mr-1 h-3.5 w-3.5" />
+                                                            Details
+                                                        </Button>
+                                                        {order.status === 'utr_submitted' ? (
+                                                            <>
+                                                                {canApprove ? (
+                                                                    <>
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            className="flex-1"
+                                                                            onClick={() => handleApprove(order)}
+                                                                            disabled={isMutating}
+                                                                        >
+                                                                            {isApproving ? (
+                                                                                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                                                                            ) : (
+                                                                                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+                                                                            )}
+                                                                            Approve
+                                                                        </Button>
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            variant="outline"
+                                                                            className="flex-1 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                                                            onClick={() => openRejectDialog(order)}
+                                                                            disabled={isMutating}
+                                                                        >
+                                                                            <XCircle className="mr-1.5 h-3.5 w-3.5" />
+                                                                            Reject
+                                                                        </Button>
+                                                                    </>
+                                                                ) : null}
+                                                                {order.contactWhatsapp ? (
+                                                                    <Button type="button" size="sm" variant="outline" asChild title="Chat with client on WhatsApp">
+                                                                        <a
+                                                                            href={buildWhatsAppLink(
+                                                                                order.contactWhatsapp,
+                                                                                `Hi ${order.billingName || order.clinicName}, regarding your Doctor's Pro order ${order.orderNumber}.`,
+                                                                            )}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                        >
+                                                                            <MessageCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
+                                                                        </a>
+                                                                    </Button>
+                                                                ) : null}
+                                                            </>
+                                                        ) : order.status === 'approved' ? (
+                                                            <Button type="button" size="sm" variant="outline" className="flex-1" asChild>
+                                                                <Link href={`/admin/subscriptions/orders/${order.id}/invoice`}>
+                                                                    <FileText className="mr-1.5 h-3.5 w-3.5" />
+                                                                    Tax Invoice
+                                                                </Link>
+                                                            </Button>
+                                                        ) : order.status === 'pending_payment' && canApprove ? (
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="flex-1 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                                                onClick={() => openCancelDialog(order)}
+                                                                disabled={isMutating}
+                                                            >
+                                                                <Ban className="mr-1.5 h-3.5 w-3.5" />
+                                                                Cancel
+                                                            </Button>
+                                                        ) : null}
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                    <div className="hidden overflow-x-auto rounded-md border md:block">
+                                        <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Order</TableHead>
@@ -696,7 +851,9 @@ export function SubscriptionAdminClient({
                                         )}
                                     </TableBody>
                                 </Table>
-                            </div>
+                                    </div>
+                                </>
+                            )}
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -814,9 +971,10 @@ export function SubscriptionAdminClient({
                     </div>
 
                     <DialogFooter className="gap-2 sm:justify-between">
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                             <Button
                                 type="button"
+                                className="w-full sm:w-auto"
                                 onClick={() =>
                                     issuedLicense &&
                                     handleCopyText(issuedLicense.licenseToken, 'License key')
@@ -826,7 +984,7 @@ export function SubscriptionAdminClient({
                                 Copy Key
                             </Button>
                             {whatsappShareUrl ? (
-                                <Button type="button" variant="outline" asChild>
+                                <Button type="button" variant="outline" className="w-full sm:w-auto" asChild>
                                     <a
                                         href={whatsappShareUrl}
                                         target="_blank"
@@ -841,6 +999,7 @@ export function SubscriptionAdminClient({
                         <Button
                             type="button"
                             variant="outline"
+                            className="w-full sm:w-auto"
                             onClick={() => setIssuedLicense(null)}
                         >
                             Done
@@ -858,8 +1017,8 @@ export function SubscriptionAdminClient({
             >
                 <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center justify-between gap-2 pr-4">
-                            <span className="font-mono text-base">{detailTarget?.orderNumber}</span>
+                        <DialogTitle className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                            <span className="break-all font-mono text-base">{detailTarget?.orderNumber}</span>
                             {detailTarget ? (
                                 <Badge
                                     variant="outline"
@@ -1019,9 +1178,9 @@ export function SubscriptionAdminClient({
                     ) : null}
 
                     <DialogFooter className="gap-2 sm:justify-between">
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                             {detailTarget?.status === 'approved' ? (
-                                <Button type="button" asChild>
+                                <Button type="button" className="w-full sm:w-auto" asChild>
                                     <Link href={`/admin/subscriptions/orders/${detailTarget.id}/invoice`}>
                                         <FileText className="mr-2 h-4 w-4" />
                                         Tax Invoice
@@ -1032,6 +1191,7 @@ export function SubscriptionAdminClient({
                                 <Button
                                     type="button"
                                     variant="destructive"
+                                    className="w-full sm:w-auto"
                                     disabled={isMutating}
                                     onClick={() => openCancelDialog(detailTarget)}
                                 >
@@ -1043,6 +1203,7 @@ export function SubscriptionAdminClient({
                         <Button
                             type="button"
                             variant="outline"
+                            className="w-full sm:w-auto"
                             onClick={() => setDetailTarget(null)}
                         >
                             Close

@@ -342,7 +342,7 @@ export function RenewalsRadarClient({
                 <div className="text-xs text-muted-foreground">
                     Snapshot generated {formatDateTime(referenceNowIso)}
                 </div>
-                <Button type="button" variant="outline" size="sm" onClick={refreshData} disabled={isPending}>
+                <Button type="button" variant="outline" size="sm" onClick={refreshData} disabled={isPending} className="w-full shrink-0 sm:w-auto">
                     {isPending ? (
                         <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     ) : (
@@ -353,25 +353,27 @@ export function RenewalsRadarClient({
             </div>
 
             <Tabs defaultValue="renewals" className="space-y-4">
-                <TabsList>
-                    <TabsTrigger value="renewals" className="gap-1.5">
-                        <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-                        Renewals &amp; Dunning
-                        <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+                <TabsList className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto">
+                    <TabsTrigger value="renewals" className="gap-1.5 px-2 text-xs sm:px-3 sm:text-sm">
+                        <BellRing className="hidden h-3.5 w-3.5 min-[420px]:inline" aria-hidden="true" />
+                        <span className="sm:hidden">Renewals</span>
+                        <span className="hidden sm:inline">Renewals &amp; Dunning</span>
+                        <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px] sm:ml-1">
                             {data.renewals.length}
                         </Badge>
                     </TabsTrigger>
-                    <TabsTrigger value="radar" className="gap-1.5">
-                        <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-                        Onboarding Radar
-                        <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-[10px]">
+                    <TabsTrigger value="radar" className="gap-1.5 px-2 text-xs sm:px-3 sm:text-sm">
+                        <Radar className="hidden h-3.5 w-3.5 min-[420px]:inline" aria-hidden="true" />
+                        <span className="sm:hidden">Radar</span>
+                        <span className="hidden sm:inline">Onboarding Radar</span>
+                        <Badge variant="secondary" className="ml-0.5 px-1.5 py-0 text-[10px] sm:ml-1">
                             {data.radar.length}
                         </Badge>
                     </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="renewals" className="space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <Card>
                             <CardHeader className="pb-2">
                                 <CardDescription>In Queue</CardDescription>
@@ -461,13 +463,133 @@ export function RenewalsRadarClient({
                         </CardHeader>
 
                         <CardContent>
-                            <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Clinic</TableHead>
-                                            <TableHead>Plan</TableHead>
-                                            <TableHead>Bucket</TableHead>
+                            {filteredRenewals.length === 0 ? (
+                                <p className="py-10 text-center text-sm text-muted-foreground">
+                                    No subscriptions match this filter.
+                                </p>
+                            ) : (
+                                <>
+                                    <div className="space-y-3 md:hidden">
+                                        {filteredRenewals.map((row) => {
+                                            const meta = BUCKET_META[row.bucket]
+                                            const recommended = getRecommendedReminderBucket(row.bucket)
+                                            const waMessage = buildRenewalWhatsAppMessage({
+                                                clinicName: row.clinicName,
+                                                planName: row.planName,
+                                                bucket: row.bucket,
+                                                expiryLabel: formatDate(row.expiresAt),
+                                                renewalUrl,
+                                            })
+                                            const waHref = row.contactPhone
+                                                ? buildWhatsAppLink(
+                                                      row.contactPhone,
+                                                      waMessage,
+                                                      row.defaultDialCode,
+                                                  )
+                                                : ''
+                                            return (
+                                                <div
+                                                    key={row.clinicId}
+                                                    className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5"
+                                                >
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <Link
+                                                                href={`/admin/clinics/${row.clinicId}`}
+                                                                className="break-words font-medium text-foreground hover:text-teal-700 hover:underline dark:hover:text-teal-300"
+                                                            >
+                                                                {row.clinicName}
+                                                            </Link>
+                                                            <div className="text-xs text-muted-foreground">{row.planName}</div>
+                                                        </div>
+                                                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                                                            <Badge variant="outline" className={meta.badgeClass}>
+                                                                {meta.label}
+                                                            </Badge>
+                                                            {row.statusDrifted && (
+                                                                <Badge
+                                                                    variant="outline"
+                                                                    className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
+                                                                >
+                                                                    Drift
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-2 text-xs">
+                                                        <div>
+                                                            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Expiry</div>
+                                                            <div className="font-medium tabular-nums text-foreground">{formatDate(row.expiresAt)}</div>
+                                                            <div className="text-[11px] tabular-nums text-muted-foreground">{formatExpiryRelative(row, referenceMs)}</div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Reminded</div>
+                                                            {row.lastRemindedBucket !== null ? (
+                                                                <div className="flex flex-wrap items-center gap-1">
+                                                                    <Badge
+                                                                        variant="outline"
+                                                                        className={cn(
+                                                                            'text-[11px]',
+                                                                            row.lastRemindedBucket <= recommended
+                                                                                ? 'border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                                                : 'border-border bg-muted text-muted-foreground',
+                                                                        )}
+                                                                    >
+                                                                        D{row.lastRemindedBucket}
+                                                                    </Badge>
+                                                                    <span className="text-[11px] text-muted-foreground">{formatDate(row.lastRemindedAt)}</span>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="text-muted-foreground">Not reminded</div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="space-y-0.5 text-xs">
+                                                        <div className="text-foreground">{row.contactPhone || 'No phone'}</div>
+                                                        <div className="break-all text-muted-foreground">{row.contactEmail || 'No email'}</div>
+                                                        <div className="font-mono text-[11px] text-muted-foreground" title={row.installationId}>
+                                                            {truncateId(row.installationId)}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-2 pt-1">
+                                                        {waHref ? (
+                                                            <Button asChild variant="outline" size="sm" className="flex-1">
+                                                                <a href={waHref} target="_blank" rel="noopener noreferrer">
+                                                                    <WhatsAppIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                                                    WhatsApp
+                                                                </a>
+                                                            </Button>
+                                                        ) : (
+                                                            <Button type="button" variant="outline" size="sm" className="flex-1" disabled>
+                                                                <WhatsAppIcon className="mr-1.5 h-3.5 w-3.5 opacity-50" aria-hidden="true" />
+                                                                No phone
+                                                            </Button>
+                                                        )}
+                                                        {canMarkReminded && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                className="flex-1"
+                                                                disabled={isPending}
+                                                                onClick={() => openMarkDialog(row)}
+                                                            >
+                                                                <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                                                Mark Sent
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                    <div className="hidden overflow-x-auto md:block">
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Clinic</TableHead>
+                                                    <TableHead>Plan</TableHead>
+                                                    <TableHead>Bucket</TableHead>
                                             <TableHead>Expiry</TableHead>
                                             <TableHead>Last Reminded</TableHead>
                                             <TableHead>Contact / Install ID</TableHead>
@@ -628,13 +750,15 @@ export function RenewalsRadarClient({
                                         )}
                                     </TableBody>
                                 </Table>
-                            </div>
+                                    </div>
+                                </>
+                            )}
                         </CardContent>
                     </Card>
                 </TabsContent>
 
                 <TabsContent value="radar" className="space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
                         <Card>
                             <CardHeader className="pb-2">
                                 <CardDescription>Flagged Clinics</CardDescription>
@@ -708,13 +832,105 @@ export function RenewalsRadarClient({
                         </CardHeader>
 
                         <CardContent>
-                            <div className="overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Clinic</TableHead>
-                                            <TableHead>Age</TableHead>
-                                            <TableHead>Signals</TableHead>
+                            {filteredRadar.length === 0 ? (
+                                <p className="py-10 text-center text-sm text-muted-foreground">
+                                    No stuck clinics match this filter.
+                                </p>
+                            ) : (
+                                <>
+                                    <div className="space-y-3 md:hidden">
+                                        {filteredRadar.map((row) => {
+                                            const checkInMessage = buildOnboardingCheckInMessage({
+                                                clinicName: row.clinicName,
+                                                signals: row.signals,
+                                            })
+                                            const waHref = row.contactPhone
+                                                ? buildWhatsAppLink(
+                                                      row.contactPhone,
+                                                      checkInMessage,
+                                                      row.defaultDialCode,
+                                                  )
+                                                : ''
+                                            return (
+                                                <div
+                                                    key={row.clinicId}
+                                                    className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5"
+                                                >
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <Link
+                                                                href={`/admin/clinics/${row.clinicId}`}
+                                                                className="break-words font-medium text-foreground hover:text-teal-700 hover:underline dark:hover:text-teal-300"
+                                                            >
+                                                                {row.clinicName}
+                                                            </Link>
+                                                            <div className="text-[11px] text-muted-foreground">
+                                                                Created {formatDate(row.createdAt)}
+                                                            </div>
+                                                        </div>
+                                                        <Badge variant="outline" className="shrink-0 tabular-nums">
+                                                            {row.ageDays}d
+                                                        </Badge>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {row.signals.map((signal) => (
+                                                            <Badge
+                                                                key={signal}
+                                                                variant="outline"
+                                                                className={SIGNAL_META[signal].badgeClass}
+                                                            >
+                                                                {SIGNAL_META[signal].label}
+                                                            </Badge>
+                                                        ))}
+                                                    </div>
+                                                    <div className="grid grid-cols-3 gap-2 text-[11px] text-muted-foreground">
+                                                        <div>
+                                                            <div>Staff</div>
+                                                            <div className="font-medium tabular-nums text-foreground">
+                                                                {row.nonOwnerStaffCount < 0 ? 'Unavailable' : row.nonOwnerStaffCount}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div>Invites</div>
+                                                            <div className="font-medium tabular-nums text-foreground">
+                                                                {row.staleInviteCount < 0 ? 'Unavailable' : row.staleInviteCount}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div>Active</div>
+                                                            <div className="font-medium text-foreground">{formatDate(row.lastActivityAt)}</div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="space-y-0.5 text-xs">
+                                                        <div className="text-foreground">{row.contactPhone || 'No phone'}</div>
+                                                        <div className="break-all text-muted-foreground">{row.contactEmail || 'No email'}</div>
+                                                    </div>
+                                                    <div className="flex flex-wrap gap-2 pt-1">
+                                                        {waHref && (
+                                                            <Button asChild variant="outline" size="sm" className="flex-1">
+                                                                <a href={waHref} target="_blank" rel="noopener noreferrer">
+                                                                    <WhatsAppIcon className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                                                                    Check in
+                                                                </a>
+                                                            </Button>
+                                                        )}
+                                                        <Button asChild variant="secondary" size="sm" className="flex-1">
+                                                            <Link href={`/admin/clinics/${row.clinicId}`}>
+                                                                Clinic 360°
+                                                            </Link>
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
+                                    <div className="hidden overflow-x-auto md:block">
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Clinic</TableHead>
+                                                    <TableHead>Age</TableHead>
+                                                    <TableHead>Signals</TableHead>
                                             <TableHead>Onboarding Details</TableHead>
                                             <TableHead>Contact</TableHead>
                                             <TableHead className="text-right">Actions</TableHead>
@@ -832,7 +1048,9 @@ export function RenewalsRadarClient({
                                         )}
                                     </TableBody>
                                 </Table>
-                            </div>
+                                    </div>
+                                </>
+                            )}
                         </CardContent>
                     </Card>
                 </TabsContent>

@@ -180,14 +180,14 @@ export function TransferLicenseTab({
                     </div>
 
                     {sourceMode === 'existing' ? (
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                             <Label htmlFor="transfer-source-license">Active License to Replace</Label>
                             <Select
                                 value={sourceLicenseId || undefined}
                                 onValueChange={handleSelectSourceLicense}
                                 disabled={isSubmitting}
                             >
-                                <SelectTrigger id="transfer-source-license">
+                                <SelectTrigger id="transfer-source-license" className="w-full min-w-0">
                                     <SelectValue
                                         placeholder={
                                             activeLicenses.length > 0
@@ -277,7 +277,7 @@ export function TransferLicenseTab({
                     />
 
                     <div className="flex justify-end">
-                        <Button type="submit" disabled={isSubmitting}>
+                        <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
                             {isSubmitting ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             ) : (

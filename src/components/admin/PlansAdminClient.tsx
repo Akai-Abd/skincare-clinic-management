@@ -268,16 +268,93 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                             and new checkout orders.
                         </CardDescription>
                     </div>
-                    <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
+                    <Button size="sm" onClick={openCreate} className="w-full shrink-0 bg-teal-700 text-white hover:bg-teal-800 sm:w-auto dark:bg-teal-600 dark:hover:bg-teal-500">
                         <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                         New Plan
                     </Button>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
+                <CardContent>
                     {plans.length === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">No subscription plans configured yet.</p>
                     ) : (
-                        <Table>
+                        <>
+                            <div className="space-y-3 md:hidden">
+                                {plans.map((plan) => (
+                                    <div key={plan.id} className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-medium text-foreground">{plan.name}</span>
+                                                    {plan.isHighlighted && (
+                                                        <Badge variant="outline" className="border-teal-300 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
+                                                            Popular
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <div className="break-all font-mono text-xs text-muted-foreground">{plan.slug}</div>
+                                            </div>
+                                            <Badge
+                                                variant="outline"
+                                                className={
+                                                    plan.isActive
+                                                        ? 'shrink-0 border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                                                        : 'shrink-0 border-border bg-muted text-muted-foreground'
+                                                }
+                                            >
+                                                {plan.isActive ? 'Active' : 'Hidden'}
+                                            </Badge>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 text-xs">
+                                            <div>
+                                                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Pricing</div>
+                                                <div className="font-medium text-foreground">
+                                                    {plan.currency} {new Intl.NumberFormat('en-IN').format(plan.basePrice)}
+                                                </div>
+                                                <div className="text-[11px] text-muted-foreground">
+                                                    {plan.durationDays}d · {plan.gstPercent}% GST
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Subscribers</div>
+                                                {plan.subscriberCount === null ? (
+                                                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                                                        Unavailable
+                                                    </Badge>
+                                                ) : (
+                                                    <div className="font-medium text-foreground">{plan.subscriberCount} active/trial</div>
+                                                )}
+                                                <div className="text-[11px] text-muted-foreground">
+                                                    {plan.orderCount === null
+                                                        ? 'Orders unavailable'
+                                                        : `${plan.orderCount} order${plan.orderCount === 1 ? '' : 's'}`}
+                                                </div>
+                                            </div>
+                                            <div className="col-span-2 text-muted-foreground">
+                                                {plan.maxProviders} providers · {plan.maxStaff} staff · {plan.maxLocations} locs · {plan.maxTransfers} transfers
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-2 pt-1">
+                                            <Button size="sm" variant="outline" className="flex-1" onClick={() => openEdit(plan)}>
+                                                <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                Edit
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={isPending || !canDeletePlan(plan)}
+                                                title={getDeletePlanDisabledReason(plan)}
+                                                aria-label={`Delete plan ${plan.name}`}
+                                                onClick={() => setPlanPendingDelete(plan)}
+                                                className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto md:block">
+                                <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Plan</TableHead>
@@ -372,6 +449,8 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                 ))}
                             </TableBody>
                         </Table>
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -542,7 +621,7 @@ export function PlansAdminClient({ initialPlans, initialError }: PlansAdminClien
                                 <Label htmlFor="plan-specs">Specialties</Label>
                                 <Input id="plan-specs" type="number" min={1} required value={form.maxSpecialties} onChange={(e) => setForm((f) => ({ ...f, maxSpecialties: e.target.value }))} />
                             </div>
-                            <div className="space-y-1.5">
+                            <div className="col-span-2 space-y-1.5 sm:col-span-1">
                                 <Label htmlFor="plan-transfers">Transfers</Label>
                                 <Input id="plan-transfers" type="number" min={0} required value={form.maxTransfers} onChange={(e) => setForm((f) => ({ ...f, maxTransfers: e.target.value }))} />
                             </div>

@@ -430,7 +430,7 @@ export function ClinicDetailClient({
                         </Link>
                     </Button>
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                        <h1 className="break-words text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                             {clinic.name}
                         </h1>
                         {displayStatus ? (
@@ -452,7 +452,7 @@ export function ClinicDetailClient({
                             </Badge>
                         )}
                     </div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="break-all text-xs text-muted-foreground">
                         Slug: <span className="font-mono text-foreground">{clinic.slug ?? '—'}</span>
                         {clinic.city ? ` · ${clinic.city}` : ''}
                         {subscription?.installationId ? (
@@ -498,7 +498,7 @@ export function ClinicDetailClient({
             )}
 
             {/* Quota Usage Bars */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
                 <QuotaCard
                     label="Providers"
                     used={quotaUsage.providersUsed}
@@ -519,7 +519,7 @@ export function ClinicDetailClient({
                     used={quotaUsage.specialtiesUsed}
                     limit={quotaUsage.maxSpecialties}
                 />
-                <Card>
+                <Card className="col-span-2 lg:col-span-1">
                     <CardContent className="space-y-2 p-4">
                         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                             <Users className="h-3.5 w-3.5" aria-hidden="true" />
@@ -535,7 +535,7 @@ export function ClinicDetailClient({
 
             {/* Tabs */}
             <Tabs defaultValue="overview" className="space-y-4">
-                <TabsList>
+                <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
                     <TabsTrigger value="overview">Overview</TabsTrigger>
                     <TabsTrigger value="team">
                         Team &amp; Invites ({data.members.length + data.invitations.length})
@@ -562,19 +562,19 @@ export function ClinicDetailClient({
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Slug</div>
-                                    <div className="font-mono text-foreground">{clinic.slug ?? '—'}</div>
+                                    <div className="break-all font-mono text-foreground">{clinic.slug ?? '—'}</div>
                                 </div>
                                 <div className="sm:col-span-2">
                                     <div className="text-xs text-muted-foreground">Address</div>
-                                    <div className="text-foreground">{locationSummary || '—'}</div>
+                                    <div className="break-words text-foreground">{locationSummary || '—'}</div>
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Email</div>
-                                    <div className="text-foreground">{clinic.email ?? '—'}</div>
+                                    <div className="break-all text-foreground">{clinic.email ?? '—'}</div>
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Phone</div>
-                                    <div className="text-foreground">{clinic.phone ?? '—'}</div>
+                                    <div className="break-all text-foreground">{clinic.phone ?? '—'}</div>
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Timezone / Locale</div>
@@ -584,14 +584,14 @@ export function ClinicDetailClient({
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Currency / Tax</div>
-                                    <div className="text-foreground">
+                                    <div className="break-words text-foreground">
                                         {clinic.currency} · {clinic.taxLabel}
                                         {clinic.taxNumber ? ` (${clinic.taxNumber})` : ''}
                                     </div>
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Website</div>
-                                    <div className="text-foreground">{clinic.website ?? '—'}</div>
+                                    <div className="break-all text-foreground">{clinic.website ?? '—'}</div>
                                 </div>
                                 <div>
                                     <div className="text-xs text-muted-foreground">Onboarded</div>
@@ -765,20 +765,47 @@ export function ClinicDetailClient({
                             <CardTitle className="text-base">Memberships ({data.members.length})</CardTitle>
                             <CardDescription>Clinic staff, providers, and owners.</CardDescription>
                         </CardHeader>
-                        <CardContent className="overflow-x-auto">
+                        <CardContent>
                             {data.members.length === 0 ? (
                                 <p className="py-6 text-center text-sm text-muted-foreground">No memberships found.</p>
                             ) : (
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Member</TableHead>
-                                            <TableHead>Role</TableHead>
-                                            <TableHead>Status</TableHead>
-                                            <TableHead>Specialties</TableHead>
-                                            <TableHead>Joined</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
+                                <>
+                                    <div className="space-y-2.5 md:hidden">
+                                        {data.members.map((member) => (
+                                            <div key={member.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-medium text-foreground">{member.fullName ?? 'Unnamed user'}</div>
+                                                        <div className="break-all text-muted-foreground">{member.email ?? member.userId.slice(0, 8)}</div>
+                                                    </div>
+                                                    <Badge variant="secondary" className="shrink-0">{member.status}</Badge>
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="text-foreground">{member.role.replace(/_/g, ' ')}</span>
+                                                    {member.isProvider && (
+                                                        <Badge variant="outline" className="text-[10px]">Provider</Badge>
+                                                    )}
+                                                    <span className="text-muted-foreground">· Joined {formatDate(member.createdAt)}</span>
+                                                </div>
+                                                {member.specialtyKeys.length > 0 && (
+                                                    <div className="text-muted-foreground">
+                                                        {member.specialtyKeys.map((s) => s.replace(/_/g, ' ')).join(', ')}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="hidden overflow-x-auto md:block">
+                                        <Table>
+                                            <TableHeader>
+                                                <TableRow>
+                                                    <TableHead>Member</TableHead>
+                                                    <TableHead>Role</TableHead>
+                                                    <TableHead>Status</TableHead>
+                                                    <TableHead>Specialties</TableHead>
+                                                    <TableHead>Joined</TableHead>
+                                                </TableRow>
+                                            </TableHeader>
                                     <TableBody>
                                         {data.members.map((member) => (
                                             <TableRow key={member.id}>
@@ -817,6 +844,8 @@ export function ClinicDetailClient({
                                         ))}
                                     </TableBody>
                                 </Table>
+                                    </div>
+                                </>
                             )}
                         </CardContent>
                     </Card>
@@ -828,13 +857,39 @@ export function ClinicDetailClient({
                             </CardTitle>
                             <CardDescription>Unaccepted clinic invitations.</CardDescription>
                         </CardHeader>
-                        <CardContent className="overflow-x-auto">
+                        <CardContent>
                             {data.invitations.length === 0 ? (
                                 <p className="py-6 text-center text-sm text-muted-foreground">
                                     No pending invitations.
                                 </p>
                             ) : (
-                                <Table>
+                                <>
+                                    <div className="space-y-2.5 md:hidden">
+                                        {data.invitations.map((invite) => (
+                                            <div key={invite.id} className="space-y-1 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <span className="break-all font-medium text-foreground">{invite.email}</span>
+                                                    {invite.isExpired && (
+                                                        <Badge
+                                                            variant="outline"
+                                                            className="shrink-0 border-amber-300 bg-amber-100 text-[10px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                                                        >
+                                                            Expired
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <div className="text-foreground">
+                                                    {invite.role.replace(/_/g, ' ')}
+                                                    {invite.isProvider ? ' (Provider)' : ''}
+                                                </div>
+                                                <div className="text-muted-foreground">
+                                                    Invited {formatDate(invite.createdAt)} · Expires {formatDate(invite.expiresAt)}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="hidden overflow-x-auto md:block">
+                                        <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Email</TableHead>
@@ -873,6 +928,8 @@ export function ClinicDetailClient({
                                         ))}
                                     </TableBody>
                                 </Table>
+                                    </div>
+                                </>
                             )}
                         </CardContent>
                     </Card>
@@ -897,13 +954,54 @@ export function ClinicDetailClient({
                                         Subscription purchase orders (raw UTR references are hidden here for safety).
                                     </CardDescription>
                                 </CardHeader>
-                                <CardContent className="overflow-x-auto">
+                                <CardContent>
                                     {data.orders.length === 0 ? (
                                         <p className="py-6 text-center text-sm text-muted-foreground">
                                             No subscription orders found.
                                         </p>
                                     ) : (
-                                        <Table>
+                                        <>
+                                            <div className="space-y-2.5 md:hidden">
+                                                {data.orders.map((order) => (
+                                                    <div key={order.id} className="space-y-2 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div className="min-w-0">
+                                                                <div className="font-mono font-medium text-foreground">{order.orderNumber}</div>
+                                                                <div className="text-muted-foreground">{order.planName ?? '—'}</div>
+                                                            </div>
+                                                            <Badge
+                                                                variant="outline"
+                                                                className={`shrink-0 ${ORDER_STATUS_CLASS[order.status] ?? 'border-border bg-muted text-muted-foreground'}`}
+                                                            >
+                                                                {order.status.replace(/_/g, ' ')}
+                                                            </Badge>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <div>
+                                                                <div className="font-semibold tabular-nums text-foreground">{formatMoney(order.totalAmount, order.currency)}</div>
+                                                                <div className="text-[11px] tabular-nums text-muted-foreground">
+                                                                    {formatMoney(order.taxableAmount, order.currency)} + {formatMoney(order.gstAmount, order.currency)} GST
+                                                                </div>
+                                                            </div>
+                                                            <div className="text-right text-[11px] text-muted-foreground">
+                                                                <div>{formatDate(order.createdAt)}</div>
+                                                                {order.reviewedAt && <div>Reviewed {formatDate(order.reviewedAt)}</div>}
+                                                            </div>
+                                                        </div>
+                                                        {order.status === 'approved' && (
+                                                            <Button asChild variant="outline" size="sm" className="w-full">
+                                                                <Link href={`/admin/subscriptions/orders/${order.id}/invoice`}>
+                                                                    <FileText className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                                    GST Invoice
+                                                                    <ExternalLink className="ml-1 h-3 w-3" aria-hidden="true" />
+                                                                </Link>
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <div className="hidden overflow-x-auto md:block">
+                                                <Table>
                                             <TableHeader>
                                                 <TableRow>
                                                     <TableHead>Order</TableHead>
@@ -976,6 +1074,8 @@ export function ClinicDetailClient({
                                                 ))}
                                             </TableBody>
                                         </Table>
+                                            </div>
+                                        </>
                                     )}
                                 </CardContent>
                             </Card>
@@ -989,13 +1089,56 @@ export function ClinicDetailClient({
                                         Issued ECDSA-signed license records and transfer lineage.
                                     </CardDescription>
                                 </CardHeader>
-                                <CardContent className="overflow-x-auto">
+                                <CardContent>
                                     {data.licenses.length === 0 ? (
                                         <p className="py-6 text-center text-sm text-muted-foreground">
                                             No licenses issued yet.
                                         </p>
                                     ) : (
-                                        <Table>
+                                        <>
+                                            <div className="space-y-2.5 md:hidden">
+                                                {data.licenses.map((lic) => {
+                                                    const isRevoked = Boolean(lic.revokedAt)
+                                                    const isExpired = !isRevoked && lic.isExpired
+                                                    return (
+                                                        <div key={lic.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                                            <div className="flex items-start justify-between gap-2">
+                                                                <div className="min-w-0">
+                                                                    <div className="font-mono font-medium text-foreground">{lic.id.slice(0, 8)}…</div>
+                                                                    <div className="text-muted-foreground">{lic.planSlug ?? '—'}</div>
+                                                                </div>
+                                                                {isRevoked ? (
+                                                                    <Badge variant="outline" className="shrink-0 border-red-300 bg-red-100 text-red-800 dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-300">
+                                                                        Revoked
+                                                                    </Badge>
+                                                                ) : isExpired ? (
+                                                                    <Badge variant="outline" className="shrink-0 border-border bg-muted text-muted-foreground">
+                                                                        Expired
+                                                                    </Badge>
+                                                                ) : (
+                                                                    <Badge variant="outline" className="shrink-0 border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                                                        Active
+                                                                    </Badge>
+                                                                )}
+                                                            </div>
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                <Badge variant="secondary">{lic.licenseType}</Badge>
+                                                                <span className="font-mono text-[11px] text-muted-foreground">{lic.keyId}</span>
+                                                                {lic.replacedLicenseId && (
+                                                                    <span className="font-mono text-[11px] text-foreground">
+                                                                        · Replaces {lic.replacedLicenseId.slice(0, 8)}…
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div className="text-[11px] text-muted-foreground">
+                                                                Issued {formatDate(lic.issuedAt)} · Expires {formatDate(lic.expiresAt)}
+                                                            </div>
+                                                        </div>
+                                                    )
+                                                })}
+                                            </div>
+                                            <div className="hidden overflow-x-auto md:block">
+                                                <Table>
                                             <TableHeader>
                                                 <TableRow>
                                                     <TableHead>License</TableHead>
@@ -1069,6 +1212,8 @@ export function ClinicDetailClient({
                                                 })}
                                             </TableBody>
                                         </Table>
+                                            </div>
+                                        </>
                                     )}
                                 </CardContent>
                             </Card>
@@ -1092,13 +1237,34 @@ export function ClinicDetailClient({
                             </CardTitle>
                             <CardDescription>Immutable compliance events scoped to this clinic.</CardDescription>
                         </CardHeader>
-                        <CardContent className="overflow-x-auto">
+                        <CardContent>
                             {data.auditLogs.length === 0 ? (
                                 <p className="py-6 text-center text-sm text-muted-foreground">
                                     No audit entries recorded for this clinic yet.
                                 </p>
                             ) : (
-                                <Table>
+                                <>
+                                    <div className="space-y-2.5 md:hidden">
+                                        {data.auditLogs.map((entry) => (
+                                            <div key={entry.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <Badge variant="outline">{entry.action}</Badge>
+                                                    <span className="text-[11px] text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
+                                                </div>
+                                                <div className="break-words text-foreground">
+                                                    {entry.resourceType}
+                                                    {entry.resourceId && (
+                                                        <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
+                                                            {entry.resourceId.slice(0, 12)}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="break-words text-muted-foreground">{entry.metadataSummary}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="hidden overflow-x-auto md:block">
+                                        <Table>
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Time</TableHead>
@@ -1131,6 +1297,8 @@ export function ClinicDetailClient({
                                         ))}
                                     </TableBody>
                                 </Table>
+                                    </div>
+                                </>
                             )}
                         </CardContent>
                     </Card>
@@ -1221,9 +1389,9 @@ export function ClinicDetailClient({
                                             key={note.id}
                                             className="rounded-lg border border-border bg-card p-4"
                                         >
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="space-y-2">
-                                                    <p className="whitespace-pre-wrap text-sm text-foreground">
+                                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                                                <div className="min-w-0 space-y-2">
+                                                    <p className="break-words whitespace-pre-wrap text-sm text-foreground">
                                                         {note.note}
                                                     </p>
                                                     {note.tags.length > 0 && (
@@ -1334,7 +1502,7 @@ export function ClinicDetailClient({
                                         </Badge>
                                     </div>
 
-                                    <div className="grid gap-2 text-xs sm:grid-cols-3 lg:grid-cols-4">
+                                    <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 lg:grid-cols-4">
                                         <div className="rounded-md border border-border bg-card p-2.5">
                                             <div className="text-muted-foreground">Patients</div>
                                             <div className="text-sm font-semibold text-foreground">
@@ -1494,7 +1662,7 @@ export function ClinicDetailClient({
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="detail-extend-days">Add days</Label>
                                 <Input

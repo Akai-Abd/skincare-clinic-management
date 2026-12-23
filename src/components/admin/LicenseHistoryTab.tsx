@@ -154,7 +154,7 @@ export function LicenseHistoryTab({
 
     return (
         <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-3 sm:gap-4">
                 <Card>
                     <CardHeader className="pb-2">
                         <CardDescription>Total Keys</CardDescription>
@@ -183,7 +183,7 @@ export function LicenseHistoryTab({
                             Search issued keys, track transfers, revoke compromised licenses, or export a safe CSV backup.
                         </CardDescription>
                     </div>
-                    <Button type="button" variant="outline" size="sm" onClick={handleExportCsv}>
+                    <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} className="w-full shrink-0 sm:w-auto">
                         <Download className="mr-2 h-4 w-4" />
                         Export CSV
                     </Button>
@@ -227,8 +227,116 @@ export function LicenseHistoryTab({
                         </div>
                     </div>
 
-                    <div className="max-h-[540px] overflow-auto rounded-md border">
-                        <Table>
+                    {filtered.length === 0 ? (
+                        <div className="rounded-md border py-10 text-center text-sm text-muted-foreground">
+                            No licenses match your search or status filter.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="space-y-3 md:hidden">
+                                {filtered.map(({ license, status }) => {
+                                    const badge = STATUS_BADGE_META[status]
+                                    const isRevoked = status === 'revoked'
+                                    const whatsappText = [
+                                        `Hi ${license.clientMetadata.clientName || license.clinicName},`,
+                                        `regarding your Doctor's Pro license.`,
+                                        `Subscription ID: ${license.installationId}`,
+                                        `Valid Until: ${formatDateTime(license.expiresAt)}`,
+                                    ].join(' ')
+                                    return (
+                                        <div key={license.id} className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5 text-xs">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="break-words text-sm font-medium text-foreground">
+                                                        {license.clinicName}
+                                                    </div>
+                                                    <div className="break-all font-mono text-[11px] text-muted-foreground">
+                                                        {license.installationId}
+                                                    </div>
+                                                </div>
+                                                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                                                    <Badge variant="outline" className={badge.className}>
+                                                        {badge.label}
+                                                    </Badge>
+                                                    <Badge variant="secondary" className="text-[11px]">
+                                                        {TYPE_LABEL_MAP[license.licenseType]}
+                                                    </Badge>
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                                                <div>
+                                                    <div>Plan</div>
+                                                    <div className="font-medium text-foreground">
+                                                        {license.clientMetadata.planName || license.planSlug || '—'}
+                                                    </div>
+                                                </div>
+                                                <div className="text-right">
+                                                    <div>Expiry</div>
+                                                    <div className="font-medium text-foreground">
+                                                        {formatDateTime(license.expiresAt)}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div>Issued</div>
+                                                    <div className="text-foreground">{formatDateTime(license.issuedAt)}</div>
+                                                </div>
+                                                {license.contactWhatsapp ? (
+                                                    <div className="text-right">
+                                                        <div>Contact</div>
+                                                        <div className="break-all text-foreground">{license.contactWhatsapp}</div>
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                            {(license.clientMetadata.clientName || license.clientMetadata.payment || license.clientMetadata.notes || license.orderNumber) ? (
+                                                <div className="space-y-0.5 text-[11px] text-muted-foreground">
+                                                    {license.clientMetadata.clientName ? <div>Client: <span className="text-foreground">{license.clientMetadata.clientName}</span></div> : null}
+                                                    {license.orderNumber ? <div>Order: <span className="font-mono text-foreground">{license.orderNumber}</span></div> : null}
+                                                    {license.clientMetadata.payment ? <div className="break-words">Payment: {license.clientMetadata.payment}</div> : null}
+                                                    {license.clientMetadata.notes ? <div className="break-words">Note: {license.clientMetadata.notes}</div> : null}
+                                                </div>
+                                            ) : null}
+                                            {isRevoked && license.revokedReason ? (
+                                                <div className="break-words rounded border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+                                                    {license.revokedReason}
+                                                </div>
+                                            ) : null}
+                                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                                                {license.contactWhatsapp ? (
+                                                    <Button type="button" size="sm" variant="outline" className="flex-1" asChild>
+                                                        <a
+                                                            href={buildWhatsAppLink(license.contactWhatsapp, whatsappText)}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                        >
+                                                            <MessageCircle className="mr-1.5 h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                                                            WhatsApp
+                                                        </a>
+                                                    </Button>
+                                                ) : null}
+                                                {!isRevoked && canRevoke ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="flex-1 border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                                        onClick={() => onRevoke(license)}
+                                                        disabled={isMutating}
+                                                    >
+                                                        <Ban className="mr-1 h-3.5 w-3.5" />
+                                                        Revoke
+                                                    </Button>
+                                                ) : isRevoked ? (
+                                                    <span className="text-[11px] text-muted-foreground">
+                                                        Revoked {formatDateTime(license.revokedAt)}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                            <div className="hidden max-h-[540px] overflow-auto rounded-md border md:block">
+                                <Table>
                             <TableHeader className="sticky top-0 z-10 bg-muted">
                                 <TableRow>
                                     <TableHead>Issued</TableHead>
@@ -370,7 +478,9 @@ export function LicenseHistoryTab({
                                 )}
                             </TableBody>
                         </Table>
-                    </div>
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
         </div>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
@@ -72,6 +72,20 @@ export function AdminShell({
         canViewAdminNavItem(item, role, isEnvAllowlisted),
     )
 
+    useEffect(() => {
+        if (!mobileOpen) return
+        const previousOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setMobileOpen(false)
+        }
+        window.addEventListener('keydown', handleKeyDown)
+        return () => {
+            document.body.style.overflow = previousOverflow
+            window.removeEventListener('keydown', handleKeyDown)
+        }
+    }, [mobileOpen])
+
     const isItemActive = (href: string, exact: boolean) => {
         if (exact) return pathname === href
         return pathname === href || pathname.startsWith(`${href}/`)
@@ -95,16 +109,16 @@ export function AdminShell({
         }
     }
 
-    const renderNavContent = (onNavigate?: () => void) => (
-        <div className="flex h-full flex-col">
-            <div className="border-b border-sidebar-border px-5 py-5">
+    const renderNavContent = (onNavigate?: () => void, isMobileDrawer = false) => (
+        <div className="flex h-full min-h-0 flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-sidebar-border px-4 py-4 sm:px-5 sm:py-5">
                 <Link
                     href="/admin"
                     prefetch={true}
                     onClick={onNavigate}
-                    className="flex items-center gap-2.5 text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring rounded-md"
+                    className="flex min-w-0 items-center gap-2.5 rounded-md text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                 >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 ring-1 ring-teal-500/30 dark:text-teal-300 dark:ring-teal-400/30">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 ring-1 ring-teal-500/30 dark:text-teal-300 dark:ring-teal-400/30">
                         <ShieldCheck className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
@@ -112,9 +126,19 @@ export function AdminShell({
                         <div className="truncate text-[11px] text-muted-foreground">Operator Console</div>
                     </div>
                 </Link>
+                {isMobileDrawer && (
+                    <button
+                        type="button"
+                        aria-label="Close admin menu"
+                        onClick={onNavigate}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                    >
+                        <X className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                )}
             </div>
 
-            <nav aria-label="SaaS Admin Navigation" className="flex-1 space-y-1 px-3 py-4">
+            <nav aria-label="SaaS Admin Navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-3 py-4">
                 {visibleNavItems.map((item) => {
                     const Icon = item.icon
                     const active = isItemActive(item.href, item.exact)
@@ -125,7 +149,7 @@ export function AdminShell({
                             prefetch={true}
                             onClick={onNavigate}
                             className={cn(
-                                'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                                'flex min-h-10 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
                                 active
                                     ? 'bg-teal-500/12 text-teal-700 ring-1 ring-teal-500/25 dark:bg-teal-500/15 dark:text-teal-200 dark:ring-teal-400/30'
                                     : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
@@ -138,7 +162,7 @@ export function AdminShell({
                 })}
             </nav>
 
-            <div className="space-y-3 border-t border-sidebar-border p-4">
+            <div className="shrink-0 space-y-3 border-t border-sidebar-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
                 <div className="rounded-lg border border-sidebar-border bg-sidebar-accent/60 px-3 py-2">
                     <div className="text-[11px] uppercase tracking-wider text-muted-foreground">Signed in</div>
                     <div className="truncate text-xs font-medium text-sidebar-foreground" title={adminEmail}>
@@ -150,10 +174,10 @@ export function AdminShell({
                         href="/dashboard"
                         prefetch={true}
                         onClick={onNavigate}
-                        className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                        className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                     >
-                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                        Back to clinic app
+                        <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">Back to clinic app</span>
                     </Link>
                     <ModeToggle />
                 </div>
@@ -163,9 +187,9 @@ export function AdminShell({
                     size="sm"
                     disabled={signingOut}
                     onClick={handleSignOut}
-                    className="w-full justify-start"
+                    className="h-10 w-full justify-start"
                 >
-                    <LogOut className="mr-2 h-3.5 w-3.5" aria-hidden="true" />
+                    <LogOut className="mr-2 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     {signingOut ? 'Signing out...' : 'Sign out'}
                 </Button>
             </div>
@@ -173,25 +197,27 @@ export function AdminShell({
     )
 
     return (
-        <div className="min-h-screen bg-background text-foreground lg:flex">
+        <div className="min-h-dvh bg-background text-foreground lg:flex">
             {/* Desktop sidebar */}
-            <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar">
+            <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar">
                 {renderNavContent()}
             </aside>
 
             {/* Mobile top bar */}
-            <header className="sticky top-0 z-30 flex items-center justify-between border-b border-sidebar-border bg-sidebar px-4 py-3 text-sidebar-foreground lg:hidden">
-                <Link href="/admin" prefetch={true} className="flex items-center gap-2 text-sm font-semibold">
-                    <ShieldCheck className="h-5 w-5 text-teal-600 dark:text-teal-300" aria-hidden="true" />
-                    SaaS Admin
+            <header className="sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] text-sidebar-foreground lg:hidden">
+                <Link href="/admin" prefetch={true} className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+                    <ShieldCheck className="h-5 w-5 shrink-0 text-teal-600 dark:text-teal-300" aria-hidden="true" />
+                    <span className="truncate">SaaS Admin</span>
                 </Link>
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                     <ModeToggle />
                     <button
                         type="button"
                         aria-label={mobileOpen ? 'Close admin menu' : 'Open admin menu'}
+                        aria-expanded={mobileOpen}
+                        aria-controls="admin-mobile-drawer"
                         onClick={() => setMobileOpen((prev) => !prev)}
-                        className="rounded-lg p-2 text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-sidebar-foreground/80 hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                     >
                         {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                     </button>
@@ -202,18 +228,24 @@ export function AdminShell({
             {mobileOpen && (
                 <div className="fixed inset-0 z-40 flex lg:hidden">
                     <div
-                        className="fixed inset-0 bg-black/50"
+                        className="fixed inset-0 bg-black/50 backdrop-blur-[1px]"
                         onClick={() => setMobileOpen(false)}
                         aria-hidden="true"
                     />
-                    <aside className="relative z-50 flex h-full w-64 flex-col border-r border-sidebar-border bg-sidebar shadow-2xl">
-                        {renderNavContent(() => setMobileOpen(false))}
+                    <aside
+                        id="admin-mobile-drawer"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Admin navigation menu"
+                        className="relative z-50 flex h-full max-h-dvh w-[min(18rem,85vw)] flex-col border-r border-sidebar-border bg-sidebar pt-[env(safe-area-inset-top)] shadow-2xl"
+                    >
+                        {renderNavContent(() => setMobileOpen(false), true)}
                     </aside>
                 </div>
             )}
 
-            <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-                <div className="mx-auto max-w-7xl">{children}</div>
+            <main className="min-w-0 flex-1 overflow-x-clip px-3 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+                <div className="mx-auto w-full min-w-0 max-w-7xl">{children}</div>
             </main>
         </div>
     )

@@ -107,25 +107,97 @@ export function MedicinesTable({ medicines: initialMedicines }: MedicinesTablePr
                 </Button>
             </div>
 
-            <div className="rounded-md border overflow-x-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Name</TableHead>
-                            <TableHead>Category</TableHead>
-                            <TableHead>Stock</TableHead>
-                            <TableHead>Unit Price</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {filteredMedicines.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-24 text-center">
-                                    No medicines found.
-                                </TableCell>
-                            </TableRow>
-                        ) : (filteredMedicines.map((med) => (
+            {filteredMedicines.length === 0 ? (
+                <div className="rounded-md border py-10 text-center text-sm text-muted-foreground">
+                    No medicines found.
+                </div>
+            ) : (
+                <>
+                    <div className="space-y-3 md:hidden">
+                        {filteredMedicines.map((med) => {
+                            const isLow = (med.stock ?? 0) <= (med.min_stock_alert ?? 10)
+                            return (
+                                <div key={med.id} className="space-y-2.5 rounded-lg border border-border bg-card p-3.5 text-xs">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="break-words text-sm font-medium text-foreground">{med.name}</div>
+                                            {med.description && (
+                                                <div className="line-clamp-2 text-muted-foreground">{med.description}</div>
+                                            )}
+                                        </div>
+                                        {isLow && (
+                                            <Badge variant="destructive" className="shrink-0 flex items-center gap-0.5 px-1.5 py-0 text-[10px]">
+                                                <AlertTriangle className="h-2.5 w-2.5" /> Low
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2 tabular-nums">
+                                        <div>
+                                            <div className="text-[11px] text-muted-foreground">Category</div>
+                                            <div className="truncate text-foreground">{med.category || "—"}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[11px] text-muted-foreground">Stock</div>
+                                            <div className={isLow ? "font-semibold text-destructive" : "font-medium text-foreground"}>
+                                                {med.stock}
+                                            </div>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="text-[11px] text-muted-foreground">Price</div>
+                                            <div className="font-semibold text-foreground">₹{med.unit_price}</div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 pt-1">
+                                        <Button variant="outline" size="sm" asChild className="flex-1">
+                                            <Link href={`/medicines/${med.id}/edit`}>
+                                                <Edit className="mr-1.5 h-3.5 w-3.5" />
+                                                Edit
+                                            </Link>
+                                        </Button>
+                                        <AlertDialog>
+                                            <AlertDialogTrigger asChild>
+                                                <Button
+                                                    variant="outline"
+                                                    size="icon"
+                                                    aria-label={`Delete medicine ${med.name}`}
+                                                    className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                                >
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                            </AlertDialogTrigger>
+                                            <AlertDialogContent>
+                                                <AlertDialogHeader>
+                                                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                    <AlertDialogDescription>
+                                                        This action cannot be undone. This will permanently delete <strong>{med.name}</strong> from the inventory.
+                                                    </AlertDialogDescription>
+                                                </AlertDialogHeader>
+                                                <AlertDialogFooter>
+                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                    <AlertDialogAction onClick={() => handleDelete(med.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                                                        Delete
+                                                    </AlertDialogAction>
+                                                </AlertDialogFooter>
+                                            </AlertDialogContent>
+                                        </AlertDialog>
+                                    </div>
+                                </div>
+                            )
+                        })}
+                    </div>
+                    <div className="hidden overflow-x-auto rounded-md border md:block">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Name</TableHead>
+                                    <TableHead>Category</TableHead>
+                                    <TableHead>Stock</TableHead>
+                                    <TableHead>Unit Price</TableHead>
+                                    <TableHead className="text-right">Actions</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {filteredMedicines.map((med) => (
                             <TableRow key={med.id}>
                                 <TableCell className="font-medium">
                                     {med.name}
@@ -173,13 +245,15 @@ export function MedicinesTable({ medicines: initialMedicines }: MedicinesTablePr
                                                 </AlertDialogFooter>
                                             </AlertDialogContent>
                                         </AlertDialog>
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        )))}
-                    </TableBody>
-                </Table>
-            </div>
+                                </div>
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </>
+            )}
         </div>
     )
 }

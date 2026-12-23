@@ -130,27 +130,121 @@ export function PatientsTable({
                     Export CSV
                 </Button>
             </div>
-            <div className="border rounded-lg overflow-x-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Patient</TableHead>
-                            <TableHead>Age/Gender</TableHead>
-                            <TableHead>Phone</TableHead>
-                            <TableHead>Last Visit</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {filteredPatients.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={6} className="h-24 text-center">
-                                    No patients found.
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredPatients.map((patient) => (
+            {filteredPatients.length === 0 ? (
+                <div className="rounded-lg border py-10 text-center text-sm text-muted-foreground">
+                    No patients found.
+                </div>
+            ) : (
+                <>
+                    <div className="space-y-3 md:hidden">
+                        {filteredPatients.map((patient) => (
+                            <div
+                                key={patient.id}
+                                className="space-y-3 rounded-lg border border-border bg-card p-3.5"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="flex min-w-0 items-center gap-3">
+                                        <Avatar className="shrink-0">
+                                            <AvatarImage src={patient.profile_photo_url} />
+                                            <AvatarFallback>
+                                                {patient.full_name?.substring(0, 2).toUpperCase()}
+                                            </AvatarFallback>
+                                        </Avatar>
+                                        <div className="min-w-0">
+                                            <Link
+                                                href={`/patients/${patient.id}`}
+                                                className="block truncate font-medium text-foreground hover:underline"
+                                            >
+                                                {patient.full_name}
+                                            </Link>
+                                            <div className="truncate text-xs text-muted-foreground">
+                                                {patient.patient_code}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <Badge
+                                        variant={patient.status === "Active" ? "default" : "secondary"}
+                                        className="shrink-0"
+                                    >
+                                        {patient.status || "Active"}
+                                    </Badge>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                    <div>
+                                        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Age / Gender</div>
+                                        <div className="text-foreground">
+                                            {patient.age ? `${patient.age} / ` : ""}
+                                            {patient.gender || "—"}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Phone</div>
+                                        <div className="break-all text-foreground">{patient.phone || "—"}</div>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 pt-1">
+                                    <Button variant="outline" size="sm" asChild className="flex-1">
+                                        <Link href={`/patients/${patient.id}`}>
+                                            <Eye className="mr-1.5 h-3.5 w-3.5" />
+                                            View
+                                        </Link>
+                                    </Button>
+                                    <Button variant="outline" size="sm" asChild className="flex-1">
+                                        <Link href={`/patients/${patient.id}/edit`}>
+                                            <Edit className="mr-1.5 h-3.5 w-3.5" />
+                                            Edit
+                                        </Link>
+                                    </Button>
+                                    <AlertDialog>
+                                        <AlertDialogTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                size="icon"
+                                                aria-label={`Delete patient ${patient.full_name}`}
+                                                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        </AlertDialogTrigger>
+                                        <AlertDialogContent>
+                                            <AlertDialogHeader>
+                                                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                <AlertDialogDescription>
+                                                    This action cannot be undone. This will permanently delete the
+                                                    patient record for <strong>{patient.full_name}</strong> and remove
+                                                    their data from our servers.
+                                                </AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <AlertDialogFooter>
+                                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                <AlertDialogAction
+                                                    onClick={() => handleDelete(patient.id)}
+                                                    disabled={isDeleting}
+                                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                                >
+                                                    {isDeleting ? "Deleting..." : "Delete"}
+                                                </AlertDialogAction>
+                                            </AlertDialogFooter>
+                                        </AlertDialogContent>
+                                    </AlertDialog>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="hidden overflow-x-auto rounded-lg border md:block">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Patient</TableHead>
+                                    <TableHead>Age/Gender</TableHead>
+                                    <TableHead>Phone</TableHead>
+                                    <TableHead>Last Visit</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead className="text-right">Actions</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {filteredPatients.map((patient) => (
                                 <TableRow key={patient.id}>
                                     <TableCell>
                                         <div className="flex items-center gap-3">
@@ -240,18 +334,19 @@ export function PatientsTable({
                                         </div>
                                     </TableCell>
                                 </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+                            ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </>
+            )}
 
             {totalCount !== undefined && Math.ceil(totalCount / pageSize) > 1 && (
-                <div className="flex items-center justify-between text-sm text-muted-foreground px-2 py-2">
+                <div className="flex flex-col gap-2 px-2 py-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
                     <span>
                         Showing {Math.min((page - 1) * pageSize + 1, totalCount)} to {Math.min(page * pageSize, totalCount)} of {totalCount} patients
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2 sm:justify-end">
                         <Button
                             variant="outline"
                             size="sm"

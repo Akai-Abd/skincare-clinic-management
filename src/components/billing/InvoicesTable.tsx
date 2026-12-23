@@ -115,27 +115,93 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
                 </Button>
             </div>
 
-            <div className="border rounded-md overflow-x-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Invoice #</TableHead>
-                            <TableHead>Patient</TableHead>
-                            <TableHead>Date</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Amount</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {filteredInvoices.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={6} className="text-center text-muted-foreground h-24">
-                                    No invoices found.
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredInvoices.map((invoice) => (
+            {filteredInvoices.length === 0 ? (
+                <div className="rounded-md border py-10 text-center text-sm text-muted-foreground">
+                    No invoices found.
+                </div>
+            ) : (
+                <>
+                    <div className="space-y-3 md:hidden">
+                        {filteredInvoices.map((invoice) => (
+                            <div
+                                key={invoice.id}
+                                className="space-y-2.5 rounded-lg border border-border bg-card p-3.5 text-xs"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <Link
+                                            href={`/billing/${invoice.id}`}
+                                            className="block truncate text-sm font-medium text-foreground hover:underline"
+                                        >
+                                            {invoice.patient?.full_name || 'Unknown Patient'}
+                                        </Link>
+                                        <Link
+                                            href={`/billing/${invoice.id}`}
+                                            className="font-mono text-[11px] text-muted-foreground hover:underline"
+                                        >
+                                            {invoice.invoice_number}
+                                        </Link>
+                                    </div>
+                                    <Badge
+                                        className="shrink-0"
+                                        variant={
+                                            invoice.status === 'paid' ? 'default' :
+                                                invoice.status === 'pending' ? 'secondary' : 'outline'
+                                        }
+                                    >
+                                        {invoice.status}
+                                    </Badge>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-muted-foreground">
+                                        {format(new Date(invoice.created_at), "dd MMM yyyy")}
+                                    </span>
+                                    <span className="text-sm font-semibold tabular-nums text-foreground">
+                                        ₹{invoice.total}
+                                    </span>
+                                </div>
+                                <div className="flex items-center gap-2 pt-1">
+                                    <Button variant="outline" size="sm" asChild className="flex-1">
+                                        <Link href={`/billing/${invoice.id}`}>View</Link>
+                                    </Button>
+                                    <Button variant="outline" size="sm" asChild className="flex-1">
+                                        <Link href={`/billing/${invoice.id}/print`}>
+                                            <Printer className="mr-1.5 h-3.5 w-3.5" />
+                                            Print
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="icon"
+                                        aria-label={`Delete invoice ${invoice.invoice_number}`}
+                                        className="h-8 w-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                        onClick={() => handleDelete(invoice.id)}
+                                        disabled={deletingId === invoice.id}
+                                    >
+                                        {deletingId === invoice.id ? (
+                                            <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                            <Trash2 className="h-4 w-4" />
+                                        )}
+                                    </Button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <div className="hidden overflow-x-auto rounded-md border md:block">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>Invoice #</TableHead>
+                                    <TableHead>Patient</TableHead>
+                                    <TableHead>Date</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Amount</TableHead>
+                                    <TableHead className="text-right">Actions</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {filteredInvoices.map((invoice) => (
                                 <TableRow key={invoice.id}>
                                     <TableCell className="font-medium">
                                         <Link href={`/billing/${invoice.id}`} className="hover:underline">
@@ -178,11 +244,12 @@ export function InvoicesTable({ invoices: initialInvoices }: InvoicesTableProps)
                                         </Button>
                                     </TableCell>
                                 </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+                            ))}
+                            </TableBody>
+                        </Table>
+                    </div>
+                </>
+            )}
         </div>
     )
 }

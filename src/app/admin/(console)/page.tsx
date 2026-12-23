@@ -84,7 +84,7 @@ export default async function AdminOverviewPage() {
         return (
             <div className="space-y-6">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                    <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                         Overview
                     </h1>
                     <p className="text-sm text-muted-foreground">
@@ -100,7 +100,7 @@ export default async function AdminOverviewPage() {
                         <span>{result.error}</span>
                     </div>
                     {canReadAudit && (
-                        <Button asChild size="sm" variant="outline" className="border-red-300 bg-background text-red-900 hover:bg-red-100 dark:border-red-500/40 dark:text-red-200 dark:hover:bg-red-950">
+                        <Button asChild size="sm" variant="outline" className="w-full shrink-0 border-red-300 bg-background text-red-900 hover:bg-red-100 sm:w-auto dark:border-red-500/40 dark:text-red-200 dark:hover:bg-red-950">
                             <Link href="/admin/audit">Check Audit &amp; Health</Link>
                         </Button>
                     )}
@@ -194,7 +194,7 @@ export default async function AdminOverviewPage() {
         <div className="space-y-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+                    <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                         Overview
                     </h1>
                     <p className="text-sm text-muted-foreground">
@@ -258,7 +258,7 @@ export default async function AdminOverviewPage() {
                         </span>
                     </div>
                     {canReadAudit && (
-                        <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
+                        <Button asChild size="sm" variant="outline" className="w-full shrink-0 border-amber-400 bg-background text-amber-900 hover:bg-amber-100 sm:w-auto dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
                             <Link href="/admin/audit">View Readiness Checklist</Link>
                         </Button>
                     )}
@@ -278,28 +278,28 @@ export default async function AdminOverviewPage() {
                         </span>
                     </div>
                     {canReadAudit && (
-                        <Button asChild size="sm" variant="outline" className="border-amber-400 bg-background text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
+                        <Button asChild size="sm" variant="outline" className="w-full shrink-0 border-amber-400 bg-background text-amber-900 hover:bg-amber-100 sm:w-auto dark:border-amber-500/40 dark:text-amber-200 dark:hover:bg-amber-950">
                             <Link href="/admin/audit">Reconcile Status Drift</Link>
                         </Button>
                     )}
                 </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 min-[420px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
                 {statCards.map((stat) => {
                     const Icon = stat.icon
                     return (
-                        <Card key={stat.label}>
-                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                                <CardTitle className="text-sm font-medium text-muted-foreground">
+                        <Card key={stat.label} className="min-w-0">
+                            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+                                <CardTitle className="text-xs font-medium text-muted-foreground sm:text-sm">
                                     {stat.label}
                                 </CardTitle>
-                                <span className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border ${stat.tone}`}>
+                                <span className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${stat.tone}`}>
                                     <Icon className="h-4 w-4" aria-hidden="true" />
                                 </span>
                             </CardHeader>
                             <CardContent>
-                                <div className="text-2xl font-semibold tracking-tight text-foreground">
+                                <div className="break-words text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
                                     {stat.value}
                                 </div>
                                 <p className="mt-1 text-xs text-muted-foreground">{stat.sub}</p>
@@ -337,7 +337,7 @@ export default async function AdminOverviewPage() {
                             </div>
                         </div>
                         {canReadRenewals && (
-                            <Button asChild size="sm" variant="outline">
+                            <Button asChild size="sm" variant="outline" className="w-full shrink-0 sm:w-auto">
                                 <Link href="/admin/renewals">
                                     Open radar
                                     <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -374,7 +374,7 @@ export default async function AdminOverviewPage() {
                             </div>
                         </div>
                         {canReadAudit && (
-                            <Button asChild size="sm" variant="outline">
+                            <Button asChild size="sm" variant="outline" className="w-full shrink-0 sm:w-auto">
                                 <Link href="/admin/audit">
                                     View health
                                     <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -386,76 +386,113 @@ export default async function AdminOverviewPage() {
             </div>
 
             <div className="grid gap-6 xl:grid-cols-2">
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                        <div>
+                <Card className="min-w-0">
+                    <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
                             <CardTitle className="text-base">Recent Subscription Orders</CardTitle>
                             <CardDescription>Latest UPI orders across all clinics.</CardDescription>
                         </div>
                         {canOpenSubscriptionsConsole && (
                             <Link
                                 href="/admin/subscriptions"
-                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
                             >
                                 Open queue
                                 <ArrowRight className="h-3 w-3" aria-hidden="true" />
                             </Link>
                         )}
                     </CardHeader>
-                    <CardContent className="overflow-x-auto">
+                    <CardContent>
                         {recentOrders.length === 0 ? (
                             <p className="py-6 text-center text-sm text-muted-foreground">
                                 No subscription orders yet.
                             </p>
                         ) : (
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Order</TableHead>
-                                        <TableHead>Clinic</TableHead>
-                                        <TableHead>Amount</TableHead>
-                                        <TableHead>Status</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
+                            <>
+                                <div className="space-y-3 md:hidden">
                                     {recentOrders.map((order) => (
-                                        <TableRow key={order.id}>
-                                            <TableCell className="font-mono text-xs text-muted-foreground">
-                                                {order.orderNumber}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="text-sm font-medium text-foreground">{order.clinicName}</div>
-                                                <div className="text-xs text-muted-foreground">{order.planName}</div>
-                                            </TableCell>
-                                            <TableCell className="text-sm text-foreground">
-                                                {formatCurrency(order.totalAmount, order.currency)}
-                                            </TableCell>
-                                            <TableCell>
+                                        <div
+                                            key={order.id}
+                                            className="rounded-lg border border-border bg-muted/30 p-3 space-y-2"
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="truncate text-sm font-medium text-foreground">
+                                                        {order.clinicName}
+                                                    </div>
+                                                    <div className="text-xs text-muted-foreground">
+                                                        {order.planName}
+                                                    </div>
+                                                </div>
                                                 <Badge
                                                     variant="outline"
-                                                    className={ORDER_STATUS_CLASS[order.status] ?? 'border-border bg-muted text-muted-foreground'}
+                                                    className={`shrink-0 ${ORDER_STATUS_CLASS[order.status] ?? 'border-border bg-muted text-muted-foreground'}`}
                                                 >
                                                     {order.status.replace(/_/g, ' ')}
                                                 </Badge>
-                                            </TableCell>
-                                        </TableRow>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                <span className="font-mono text-muted-foreground">
+                                                    {order.orderNumber}
+                                                </span>
+                                                <span className="font-semibold tabular-nums text-foreground">
+                                                    {formatCurrency(order.totalAmount, order.currency)}
+                                                </span>
+                                            </div>
+                                        </div>
                                     ))}
-                                </TableBody>
-                            </Table>
+                                </div>
+                                <div className="hidden overflow-x-auto md:block">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>Order</TableHead>
+                                                <TableHead>Clinic</TableHead>
+                                                <TableHead>Amount</TableHead>
+                                                <TableHead>Status</TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {recentOrders.map((order) => (
+                                                <TableRow key={order.id}>
+                                                    <TableCell className="font-mono text-xs text-muted-foreground">
+                                                        {order.orderNumber}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <div className="text-sm font-medium text-foreground">{order.clinicName}</div>
+                                                        <div className="text-xs text-muted-foreground">{order.planName}</div>
+                                                    </TableCell>
+                                                    <TableCell className="text-sm text-foreground">
+                                                        {formatCurrency(order.totalAmount, order.currency)}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Badge
+                                                            variant="outline"
+                                                            className={ORDER_STATUS_CLASS[order.status] ?? 'border-border bg-muted text-muted-foreground'}
+                                                        >
+                                                            {order.status.replace(/_/g, ' ')}
+                                                        </Badge>
+                                                    </TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            </>
                         )}
                     </CardContent>
                 </Card>
 
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between">
-                        <div>
+                <Card className="min-w-0">
+                    <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
                             <CardTitle className="text-base">Recent Audit Activity</CardTitle>
                             <CardDescription>Immutable log of latest platform &amp; clinic events.</CardDescription>
                         </div>
                         {canReadAudit && (
                             <Link
                                 href="/admin/audit"
-                                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
                             >
                                 View all
                                 <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -471,17 +508,17 @@ export default async function AdminOverviewPage() {
                             recentAudit.map((entry) => (
                                 <div
                                     key={entry.id}
-                                    className="flex items-start justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5"
+                                    className="flex flex-col gap-1 rounded-lg border border-border bg-muted/40 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
                                 >
                                     <div className="min-w-0">
-                                        <div className="text-sm font-medium text-foreground">
+                                        <div className="break-words text-sm font-medium text-foreground">
                                             {entry.action} · <span className="font-mono text-xs text-muted-foreground">{entry.resourceType}</span>
                                         </div>
-                                        <div className="truncate text-xs text-muted-foreground">
+                                        <div className="break-words text-xs text-muted-foreground">
                                             {entry.clinicName ?? 'Platform'} · {formatAuditActorLabel(entry.actorEmail, entry.hasActorUser)}
                                         </div>
                                     </div>
-                                    <div className="shrink-0 text-right text-[11px] text-muted-foreground">
+                                    <div className="shrink-0 text-[11px] text-muted-foreground sm:text-right">
                                         {formatDateTime(entry.createdAt)}
                                     </div>
                                 </div>

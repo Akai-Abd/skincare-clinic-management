@@ -156,14 +156,14 @@ export function IssueLicenseTab({
                     ) : null}
 
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                             <Label htmlFor="issue-clinic-select">Select Registered Clinic (Optional)</Label>
                             <Select
                                 value={selectedClinicId || undefined}
                                 onValueChange={handleSelectClinic}
                                 disabled={isSubmitting}
                             >
-                                <SelectTrigger id="issue-clinic-select">
+                                <SelectTrigger id="issue-clinic-select" className="w-full min-w-0">
                                     <SelectValue placeholder="Choose clinic to auto-fill Subscription ID" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -249,7 +249,7 @@ export function IssueLicenseTab({
                             </div>
                         )}
 
-                        <div className="space-y-1.5">
+                        <div className="min-w-0 space-y-1.5">
                             <Label htmlFor="issue-plan-tier">Quota Tier (Plan)</Label>
                             <Select
                                 value={planSlug}
@@ -262,7 +262,7 @@ export function IssueLicenseTab({
                                 }}
                                 disabled={isSubmitting}
                             >
-                                <SelectTrigger id="issue-plan-tier">
+                                <SelectTrigger id="issue-plan-tier" className="w-full min-w-0">
                                     <SelectValue placeholder="Select quota tier" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -296,7 +296,7 @@ export function IssueLicenseTab({
                     />
 
                     <div className="flex justify-end">
-                        <Button type="submit" disabled={isSubmitting}>
+                        <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
                             {isSubmitting ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             ) : (

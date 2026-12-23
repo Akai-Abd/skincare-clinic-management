@@ -277,16 +277,94 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                         <CardTitle className="text-base">Promo Coupons ({coupons.length})</CardTitle>
                         <CardDescription>Server-enforced discount codes for subscription checkout.</CardDescription>
                     </div>
-                    <Button size="sm" onClick={openCreate} className="bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500">
+                    <Button size="sm" onClick={openCreate} className="w-full shrink-0 bg-teal-700 text-white hover:bg-teal-800 sm:w-auto dark:bg-teal-600 dark:hover:bg-teal-500">
                         <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                         New Coupon
                     </Button>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
+                <CardContent>
                     {coupons.length === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">No coupons created yet.</p>
                     ) : (
-                        <Table>
+                        <>
+                            <div className="space-y-3 md:hidden">
+                                {coupons.map((coupon) => (
+                                    <div key={coupon.id} className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0 space-y-1">
+                                                <div className="break-all font-mono text-sm font-semibold text-foreground">
+                                                    {coupon.code}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <Badge variant="outline" className="border-teal-200 bg-teal-50 text-teal-800 dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-300">
+                                                        {coupon.discountType === 'percent'
+                                                            ? `${coupon.discountValue}% off`
+                                                            : `₹${coupon.discountValue} off`}
+                                                    </Badge>
+                                                    {coupon.minBaseAmount > 0 && (
+                                                        <span className="text-[11px] text-muted-foreground">
+                                                            Min base ₹{coupon.minBaseAmount}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <Switch
+                                                checked={coupon.isActive}
+                                                disabled={isPending}
+                                                aria-label={`Toggle coupon ${coupon.code}`}
+                                                onCheckedChange={(checked) => handleToggle(coupon, checked)}
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 text-xs">
+                                            <div>
+                                                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Usage</div>
+                                                <div className="font-medium text-foreground">
+                                                    {coupon.redemptionsCount} / {coupon.maxRedemptions ?? '∞'}
+                                                </div>
+                                                <div className="text-[11px] text-muted-foreground">
+                                                    {coupon.orderCount === null
+                                                        ? 'Orders unavailable'
+                                                        : `${coupon.orderCount} order${coupon.orderCount === 1 ? '' : 's'}`}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] uppercase tracking-wide text-muted-foreground">Validity</div>
+                                                <div className="text-foreground">
+                                                    {formatDate(coupon.validFrom)} → {formatDate(coupon.validUntil)}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                className="flex-1"
+                                                onClick={() => openRedemptions(coupon)}
+                                            >
+                                                <History className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                Redemptions
+                                            </Button>
+                                            <Button size="sm" variant="outline" className="flex-1" onClick={() => openEdit(coupon)}>
+                                                <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                Edit
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={isPending || !canDeleteCoupon(coupon)}
+                                                title={getDeleteCouponDisabledReason(coupon)}
+                                                aria-label={`Delete coupon ${coupon.code}`}
+                                                onClick={() => setCouponPendingDelete(coupon)}
+                                                className="text-red-700 hover:bg-red-50 hover:text-red-800 dark:text-red-400 dark:hover:bg-red-950/50 dark:hover:text-red-300"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto md:block">
+                                <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Code</TableHead>
@@ -367,6 +445,8 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                 ))}
                             </TableBody>
                         </Table>
+                            </div>
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -388,14 +468,14 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                 onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
                             />
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="coupon-type">Discount type</Label>
                                 <Select
                                     value={form.discountType}
                                     onValueChange={(v) => setForm((f) => ({ ...f, discountType: v as 'percent' | 'flat' }))}
                                 >
-                                    <SelectTrigger id="coupon-type">
+                                    <SelectTrigger id="coupon-type" className="w-full">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -418,7 +498,7 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="coupon-max">Max redemptions (optional)</Label>
                                 <Input
@@ -442,7 +522,7 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="coupon-from">Valid from (optional)</Label>
                                 <Input
@@ -517,8 +597,30 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                             No orders have used this coupon yet.
                         </p>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <Table>
+                        <>
+                            <div className="space-y-2.5 sm:hidden">
+                                {redemptions.map((item) => (
+                                    <div key={item.orderId} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="truncate font-medium text-foreground">{item.clinicName}</div>
+                                                <div className="font-mono text-[11px] text-muted-foreground">{item.orderNumber}</div>
+                                            </div>
+                                            <Badge variant="outline" className="shrink-0 whitespace-nowrap">
+                                                {item.status}
+                                            </Badge>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 tabular-nums">
+                                            <span className="text-muted-foreground">Base {formatMoney(item.baseAmount, item.currency)}</span>
+                                            <span className="text-emerald-700 dark:text-emerald-400">-{formatMoney(item.discountAmount, item.currency)}</span>
+                                            <span className="font-semibold text-foreground">{formatMoney(item.totalAmount, item.currency)}</span>
+                                        </div>
+                                        <div className="text-[11px] text-muted-foreground">{formatDate(item.createdAt)}</div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto sm:block">
+                                <Table>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Order</TableHead>
@@ -560,7 +662,8 @@ export function CouponsAdminClient({ initialCoupons, initialError }: CouponsAdmi
                                     ))}
                                 </TableBody>
                             </Table>
-                        </div>
+                            </div>
+                        </>
                     )}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={closeRedemptions}>

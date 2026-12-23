@@ -237,54 +237,59 @@ export function AdminAnalyticsClient({
                 </div>
             )}
 
-            <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        Currency
-                    </span>
-                    <Select value={activeCurrency} onValueChange={setSelectedCurrency}>
-                        <SelectTrigger className="w-[120px]" aria-label="Select currency">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {analytics.currencies.map((code) => (
-                                <SelectItem key={code} value={code}>
-                                    {code}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <span className="ml-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                        Window
-                    </span>
-                    <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
-                        {WINDOW_OPTIONS.map((option) => {
-                            const active = analytics.monthsBack === option.value
-                            return (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    disabled={isPending}
-                                    onClick={() => handleWindowChange(option.value)}
-                                    className={
-                                        active
-                                            ? 'rounded-md bg-background px-3 py-1 text-xs font-medium text-foreground shadow-sm'
-                                            : 'rounded-md px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground'
-                                    }
-                                >
-                                    {option.label}
-                                </button>
-                            )
-                        })}
+            <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+                    <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            Currency
+                        </span>
+                        <Select value={activeCurrency} onValueChange={setSelectedCurrency}>
+                            <SelectTrigger className="w-[110px]" aria-label="Select currency">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {analytics.currencies.map((code) => (
+                                    <SelectItem key={code} value={code}>
+                                        {code}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </div>
-                    {isPending && (
-                        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Loading analytics" />
-                    )}
+                    <div className="flex flex-wrap items-center gap-2 sm:ml-2">
+                        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            Window
+                        </span>
+                        <div className="inline-flex flex-1 rounded-lg border border-border bg-muted/40 p-0.5 sm:flex-initial">
+                            {WINDOW_OPTIONS.map((option) => {
+                                const active = analytics.monthsBack === option.value
+                                return (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        disabled={isPending}
+                                        onClick={() => handleWindowChange(option.value)}
+                                        className={
+                                            active
+                                                ? 'flex-1 whitespace-nowrap rounded-md bg-background px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm sm:flex-initial sm:px-3 sm:py-1'
+                                                : 'flex-1 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:flex-initial sm:px-3 sm:py-1'
+                                        }
+                                    >
+                                        {option.label}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                        {isPending && (
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" aria-label="Loading analytics" />
+                        )}
+                    </div>
                 </div>
                 <Button
                     type="button"
                     size="sm"
                     variant="outline"
+                    className="w-full shrink-0 sm:w-auto"
                     onClick={handleExportGstCsv}
                     disabled={currencyData.gstSummary.length === 0}
                 >
@@ -358,7 +363,7 @@ export function AdminAnalyticsClient({
                         <Users className="h-4 w-4 text-teal-600 dark:text-teal-400" aria-hidden="true" />
                     </CardHeader>
                     <CardContent>
-                        <div className="flex items-baseline gap-2">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                             <span className="text-2xl font-bold text-foreground">{kpis.activeCount}</span>
                             <span className="text-sm text-muted-foreground">active</span>
                             <span className="text-muted-foreground">/</span>
@@ -439,20 +444,23 @@ export function AdminAnalyticsClient({
                             No approved {activeCurrency} orders in the last {analytics.monthsBack} months.
                         </div>
                     ) : (
-                        <div className="h-[320px] w-full">
-                            <ResponsiveContainer width="100%" height={320}>
-                                <BarChart data={chartData} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
+                        <div className="h-[250px] w-full min-w-0 sm:h-[320px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 4 }}>
                                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                                     <XAxis
                                         dataKey="label"
                                         stroke="var(--muted-foreground)"
-                                        fontSize={12}
+                                        fontSize={11}
                                         tickLine={false}
                                         axisLine={false}
+                                        interval="preserveStartEnd"
+                                        minTickGap={18}
                                     />
                                     <YAxis
                                         stroke="var(--muted-foreground)"
-                                        fontSize={12}
+                                        fontSize={11}
+                                        width={56}
                                         tickLine={false}
                                         axisLine={false}
                                         tickFormatter={(value) => formatCompactMoney(Number(value), activeCurrency)}
@@ -510,13 +518,36 @@ export function AdminAnalyticsClient({
                             Approved order breakdown across the last {analytics.monthsBack} UTC months.
                         </CardDescription>
                     </CardHeader>
-                    <CardContent className="overflow-x-auto">
+                    <CardContent>
                         {currencyData.planBreakdown.length === 0 ? (
                             <p className="py-8 text-center text-sm text-muted-foreground">
                                 No approved {activeCurrency} plan revenue in this window.
                             </p>
                         ) : (
-                            <Table>
+                            <>
+                                <div className="space-y-2.5 md:hidden">
+                                    {currencyData.planBreakdown.map((row) => (
+                                        <div
+                                            key={`${row.planId}-${row.billingInterval}-${row.currency}`}
+                                            className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs"
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="font-medium text-foreground">{row.planName}</div>
+                                                <Badge variant="outline" className="shrink-0 whitespace-nowrap">
+                                                    {INTERVAL_LABEL[row.billingInterval]}
+                                                </Badge>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-1.5 tabular-nums text-muted-foreground">
+                                                <div>Orders: <span className="text-foreground">{row.orderCount}</span></div>
+                                                <div className="text-right font-semibold text-foreground">{formatMoney(row.totalAmount, row.currency)}</div>
+                                                <div>Base: {formatMoney(row.baseAmount, row.currency)}</div>
+                                                <div className="text-right">GST: {formatMoney(row.gstAmount, row.currency)}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="hidden overflow-x-auto md:block">
+                                    <Table>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Plan</TableHead>
@@ -554,11 +585,13 @@ export function AdminAnalyticsClient({
                                     ))}
                                 </TableBody>
                             </Table>
+                                </div>
+                            </>
                         )}
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="min-w-0">
                     <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                             <CardTitle className="text-base">
@@ -572,6 +605,7 @@ export function AdminAnalyticsClient({
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="w-full shrink-0 sm:w-auto"
                             onClick={handleExportGstCsv}
                             disabled={currencyData.gstSummary.length === 0}
                         >
@@ -579,8 +613,36 @@ export function AdminAnalyticsClient({
                             CSV
                         </Button>
                     </CardHeader>
-                    <CardContent className="overflow-x-auto">
-                        <Table>
+                    <CardContent>
+                        <div className="space-y-2.5 md:hidden">
+                            {currencyData.gstSummary.map((row) => (
+                                <div
+                                    key={`${row.currency}-${row.month}`}
+                                    className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono font-medium text-foreground">{row.month}</span>
+                                        <span className="tabular-nums text-muted-foreground">{row.orderCount} orders</span>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1.5 tabular-nums text-[11px]">
+                                        <div>
+                                            <div className="text-muted-foreground">Taxable</div>
+                                            <div className="text-foreground">{formatMoney(row.taxableAmount, row.currency)}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">GST</div>
+                                            <div className="text-foreground">{formatMoney(row.gstAmount, row.currency)}</div>
+                                        </div>
+                                        <div className="text-right">
+                                            <div className="text-muted-foreground">Total</div>
+                                            <div className="font-semibold text-foreground">{formatMoney(row.totalAmount, row.currency)}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="hidden overflow-x-auto md:block">
+                            <Table>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Month (UTC)</TableHead>
@@ -610,8 +672,9 @@ export function AdminAnalyticsClient({
                                         </TableCell>
                                     </TableRow>
                                 ))}
-                            </TableBody>
-                        </Table>
+                                </TableBody>
+                            </Table>
+                        </div>
                     </CardContent>
                 </Card>
             </div>

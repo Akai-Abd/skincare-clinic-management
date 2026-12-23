@@ -51,7 +51,7 @@ export function SubscriptionTaxInvoiceClient({
         trimmedBillingName.toLowerCase() !== trimmedClinicName.toLowerCase()
 
     return (
-        <div className="min-h-screen bg-background px-4 py-6 text-foreground sm:px-6 md:py-10 print:min-h-0 print:bg-white print:p-0 print:text-black">
+        <div className="min-h-dvh bg-background px-3 py-4 text-foreground sm:px-6 md:py-10 print:min-h-0 print:bg-white print:p-0 print:text-black">
             {/* Screen-only toolbar */}
             <div className="mx-auto mb-6 flex max-w-[21cm] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
                 <Button variant="outline" asChild className="w-full sm:w-auto">
@@ -89,13 +89,13 @@ export function SubscriptionTaxInvoiceClient({
             </div>
 
             {/* Print-ready A4 Invoice Sheet */}
-            <article className="mx-auto max-w-[21cm] rounded-xl border border-border bg-white p-6 text-neutral-900 shadow-sm sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+            <article className="mx-auto max-w-[21cm] rounded-xl border border-border bg-white p-4 text-neutral-900 shadow-sm sm:p-10 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
                 <header className="flex flex-col gap-4 border-b-2 border-teal-700 pb-6 sm:flex-row sm:items-start sm:justify-between print:flex-row print:items-start print:justify-between">
                     <div className="space-y-1">
                         <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">
                             {invoice.sellerName}
                         </p>
-                        <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
+                        <h1 className="text-xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
                             Tax Invoice / Payment Receipt
                         </h1>
                         <p className="text-xs text-neutral-600">
@@ -170,7 +170,7 @@ export function SubscriptionTaxInvoiceClient({
                             {formatDateTime(invoice.reviewedAt)}
                         </p>
                         {invoice.reviewedByEmail ? (
-                            <p className="text-xs text-neutral-700">
+                            <p className="break-all text-xs text-neutral-700">
                                 <span className="text-neutral-500">Approved By: </span>
                                 {invoice.reviewedByEmail}
                             </p>

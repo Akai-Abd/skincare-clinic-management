@@ -178,28 +178,41 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                     <CardTitle>Line Items</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="rounded-md border overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Description</TableHead>
-                                    <TableHead className="text-center">Qty</TableHead>
-                                    <TableHead className="text-right">Unit Price</TableHead>
-                                    <TableHead className="text-right">Total</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {items.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell
-                                            colSpan={4}
-                                            className="h-20 text-center text-muted-foreground"
-                                        >
-                                            No line items recorded.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    items.map((item) => (
+                    {items.length === 0 ? (
+                        <div className="rounded-md border py-8 text-center text-sm text-muted-foreground">
+                            No line items recorded.
+                        </div>
+                    ) : (
+                        <>
+                            <div className="space-y-2.5 md:hidden">
+                                {items.map((item) => (
+                                    <div key={item.id} className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-3 text-xs">
+                                        <div className="break-words text-sm font-medium text-foreground">
+                                            {item.description}
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                                            <span className="text-muted-foreground">
+                                                {item.quantity} × {formatCurrency(Number(item.unit_price) || 0, currency, locale)}
+                                            </span>
+                                            <span className="font-semibold text-foreground">
+                                                {formatCurrency(Number(item.total) || 0, currency, locale)}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="hidden overflow-x-auto rounded-md border md:block">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Description</TableHead>
+                                            <TableHead className="text-center">Qty</TableHead>
+                                            <TableHead className="text-right">Unit Price</TableHead>
+                                            <TableHead className="text-right">Total</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {items.map((item) => (
                                         <TableRow key={item.id}>
                                             <TableCell>{item.description}</TableCell>
                                             <TableCell className="text-center">
@@ -220,11 +233,12 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                                                 )}
                                             </TableCell>
                                         </TableRow>
-                                    ))
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
+                                    ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
         </div>
