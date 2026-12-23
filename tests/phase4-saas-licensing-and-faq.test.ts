@@ -992,6 +992,7 @@ describe('Task 15: platform operator approval console', () => {
         assert.match(client, /revokeClinicLicense/)
         assert.match(client, /role="alert"/)
         assert.match(client, /overflow-x-auto/)
+        assert.match(client, /function formatDateTime\([\s\S]*?timeZone:\s*'Asia\/Kolkata'[\s\S]*?timeZoneName:\s*'short'/)
         assert.doesNotMatch(client, /LICENSE_SIGNING_PRIVATE_KEY_PEM|SUPABASE_SERVICE_ROLE_KEY|PLATFORM_ADMIN_EMAILS/)
     })
 })
