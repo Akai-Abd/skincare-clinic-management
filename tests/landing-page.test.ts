@@ -107,7 +107,7 @@ describe('landing data module', () => {
         assert.ok(values.includes(String(ALL_SPECIALTY_PACKS.length)))
         assert.ok(values.includes(String(CLINIC_ROLES.length)))
         assert.ok(values.includes(String(PERMISSION_KEYS.length)))
-        assert.ok(values.includes('45'))
+        assert.ok(values.includes('55'))
         assert.ok(values.includes(String(SUPPORTED_CURRENCIES.length)))
     })
 

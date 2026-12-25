@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tooling & Documentation
 - Added `tests/docs-sync.test.ts` (including `CHANGELOG.md` latest-migration check), `tests/review-fixes.test.ts`, and ignored `test-results/` in `.gitignore`.
+- Updated RLS table count copy from `45` to `55` on the landing page and Security Overview (`src/lib/landing-data.ts`, `src/app/security/page.tsx`, `tests/landing-page.test.ts`) to match the live 55-table schema.
 
 ### ✨ Phase 4 Complete — SaaS Growth, Direct UPI/UTR Payments, Licensing & Expiry Reminders
 - **SaaS Schema & Atomic Approval RPC (`20261241_phase4_saas_subscriptions_and_licenses.sql`):** Added `subscription_plans` (3 seeded tiers), `subscription_coupons` (`service_role`-only), `clinic_subscriptions`, `subscription_orders` (normalized unique UTR partial index blocking replay), `clinic_licenses`, and `service_role`-only `approve_subscription_order_atomic` RPC with row locking, coupon cap checks, and expiry stacking.

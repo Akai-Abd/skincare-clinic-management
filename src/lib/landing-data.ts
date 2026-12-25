@@ -179,7 +179,7 @@ export const TRUST_METRICS: readonly TrustMetric[] = [
         detail: 'Enforced in Server Actions & RLS',
     },
     {
-        value: '45',
+        value: '55',
         label: 'RLS-Protected Tables',
         detail: 'Strict multi-tenant hospital isolation',
     },
@@ -307,7 +307,7 @@ export const SECURITY_PILLARS: readonly SecurityPillar[] = [
     {
         title: 'Multi-Tenant PostgreSQL RLS',
         description:
-            'Strict Row Level Security isolates patients, encounters, invoices, and orders across 45 tables with cross-tenant foreign-key guards.',
+            'Strict Row Level Security isolates patients, encounters, invoices, and orders across 55 tables with cross-tenant foreign-key guards.',
         iconName: 'Database',
     },
     {

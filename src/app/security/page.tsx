@@ -55,7 +55,7 @@ export default function SecurityPage() {
             <InfoSectionCard id="tenant-isolation" title="2. Multi-Tenant Isolation (RLS)">
                 <p>
                     Every hospital operates as an isolated tenant. PostgreSQL{' '}
-                    <strong>Row Level Security (RLS)</strong> is enabled across all 45 application
+                    <strong>Row Level Security (RLS)</strong> is enabled across all 55 application
                     tables, scoping clinical, operational, and financial records strictly by{' '}
                     <code className="text-teal-300">clinic_id</code>.
                 </p>
