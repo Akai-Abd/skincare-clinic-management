@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logDbError } from '@/lib/observability/action-log'
 import {
     ANC_VISITS_LIMIT,
     pregnancyIdSchema,
@@ -15,10 +16,6 @@ export type { AncVisitRecord, SaveAncVisitInput }
 
 const ANC_VISIT_COLUMNS =
     'id, clinic_id, pregnancy_id, patient_id, visit_date, gestational_weeks, weight_kg, bp, fundal_height_cm, fetal_heart_rate, presentation, urine_protein, notes, next_visit_date, created_at'
-
-function logDbError(event: string, code?: string | null) {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
-}
 
 export async function getPregnancyAncVisits(pregnancyId: string) {
     const guard = await requireClinicContext('encounters:read')

@@ -1,11 +1,12 @@
 'use server'
 
 import crypto from 'node:crypto'
-import { cookies, headers } from 'next/headers'
+import { cookies } from 'next/headers'
 import { z } from 'zod'
-import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
 import { ACTIVE_CLINIC_COOKIE, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
+import { getServiceRoleSupabaseClient as getServiceSupabase } from '@/lib/supabase/service'
+import { getClientRateLimitKey as getClientKey } from '@/lib/http/client-key'
 import { logAuditEvent } from '@/lib/audit'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { logActionError } from '@/lib/observability/action-log'
@@ -17,28 +18,8 @@ import {
     parseSignatureDataUrl,
 } from '@/lib/signature-storage'
 
-function getServiceSupabase(): SupabaseClient | null {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-    if (!supabaseUrl || !serviceRoleKey) {
-        return null
-    }
-    return createSupabaseClient(supabaseUrl, serviceRoleKey, {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-        },
-    })
-}
-
 function hashToken(raw: string): string {
     return crypto.createHash('sha256').update(raw).digest('hex')
-}
-
-async function getClientKey(prefix: string): Promise<string> {
-    const h = await headers()
-    const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'anon'
-    return `${prefix}:${ip}`
 }
 
 /** Generates a single-use expiring remote consent signing link for patients. */
@@ -191,13 +172,23 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
 
     if (error || !data) {
         if (error) logActionError('public_consent_signature_submit_failed', error)
-        await serviceClient.storage.from(CONSENT_SIGNATURES_BUCKET).remove([storagePath])
+        const { error: removeError } = await serviceClient.storage
+            .from(CONSENT_SIGNATURES_BUCKET)
+            .remove([storagePath])
+        if (removeError) {
+            logActionError('public_consent_signature_cleanup_failed', removeError)
+        }
         return { success: false, error: 'Failed to submit signature' }
     }
 
     const result = data as { success: boolean; error?: string }
     if (!result.success) {
-        await serviceClient.storage.from(CONSENT_SIGNATURES_BUCKET).remove([storagePath])
+        const { error: removeError } = await serviceClient.storage
+            .from(CONSENT_SIGNATURES_BUCKET)
+            .remove([storagePath])
+        if (removeError) {
+            logActionError('public_consent_signature_cleanup_failed', removeError)
+        }
     }
     return result
 }

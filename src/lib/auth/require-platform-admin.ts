@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
-import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
+import { getServiceRoleSupabaseClient } from '@/lib/supabase/service'
 import {
     evaluateAal2Requirement,
     resolveAdminRolePermission,
@@ -29,26 +30,8 @@ export interface RequirePlatformAdminOptions {
     requireStepUp?: boolean
 }
 
-let cachedServiceClient: SupabaseClient | null = null
-let cachedServiceKeyFingerprint = ''
-
 export function getAdminServiceSupabaseClient(): SupabaseClient | null {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-    if (!supabaseUrl || !serviceRoleKey) {
-        return null
-    }
-    const fingerprint = `${supabaseUrl}:${serviceRoleKey.length}`
-    if (!cachedServiceClient || cachedServiceKeyFingerprint !== fingerprint) {
-        cachedServiceClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
-            auth: {
-                persistSession: false,
-                autoRefreshToken: false,
-            },
-        })
-        cachedServiceKeyFingerprint = fingerprint
-    }
-    return cachedServiceClient
+    return getServiceRoleSupabaseClient()
 }
 
 function isPlatformAdminRole(value: unknown): value is PlatformAdminRole {

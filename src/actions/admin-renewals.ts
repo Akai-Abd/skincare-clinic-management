@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logAdminRenewalsError } from '@/lib/observability/action-log'
 import { fetchAllRows, isMissingRelationError } from '@/lib/auth/admin-query-helpers'
 import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
 import {
@@ -45,16 +46,6 @@ export interface MarkRenewalReminderResult {
     bucket: ReminderBucketValue
     channel: ReminderChannel
     lastRemindedAt: string
-}
-
-function logAdminRenewalsError(event: string, code?: string | null): void {
-    console.error(
-        JSON.stringify({
-            level: 'error',
-            event,
-            code: code ?? null,
-        }),
-    )
 }
 
 function normalizeNullableString(value: unknown): string | null {

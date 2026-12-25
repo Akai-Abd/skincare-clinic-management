@@ -43,3 +43,11 @@ export function logActionError(
         }),
     )
 }
+
+/**
+ * Emits the same PHI-safe single-line JSON error log when callers already hold
+ * only an error code string (e.g. Postgres SQLSTATE or custom sentinel code).
+ */
+export function logActionErrorCode(event: string, code?: string | null): void {
+    logActionError(event, code === undefined ? undefined : { code })
+}

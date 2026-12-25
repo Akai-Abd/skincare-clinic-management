@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logSaasAdminError } from '@/lib/observability/action-log'
 import {
     collectUnresolvedAuditActorIds,
     fetchAllRows,
@@ -64,10 +65,6 @@ const VALID_CLINIC_STATUS_FILTERS = new Set<string>([
 ])
 
 type ActionResult<T> = { success: true; data: T } | { success: false; error: string }
-
-function logSaasAdminError(event: string, code?: string | null) {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
-}
 
 function toNumber(raw: unknown, fallback = 0): number {
     const parsed = Number(raw)

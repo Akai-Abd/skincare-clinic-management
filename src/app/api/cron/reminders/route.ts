@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { isMissingRelationError, isMissingRpcError } from '@/lib/auth/admin-query-helpers'
+import { GRACE_PERIOD_DAYS } from '@/lib/licensing/subscription-policy'
 import {
     buildDueReminderBatch,
     chunkIds,
@@ -15,7 +16,6 @@ export const dynamic = 'force-dynamic'
 const MAX_ROWS_PER_RUN = 500
 const UPDATE_CHUNK_SIZE = 50
 const MS_PER_DAY = 86_400_000
-const GRACE_PERIOD_DAYS = 7
 const CRON_JOB_NAME = 'reminders'
 
 interface DriftedTransitionResult {
@@ -211,6 +211,8 @@ export async function POST(request: Request) {
                 .select('id, clinic_id, due_date, status, reminded_at')
                 .eq('status', 'pending')
                 .lte('due_date', todayUtc)
+                .order('due_date', { ascending: true })
+                .order('id', { ascending: true })
                 .limit(MAX_ROWS_PER_RUN),
             supabase
                 .from('appointments')
@@ -220,6 +222,8 @@ export async function POST(request: Request) {
                 .neq('status', 'cancelled')
                 .neq('status', 'no-show')
                 .neq('status', 'completed')
+                .order('appointment_date', { ascending: true })
+                .order('id', { ascending: true })
                 .limit(MAX_ROWS_PER_RUN),
             supabase
                 .from('clinic_subscriptions')

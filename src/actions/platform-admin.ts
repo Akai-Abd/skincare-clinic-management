@@ -8,6 +8,7 @@ import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
 import { fetchAllRows } from '@/lib/auth/admin-query-helpers'
 import { APP_BRAND } from '@/lib/brand'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logPlatformAdminError } from '@/lib/observability/action-log'
 import {
     formatLicenseToken,
     parseLicenseToken,
@@ -209,10 +210,6 @@ export type TransferLicenseResult =
           subscriptionWarning: string | null
       }
     | { success: false; error: string }
-
-function logPlatformAdminError(event: string, code?: string | null) {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
-}
 
 function revalidateAdminSubscriptionPaths(clinicId?: string) {
     revalidatePath('/admin')

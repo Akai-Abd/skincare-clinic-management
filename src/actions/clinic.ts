@@ -8,6 +8,7 @@ import {
     ACTIVE_CLINIC_COOKIE,
     getActiveClinicContext,
     requireClinicContext,
+    requireClinicWriteContext,
 } from '@/lib/auth/clinic-context'
 import { getDefaultRouteForRole } from '@/lib/auth/permissions'
 import { getSpecialtyPack, isSpecialtyKey } from '@/lib/specialties/registry'
@@ -265,7 +266,7 @@ const updateClinicSchema = z.object({
 })
 
 export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchema>) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = updateClinicSchema.safeParse(raw)

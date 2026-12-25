@@ -15,14 +15,15 @@ function extractFunctionBlock(src: string, signatureStart: string): string {
 }
 
 describe('Task 2: public coupon rate-limiting & patient portal error sanitization', () => {
-    it('should import checkRateLimit and headers and define getCouponClientKey with anon fallback in subscriptions.ts', () => {
+    it('should import checkRateLimit and shared getClientRateLimitKey in subscriptions.ts', () => {
         const src = readRepoFile('src/actions/subscriptions.ts')
-        assert.match(src, /import\s+\{\s*headers\s*\}\s+from\s+'next\/headers'/)
+        assert.match(src, /import\s+\{\s*getClientRateLimitKey\s*\}\s+from\s+'@\/lib\/http\/client-key'/)
         assert.match(src, /import\s+\{\s*checkRateLimit\s*\}\s+from\s+'@\/lib\/rate-limit'/)
-        assert.match(src, /async function getCouponClientKey\s*\(\s*\)\s*:\s*Promise<string>/)
-        assert.match(src, /x-forwarded-for/)
-        assert.match(src, /x-real-ip/)
-        assert.match(src, /'anon'/)
+
+        const clientKeyHelper = readRepoFile('src/lib/http/client-key.ts')
+        assert.match(clientKeyHelper, /x-forwarded-for/)
+        assert.match(clientKeyHelper, /x-real-ip/)
+        assert.match(clientKeyHelper, /'anon'/)
     })
 
     it('should rate-limit validateCouponPublic (20 req / 60s) before getServiceSupabase()', () => {
@@ -35,7 +36,7 @@ describe('Task 2: public coupon rate-limiting & patient portal error sanitizatio
         assert.notEqual(serviceIdx, -1, 'Expected getServiceSupabase() call inside validateCouponPublic')
         assert.ok(rlIndex < serviceIdx, 'checkRateLimit() must run before getServiceSupabase()')
 
-        assert.match(fnBlock, /checkRateLimit\s*\(\s*await\s+getCouponClientKey\s*\(\s*\)\s*,\s*20\s*,\s*60\s*\)/)
+        assert.match(fnBlock, /checkRateLimit\s*\(\s*await\s+getClientRateLimitKey\s*\(\s*'coupon-validate'\s*\)\s*,\s*20\s*,\s*60\s*\)/)
         assert.match(fnBlock, /if\s*\(\s*!rl\.allowed\s*\)/)
         assert.match(fnBlock, /\{\s*ok:\s*false,\s*error:\s*'Too many requests\. Please wait a minute\.'\s*\}/)
     })

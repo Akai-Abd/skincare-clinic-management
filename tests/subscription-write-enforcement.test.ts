@@ -155,26 +155,35 @@ describe('Task 1: subscription write enforcement', () => {
                 console.error = origConsoleError
             }
 
-            assert.equal(logged.length, 2)
-            const first = JSON.parse(logged[0])
-            assert.equal(first.level, 'error')
-            assert.equal(first.event, 'subscription_write_check_failed')
-            assert.equal(first.code, '08006')
-            assert.doesNotMatch(logged[0], /secret postgres host/i)
+            const parsed = logged.map((line) => JSON.parse(line) as Record<string, unknown>)
+            const missingKeyLogs = parsed.filter(
+                (entry) => entry.event === 'subscription_write_check_missing_service_role',
+            )
+            const failureLogs = parsed.filter(
+                (entry) => entry.event === 'subscription_write_check_failed',
+            )
+            assert.equal(missingKeyLogs.length, 2)
+            assert.equal(failureLogs.length, 2)
 
-            const second = JSON.parse(logged[1])
-            assert.equal(second.level, 'error')
-            assert.equal(second.event, 'subscription_write_check_failed')
-            assert.doesNotMatch(logged[1], /secret timeout details/i)
+            assert.equal(failureLogs[0].level, 'error')
+            assert.equal(failureLogs[0].event, 'subscription_write_check_failed')
+            assert.equal(failureLogs[0].code, '08006')
+            assert.doesNotMatch(logged.join('\n'), /secret postgres host/i)
+
+            assert.equal(failureLogs[1].level, 'error')
+            assert.equal(failureLogs[1].event, 'subscription_write_check_failed')
+            assert.doesNotMatch(logged.join('\n'), /secret timeout details/i)
         })
     })
 
     it('should export requireClinicWriteContext in clinic-context.ts and check write-guard with service role fallback', () => {
         const writeGuard = readRepoFile('src/lib/licensing/write-guard.ts')
-        assert.match(writeGuard, /SUPABASE_SERVICE_ROLE_KEY/)
-        assert.match(writeGuard, /NEXT_PUBLIC_SUPABASE_URL/)
+        assert.match(writeGuard, /getServiceRoleSupabaseClient/)
         assert.match(writeGuard, /evaluateSubscriptionAccess/)
         assert.match(writeGuard, /export function getServiceRoleClient/)
+        const serviceHelper = readRepoFile('src/lib/supabase/service.ts')
+        assert.match(serviceHelper, /SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(serviceHelper, /NEXT_PUBLIC_SUPABASE_URL/)
 
         const clinicContext = readRepoFile('src/lib/auth/clinic-context.ts')
         assert.match(clinicContext, /export async function requireClinicWriteContext/)

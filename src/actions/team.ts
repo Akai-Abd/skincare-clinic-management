@@ -3,7 +3,7 @@
 import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { CLINIC_ROLES } from '@/lib/auth/permissions'
 import { isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
@@ -23,7 +23,7 @@ function hashToken(rawToken: string): string {
 }
 
 export async function inviteTeamMember(raw: z.infer<typeof inviteSchema>) {
-    const guard = await requireClinicContext('staff:manage')
+    const guard = await requireClinicWriteContext('staff:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = inviteSchema.safeParse(raw)

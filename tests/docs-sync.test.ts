@@ -86,6 +86,14 @@ describe('Task 7: documentation sync and repository hygiene', () => {
         )
     })
 
+    it('should document the latest migration in CHANGELOG.md', () => {
+        const changelog = readRepoFile('CHANGELOG.md')
+        assert.ok(
+            changelog.includes(latestMigration),
+            `CHANGELOG.md must mention latest migration ${latestMigration}`
+        )
+    })
+
     it('should ignore test-results/ in .gitignore', () => {
         const gitignore = readRepoFile('.gitignore')
         assert.match(

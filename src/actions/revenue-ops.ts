@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logDbError } from '@/lib/observability/action-log'
 import {
     assignPatientPackageSchema,
     consumePatientPackageSessionSchema,
@@ -100,10 +101,6 @@ const SAFE_RPC_ERROR_MESSAGES = new Set<string>([
     'Used sessions cannot be negative',
     'Insufficient remaining package sessions',
 ])
-
-function logDbError(event: string, code?: string | null) {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
-}
 
 function getSafeRpcError(message: string | undefined, fallback: string): string {
     if (message && SAFE_RPC_ERROR_MESSAGES.has(message)) {

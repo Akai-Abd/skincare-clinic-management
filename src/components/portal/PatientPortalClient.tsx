@@ -58,7 +58,13 @@ export function PatientPortalClient() {
         setLoadError(null)
         const linkRes = await supabase.rpc('link_patient_portal_user')
         if (linkRes.error) {
-            console.error('Error linking patient portal records:', linkRes.error.code ?? 'unknown')
+            console.error(
+                JSON.stringify({
+                    level: 'error',
+                    event: 'patient_portal_link_failed',
+                    code: linkRes.error.code ?? null,
+                }),
+            )
             setLoadError('Could not link patient portal records. Please try again shortly.')
             toast.error('Could not sync patient portal access')
         }

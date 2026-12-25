@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logAdminClinicsError } from '@/lib/observability/action-log'
 import {
     collectUnresolvedAuditActorIds,
     fetchAllRows,
@@ -242,10 +243,6 @@ export interface OffboardClinicResultDTO {
     clinicName: string
     patientCount: number
     deletedOwnerCount: number
-}
-
-function logAdminClinicsError(event: string, code?: string | null) {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
 
 function toNumber(raw: unknown, fallback = 0): number {

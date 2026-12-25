@@ -1,27 +1,18 @@
-import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { evaluateSubscriptionAccess, type SubscriptionStatus } from './subscription-policy.ts'
+import { logActionErrorCode } from '../observability/action-log.ts'
+import { getServiceRoleSupabaseClient } from '../supabase/service.ts'
 
 export type ClinicWriteCheckResult =
     | { allowed: true }
     | { allowed: false; state: SubscriptionStatus; error: string }
 
 /**
- * Creates a stateless service-role Supabase client when credentials are configured.
- * Used to read `clinic_subscriptions` across all staff roles because RLS restricts
- * direct reads to `clinic_owner` / `clinic_admin`.
+ * Re-exported cached service-role client helper for reading `clinic_subscriptions`
+ * across all staff roles (RLS restricts direct reads to `clinic_owner` / `clinic_admin`).
  */
 export function getServiceRoleClient(): SupabaseClient | null {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-    if (!supabaseUrl || !serviceRoleKey) {
-        return null
-    }
-    return createSupabaseClient(supabaseUrl, serviceRoleKey, {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-        },
-    })
+    return getServiceRoleSupabaseClient()
 }
 
 function getReadOnlyErrorMessage(state: SubscriptionStatus): string {
@@ -34,16 +25,6 @@ function getReadOnlyErrorMessage(state: SubscriptionStatus): string {
     return 'Subscription is read-only (expired). Renew to restore writes; clinical reads and CSV exports remain enabled.'
 }
 
-function logWriteCheckFailure(code: string | null) {
-    console.error(
-        JSON.stringify({
-            level: 'error',
-            event: 'subscription_write_check_failed',
-            code,
-        }),
-    )
-}
-
 /**
  * Checks whether the given clinic's subscription allows write mutations.
  * Fails open on missing row or transient lookup errors so charting is never blocked.
@@ -54,7 +35,11 @@ export async function checkClinicWriteAllowed(
     nowIso?: string,
 ): Promise<ClinicWriteCheckResult> {
     try {
-        const reader = getServiceRoleClient() ?? supabase
+        const serviceClient = getServiceRoleClient()
+        if (!serviceClient) {
+            logActionErrorCode('subscription_write_check_missing_service_role', 'MISSING_SERVICE_ROLE_KEY')
+        }
+        const reader = serviceClient ?? supabase
         const { data: subRow, error: subError } = await reader
             .from('clinic_subscriptions')
             .select('status, expires_at')
@@ -62,7 +47,7 @@ export async function checkClinicWriteAllowed(
             .maybeSingle()
 
         if (subError) {
-            logWriteCheckFailure(typeof subError.code === 'string' ? subError.code : null)
+            logActionErrorCode('subscription_write_check_failed', typeof subError.code === 'string' ? subError.code : null)
             return { allowed: true }
         }
 
@@ -86,7 +71,7 @@ export async function checkClinicWriteAllowed(
             error: getReadOnlyErrorMessage(access.state),
         }
     } catch {
-        logWriteCheckFailure('EXCEPTION')
+        logActionErrorCode('subscription_write_check_failed', 'EXCEPTION')
         return { allowed: true }
     }
 }

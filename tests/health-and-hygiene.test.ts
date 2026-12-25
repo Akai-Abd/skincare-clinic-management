@@ -154,7 +154,7 @@ describe('Task 4: /api/health readiness probe', () => {
         assert.doesNotMatch(text, /secret-clinic-ref\.supabase\.co|internal upstream error/i)
     })
 
-    it('should return 200 with checks ok when probe responds with HTTP < 500 and use timeout + no-store + apikey', async () => {
+    it('should return 200 with checks ok when probe responds with HTTP 2xx and use timeout + no-store + apikey', async () => {
         const testUrl = 'https://healthy-clinic.supabase.co///'
         const testKey = 'sb_anon_healthy_key'
         process.env.NEXT_PUBLIC_SUPABASE_URL = testUrl
@@ -190,16 +190,18 @@ describe('Task 4: /api/health readiness probe', () => {
         const headers = new Headers(calls[0].init?.headers)
         assert.equal(headers.get('apikey'), testKey)
 
-        // Status 401 (< 500) also confirms endpoint reachability without service_role
-        globalThis.fetch = async () => new Response(null, { status: 401 })
-        const reachResponse = await GET()
-        const reachBody = (await reachResponse.json()) as {
-            status: string
-            checks: { env: string; database: string }
+        // Status 401/403/404 indicates bad or revoked config and must fail readiness
+        for (const badStatus of [401, 403, 404]) {
+            globalThis.fetch = async () => new Response(null, { status: badStatus })
+            const reachResponse = await GET()
+            const reachBody = (await reachResponse.json()) as {
+                status: string
+                checks: { env: string; database: string }
+            }
+            assert.equal(reachResponse.status, 503, `Expected 503 for upstream status ${badStatus}`)
+            assert.equal(reachBody.status, 'degraded')
+            assert.deepEqual(reachBody.checks, { env: 'ok', database: 'unreachable' })
         }
-        assert.equal(reachResponse.status, 200)
-        assert.equal(reachBody.status, 'ok')
-        assert.deepEqual(reachBody.checks, { env: 'ok', database: 'ok' })
     })
 
     it('should use AbortSignal.timeout(2000) and never reference service_role in route.ts', () => {

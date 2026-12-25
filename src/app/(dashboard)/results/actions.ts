@@ -1,11 +1,12 @@
 'use server'
 
 import { revalidatePath } from "next/cache"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
+import { logActionError } from "@/lib/observability/action-log"
 import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
 
 export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string, type: 'before' | 'after') {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -48,7 +49,7 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
                 .from('treatment-photos')
                 .remove([storagePath])
             if (removeError) {
-                console.error('Failed to remove photo from storage:', removeError)
+                logActionError('treatment_photo_remove_failed', removeError)
             }
         }
 
@@ -57,7 +58,7 @@ export async function deleteTreatmentPhoto(treatmentId: string, photoUrl: string
         return { success: true }
 
     } catch (error: unknown) {
-        console.error('deleteTreatmentPhoto error:', error)
+        logActionError('treatment_photo_delete_failed', error)
         const msg = error instanceof Error ? error.message : 'Failed to delete photo'
         return { success: false, error: msg }
     }

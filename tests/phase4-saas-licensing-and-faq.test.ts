@@ -808,10 +808,12 @@ describe('Task 14: clinic subscription schema, actions, and activation UI', () =
             assert.match(actions, new RegExp(`export async function ${fnName}\\(`), `Missing export ${fnName}`)
         }
 
-        // Service-role client helper fails closed and disables session persistence
-        assert.match(actions, /SUPABASE_SERVICE_ROLE_KEY/)
-        assert.match(actions, /persistSession:\s*false/)
-        assert.match(actions, /autoRefreshToken:\s*false/)
+        // Service-role client helper fails closed and disables session persistence via shared module
+        assert.match(actions, /getServiceRoleSupabaseClient/)
+        const serviceHelper = readRepoFile('src/lib/supabase/service.ts')
+        assert.match(serviceHelper, /SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(serviceHelper, /persistSession:\s*false/)
+        assert.match(serviceHelper, /autoRefreshToken:\s*false/)
 
         // clinic:manage guard on all clinic-scoped actions
         const manageGuardMatches = actions.match(/requireClinicContext\('clinic:manage'\)/g) ?? []
@@ -953,10 +955,12 @@ describe('Task 15: platform operator approval console', () => {
         assert.match(reqAdmin, /isPlatformAdminEmail\(/)
         assert.match(reqAdmin, /PLATFORM_ADMIN_EMAILS/)
         assert.match(reqAdmin, /email_confirmed_at/)
-        assert.match(reqAdmin, /NEXT_PUBLIC_SUPABASE_URL/)
-        assert.match(reqAdmin, /SUPABASE_SERVICE_ROLE_KEY/)
-        assert.match(reqAdmin, /persistSession:\s*false/)
-        assert.match(reqAdmin, /autoRefreshToken:\s*false/)
+        assert.match(reqAdmin, /getServiceRoleSupabaseClient/)
+        const serviceHelper = readRepoFile('src/lib/supabase/service.ts')
+        assert.match(serviceHelper, /NEXT_PUBLIC_SUPABASE_URL/)
+        assert.match(serviceHelper, /SUPABASE_SERVICE_ROLE_KEY/)
+        assert.match(serviceHelper, /persistSession:\s*false/)
+        assert.match(serviceHelper, /autoRefreshToken:\s*false/)
 
         // Signing & atomic RPC contract
         assert.match(actions, /LICENSE_SIGNING_PRIVATE_KEY_PEM/)

@@ -1,6 +1,6 @@
 'use server'
 
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { logActionError } from "@/lib/observability/action-log"
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -11,7 +11,7 @@ const MIME_TO_EXT: Record<string, string> = {
 }
 
 export async function uploadClinicLogo(formData: FormData) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) {
         return { error: guard.error }
     }

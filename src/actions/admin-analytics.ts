@@ -1,6 +1,7 @@
 'use server'
 
 import { fetchAllRows } from '@/lib/auth/admin-query-helpers'
+import { logActionErrorCode as logAdminAnalyticsError } from '@/lib/observability/action-log'
 import { requirePlatformAdminAction } from '@/lib/auth/require-platform-admin'
 import {
     analyticsMonthsSchema,
@@ -19,16 +20,6 @@ export interface AdminAnalyticsPayload {
     analytics: AdminAnalyticsResult
     warnings: string[]
     hasTruncatedData: boolean
-}
-
-function logAdminAnalyticsError(event: string, code?: string | null): void {
-    console.error(
-        JSON.stringify({
-            level: 'error',
-            event,
-            code: code ?? null,
-        }),
-    )
 }
 
 function toNumber(raw: unknown, fallback = 0): number {

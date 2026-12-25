@@ -7,7 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - 2026-12-23
+## [Unreleased] - 2026-12-25
+
+### Security & Hardening
+- **Subscription Read-Only Write Enforcement:** Added `src/lib/licensing/write-guard.ts` and `requireClinicWriteContext` in `src/lib/auth/clinic-context.ts`, enforcing read-only mode across core and secondary mutations (`patients`, `appointments`, `encounters`, `prescriptions`, `treatments`, `invoices`, `revenue-ops`, `inventory-ledger`, `consent-forms`, `clinical`, `anc-visits`, `custom-forms`, `medicines`, `treatment-catalog`, `treatment-medicines`, `prescription-templates`, `communication-logs`, `storage-signed`, `public-flows`, `team.ts:inviteTeamMember`, `clinic.ts:updateClinicSettings`, `storage.ts:uploadClinicLogo`, and `src/app/(dashboard)/results/actions.ts:deleteTreatmentPhoto`) while keeping clinical reads, CSV exports, and staff offboarding (`revokeInvitation`, `updateMemberRole`) available. Logged missing `SUPABASE_SERVICE_ROLE_KEY` explicitly in write-guard and dashboard layout checks instead of silently failing open.
+- **Public Coupon Rate Limiting & Portal Error Sanitization:** Rate-limited `validateCouponPublic` (`20 req / 60s` per IP with `'anon'` fallback via shared `src/lib/http/client-key.ts`) and sanitized error toasts/logs in `src/components/portal/PatientPortalClient.tsx` (now single-line JSON `{ level, event, code }`).
+- **Centralized PHI-Safe Logging & Shared Service Client:** Added `src/lib/observability/action-log.ts` (`logActionError` and `logActionErrorCode`) and `src/lib/supabase/service.ts` (`getServiceRoleSupabaseClient` cached with SHA-256 key fingerprinting to handle same-length key rotation); removed duplicate `service_role` client factories, local `log*Error` wrappers across 11 modules, and the duplicate `getCouponClientKey` helper. Also logged failed orphan signature deletions in `src/actions/public-flows.ts`.
+
+### Reliability, Migrations & Performance
+- **Subscription Drift Persistence & Cron Safety (`20261250_subscription_drift_transition_rpc.sql`):** Added idempotent `service_role`-only `transition_drifted_subscriptions` RPC, stopped marking unsent recalls/expiry alerts while `ReminderDispatcher` runs in `noop` mode, imported shared `GRACE_PERIOD_DAYS` from `src/lib/licensing/subscription-policy.ts`, and added deterministic ordering before `.limit(500)` on cron reminder queries.
+- **Health Readiness Probe & CI Smoke Gate:** Upgraded `GET /api/health` to probe Supabase `/auth/v1/health` with a `2000ms` timeout and require `response.ok` (`2xx`) so invalid keys/URLs (`401`/`403`/`404`) fail readiness with HTTP `503`; gated public Playwright smoke checks in `.github/workflows/deploy.yml`.
+- **Dashboard & Patient Query Bounds:** Bounded dashboard window queries (`.limit(1000)` and `.lte('appointment_date', formattedToday)` on `allAppointments`), anchored patient `created_at` month counts in `ctx.clinic.timezone`, dropped legacy `skin_concern` select, and bounded the 5 patient profile history queries to `.limit(100)` with cap notices.
+
+### Earlier Unreleased Migrations (`20261245`–`20261249`)
+- `20261245_rename_clinic_annual_plan.sql` & `20261246_update_subscription_plans_hospital_copy.sql` — Updated seeded plan display wording from "clinic" to "hospital".
+- `20261247_tighten_storage_limits_and_fix_attachment_default.sql` — Tightened private PHI bucket limits (`patient-photos` 1 MB, `treatment-photos` 2 MB, `clinical-attachments` 5 MB) and set `clinical_attachments.category` default to `'other'`.
+- `20261248_consent_signatures_to_storage.sql` & `20261249_fix_consent_rpc_chr0.sql` — Moved consent signatures to the private immutable `consent-signatures` Storage bucket with `service_role`-only signing RPCs and removed the `chr(0)` check that triggered PostgreSQL error `54000`.
+
+### Tooling & Documentation
+- Added `tests/docs-sync.test.ts` (including `CHANGELOG.md` latest-migration check), `tests/review-fixes.test.ts`, and ignored `test-results/` in `.gitignore`.
 
 ### ✨ Phase 4 Complete — SaaS Growth, Direct UPI/UTR Payments, Licensing & Expiry Reminders
 - **SaaS Schema & Atomic Approval RPC (`20261241_phase4_saas_subscriptions_and_licenses.sql`):** Added `subscription_plans` (3 seeded tiers), `subscription_coupons` (`service_role`-only), `clinic_subscriptions`, `subscription_orders` (normalized unique UTR partial index blocking replay), `clinic_licenses`, and `service_role`-only `approve_subscription_order_atomic` RPC with row locking, coupon cap checks, and expiry stacking.

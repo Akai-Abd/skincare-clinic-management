@@ -12,6 +12,7 @@ import {
     type SubscriptionStatus,
 } from '@/lib/licensing/subscription-policy'
 import { getServiceRoleClient } from '@/lib/licensing/write-guard'
+import { logActionErrorCode } from '@/lib/observability/action-log'
 import { getMergedSpecialtyConfig } from '@/lib/specialties/registry'
 import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
 import { redirect } from 'next/navigation'
@@ -62,7 +63,11 @@ export default async function DashboardLayout({
 
     let subscriptionAccess: SubscriptionAccess | null = null
     try {
-        const subClient = getServiceRoleClient() ?? (await createClient())
+        const serviceClient = getServiceRoleClient()
+        if (!serviceClient) {
+            logActionErrorCode('subscription_banner_missing_service_role', 'MISSING_SERVICE_ROLE_KEY')
+        }
+        const subClient = serviceClient ?? (await createClient())
         const { data: subRow, error: subError } = await subClient
             .from('clinic_subscriptions')
             .select('status, expires_at')

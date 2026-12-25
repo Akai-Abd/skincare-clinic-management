@@ -40,7 +40,7 @@ export async function GET() {
             cache: 'no-store',
             signal: AbortSignal.timeout(2000),
         })
-        databaseOk = response.status < 500
+        databaseOk = response.ok
         await response.body?.cancel().catch(() => undefined)
     } catch {
         databaseOk = false

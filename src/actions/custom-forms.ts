@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logDbError } from '@/lib/observability/action-log'
 import {
     CUSTOM_FORM_LIMIT,
     getCustomFormDefinitionsSchema,
@@ -23,10 +24,6 @@ export type {
 
 const CUSTOM_FORM_COLUMNS =
     'id, clinic_id, specialty_key, scope, title, fields, is_active, created_at, updated_at'
-
-function logDbError(event: string, code?: string | null) {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
-}
 
 export async function getCustomFormDefinitions(options?: GetCustomFormDefinitionsInput) {
     const guard = await requireClinicContext('encounters:read')

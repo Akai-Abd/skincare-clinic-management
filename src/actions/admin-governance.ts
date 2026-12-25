@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionErrorCode as logGovernanceError } from '@/lib/observability/action-log'
 import { isMissingRelationError } from '@/lib/auth/admin-query-helpers'
 import { evaluateAal2Requirement, type PlatformAdminRole } from '@/lib/auth/admin-rbac'
 import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
@@ -80,10 +81,6 @@ export interface RegisterLicenseSigningKeyInput {
     publicKeyPem: string
     label?: string
     status?: 'active' | 'retiring'
-}
-
-function logGovernanceError(event: string, code?: string | null): void {
-    console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
 }
 
 function countEnvAdminEmails(rawAllowlist: string | undefined): number {
