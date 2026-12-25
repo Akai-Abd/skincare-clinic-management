@@ -1,4 +1,20 @@
-# AGENTS.md — Superpowers-Driven Engineering Guide
+# AGENTS.md — Project Instructions for AI Agents
+
+## Mandatory Documentation Rule
+
+Whenever you make any changes to this codebase (new features, bug fixes, CLI flags/commands, GUI controls, architecture, or releases):
+
+1. **ALWAYS update `README.md`**:
+   
+
+2. **ALWAYS update `DoctorsPro.md` (PRD)**:
+   
+
+3. **ALWAYS update `CHANGELOG.md`**:
+   - Document all changes under the matching semantic version header.
+
+
+## **Superpowers-Driven Engineering Guide**:
 
 > Purpose: give AI coding agents a consistent, safe, testable way to work in this repository.
 > This file defines project-level working rules. Superpowers skills provide task-specific workflows when they are installed and available in the current agent environment.
