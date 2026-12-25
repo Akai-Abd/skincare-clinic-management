@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AllergyRecord } from '@/lib/clinical/safety'
+import { logActionError } from '@/lib/observability/action-log'
 
 /**
  * Fetches active structured allergies and legacy patients.allergies for a patient
@@ -27,7 +28,7 @@ export async function fetchActivePatientAllergies(
     ])
 
     if (structuredRes.error || patientRes.error) {
-        console.error('Error loading patient allergies:', structuredRes.error || patientRes.error)
+        logActionError('patient_allergies_load_failed', structuredRes.error || patientRes.error)
         return {
             ok: false,
             error: 'Could not verify patient allergy records. Medication was not saved.',

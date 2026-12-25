@@ -7,6 +7,7 @@ import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { CLINIC_ROLES } from '@/lib/auth/permissions'
 import { isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 
 const inviteSchema = z.object({
     email: z.string().trim().email(),
@@ -55,7 +56,7 @@ export async function inviteTeamMember(raw: z.infer<typeof inviteSchema>) {
     })
 
     if (error) {
-        console.error('Error creating invitation:', error)
+        logActionError('team_invitation_create_failed', error)
         return { success: false, error: 'Failed to create invitation' }
     }
 
@@ -140,7 +141,7 @@ export async function updateMemberRole(
         .maybeSingle()
 
     if (error) {
-        console.error('Error updating team member:', error)
+        logActionError('team_member_update_failed', error)
         return { success: false, error: 'Failed to update team member' }
     }
     if (!updated) {
@@ -176,7 +177,7 @@ export async function revokeInvitation(invitationId: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error revoking invitation:', error)
+        logActionError('team_invitation_revoke_failed', error)
         return { success: false, error: 'Failed to revoke invitation' }
     }
     if (!deleted) {

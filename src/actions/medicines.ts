@@ -2,8 +2,9 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 
 const uuidSchema = z.string().uuid()
 
@@ -17,7 +18,7 @@ const createMedicineSchema = z.object({
 })
 
 export async function createMedicine(raw: z.infer<typeof createMedicineSchema>) {
-    const guard = await requireClinicContext('inventory:write')
+    const guard = await requireClinicWriteContext('inventory:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = createMedicineSchema.safeParse(raw)
@@ -37,7 +38,7 @@ export async function createMedicine(raw: z.infer<typeof createMedicineSchema>) 
     })
 
     if (error) {
-        console.error('Error creating medicine:', error)
+        logActionError('medicine_create_failed', error)
         return { success: false, error: 'Failed to create medicine' }
     }
 
@@ -46,7 +47,7 @@ export async function createMedicine(raw: z.infer<typeof createMedicineSchema>) 
 }
 
 export async function updateMedicine(id: string, raw: z.infer<typeof createMedicineSchema>) {
-    const guard = await requireClinicContext('inventory:write')
+    const guard = await requireClinicWriteContext('inventory:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     if (!uuidSchema.safeParse(id).success) {
@@ -74,7 +75,7 @@ export async function updateMedicine(id: string, raw: z.infer<typeof createMedic
         .maybeSingle()
 
     if (error) {
-        console.error('Error updating medicine:', error)
+        logActionError('medicine_update_failed', error)
         return { success: false, error: 'Failed to update medicine' }
     }
     if (!updated) {
@@ -95,7 +96,7 @@ export async function updateMedicine(id: string, raw: z.infer<typeof createMedic
 }
 
 export async function deleteMedicine(id: string) {
-    const guard = await requireClinicContext('inventory:write')
+    const guard = await requireClinicWriteContext('inventory:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     if (!uuidSchema.safeParse(id).success) {
@@ -111,7 +112,7 @@ export async function deleteMedicine(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting medicine:', error)
+        logActionError('medicine_delete_failed', error)
         return { success: false, error: 'Failed to delete medicine' }
     }
     if (!deleted) {

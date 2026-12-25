@@ -1,6 +1,7 @@
 'use server'
 
 import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { logActionError } from "@/lib/observability/action-log"
 
 const MIME_TO_EXT: Record<string, string> = {
     'image/jpeg': 'jpg',
@@ -39,7 +40,7 @@ export async function uploadClinicLogo(formData: FormData) {
         })
 
     if (uploadError) {
-        console.error('Error uploading hospital logo:', uploadError)
+        logActionError('clinic_logo_upload_failed', uploadError)
         return { error: 'Failed to upload hospital logo' }
     }
 

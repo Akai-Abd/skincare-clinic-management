@@ -1082,7 +1082,7 @@ describe('Task 9: OB/GYN ANC visits schema, clinic scoping, RBAC, and lazy UI pa
         assert.doesNotMatch(src, /(?:error|pregnancyError|insertError|fetchError)\??\.message\b/)
 
         const saveBlock = extractActionBlock(src, 'saveAncVisit')
-        assert.match(saveBlock, /requireClinicContext\('encounters:write'\)/)
+        assert.match(saveBlock, /requireClinicWriteContext\('encounters:write'\)/)
         assert.match(saveBlock, /saveAncVisitSchema\.safeParse/)
         assert.match(
             saveBlock,
@@ -1378,7 +1378,7 @@ describe('Task 10: Custom form builder schema hardening, RBAC, and encounter run
         assert.doesNotMatch(src, /(?:error|fetchError|insertError|updateError)\??\.message\b/)
 
         const saveBlock = extractActionBlock(src, 'saveCustomFormDefinition')
-        assert.match(saveBlock, /requireClinicContext\('custom_forms:manage'\)/)
+        assert.match(saveBlock, /requireClinicWriteContext\('custom_forms:manage'\)/)
         assert.match(saveBlock, /saveCustomFormDefinitionSchema\.safeParse/)
         assert.match(saveBlock, /\.from\('custom_form_definitions'\)/)
         assert.match(saveBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)
@@ -1387,7 +1387,7 @@ describe('Task 10: Custom form builder schema hardening, RBAC, and encounter run
         assert.match(saveBlock, /revalidatePath\('\/encounters'\)/)
 
         const toggleBlock = extractActionBlock(src, 'toggleCustomFormActive')
-        assert.match(toggleBlock, /requireClinicContext\('custom_forms:manage'\)/)
+        assert.match(toggleBlock, /requireClinicWriteContext\('custom_forms:manage'\)/)
         assert.match(toggleBlock, /toggleCustomFormActiveSchema\.safeParse/)
         assert.match(toggleBlock, /\.from\('custom_form_definitions'\)/)
         assert.match(toggleBlock, /\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/)

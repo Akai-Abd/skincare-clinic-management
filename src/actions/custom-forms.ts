@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import {
     CUSTOM_FORM_LIMIT,
@@ -73,7 +73,7 @@ export async function getCustomFormDefinitions(options?: GetCustomFormDefinition
 }
 
 export async function saveCustomFormDefinition(raw: SaveCustomFormDefinitionInput) {
-    const guard = await requireClinicContext('custom_forms:manage')
+    const guard = await requireClinicWriteContext('custom_forms:manage')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = saveCustomFormDefinitionSchema.safeParse(raw)
@@ -165,7 +165,7 @@ export async function saveCustomFormDefinition(raw: SaveCustomFormDefinitionInpu
 }
 
 export async function toggleCustomFormActive(raw: ToggleCustomFormActiveInput) {
-    const guard = await requireClinicContext('custom_forms:manage')
+    const guard = await requireClinicWriteContext('custom_forms:manage')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = toggleCustomFormActiveSchema.safeParse(raw)

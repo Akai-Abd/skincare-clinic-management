@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import { extractStoragePath, getSignedAssetUrls, isSafeStoragePath, validateUploadFile } from '@/lib/storage-urls'
 import { logActionError } from '@/lib/observability/action-log'
@@ -29,7 +29,7 @@ export async function uploadPrivatePatientPhoto(formData: FormData): Promise<{
     signedUrl?: string
     error?: string
 }> {
-    const guard = await requireClinicContext('patients:write')
+    const guard = await requireClinicWriteContext('patients:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const file = formData.get('file')
@@ -99,7 +99,7 @@ export async function uploadPrivateTreatmentPhoto(formData: FormData): Promise<{
     signedUrl?: string
     error?: string
 }> {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const file = formData.get('file')

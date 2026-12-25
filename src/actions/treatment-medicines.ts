@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { checkAllergyConflicts } from "@/lib/clinical/safety"
 import { fetchActivePatientAllergies } from "@/lib/clinical/allergies"
 import { logAuditEvent } from "@/lib/audit"
+import { logActionError } from "@/lib/observability/action-log"
 
 const uuidSchema = z.string().uuid()
 
@@ -38,7 +39,7 @@ interface AddMedicineData {
 }
 
 export async function addMedicineToTreatment(data: AddMedicineData) {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsed = addTreatmentMedicineSchema.safeParse(data)
@@ -93,7 +94,7 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
         .single()
 
     if (error) {
-        console.error('Error adding medicine to treatment:', error)
+        logActionError('treatment_medicine_add_failed', error)
         return { error: 'Failed to add medicine to treatment' }
     }
 
@@ -114,7 +115,7 @@ export async function addMedicineToTreatment(data: AddMedicineData) {
 }
 
 export async function removeMedicineFromTreatment(id: string, treatmentId: string) {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { error: guard.error }
 
     if (!uuidSchema.safeParse(id).success || !uuidSchema.safeParse(treatmentId).success) {
@@ -138,7 +139,7 @@ export async function removeMedicineFromTreatment(id: string, treatmentId: strin
         .maybeSingle()
 
     if (error) {
-        console.error('Error removing medicine from treatment:', error)
+        logActionError('treatment_medicine_remove_failed', error)
         return { error: 'Failed to remove medicine from treatment' }
     }
     if (!deleted) return { error: 'Medicine entry not found' }

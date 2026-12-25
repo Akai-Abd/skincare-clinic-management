@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 
 const APPOINTMENT_STATUSES = [
     'scheduled',
@@ -64,7 +65,7 @@ export async function createAppointment(data: z.input<typeof createAppointmentSc
     })
 
     if (error) {
-        console.error('Error creating appointment:', error)
+        logActionError('appointment_create_failed', error)
         return { error: 'Failed to create appointment' }
     }
     const result = rpcRes as { success?: boolean; error?: string; appointment_id?: string; id?: string } | null
@@ -119,7 +120,7 @@ export async function updateAppointment(
     const result = rpcRes as { success?: boolean; error?: string } | null
     if (rpcError || !result?.success) {
         if (rpcError) {
-            console.error('Error updating appointment:', rpcError)
+            logActionError('appointment_update_failed', rpcError)
         }
         return { error: result?.error || 'Failed to update appointment' }
     }
@@ -155,7 +156,7 @@ export async function deleteAppointment(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting appointment:', error)
+        logActionError('appointment_delete_failed', error)
         return { error: 'Failed to delete appointment' }
     }
     if (!deleted) {

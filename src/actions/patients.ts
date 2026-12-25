@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import { extractStoragePath, isSafeStoragePath } from '@/lib/storage-urls'
+import { logActionError } from '@/lib/observability/action-log'
 
 const savePatientSchema = z.object({
     id: z.string().uuid().optional(),
@@ -98,7 +99,7 @@ export async function savePatient(input: SavePatientInput) {
             .maybeSingle()
 
         if (error) {
-            console.error('Error updating patient:', error)
+            logActionError('patient_update_failed', error)
             return { success: false, error: 'Failed to update patient record' }
         }
         if (!updated) {
@@ -115,7 +116,7 @@ export async function savePatient(input: SavePatientInput) {
                     .from('patient-photos')
                     .remove([oldPath])
                 if (removeError) {
-                    console.error('Failed to remove replaced patient photo:', removeError)
+                    logActionError('patient_replaced_photo_remove_failed', removeError)
                 }
             }
         }
@@ -152,7 +153,7 @@ export async function savePatient(input: SavePatientInput) {
             .single()
 
         if (error) {
-            console.error('Error creating patient:', error)
+            logActionError('patient_create_failed', error)
             return { success: false, error: 'Failed to create patient record' }
         }
         await logAuditEvent(guard.supabase, {
@@ -189,7 +190,7 @@ export async function deletePatient(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting patient:', error)
+        logActionError('patient_delete_failed', error)
         return { success: false, error: 'Failed to delete patient record' }
     }
     if (!deleted) {
@@ -204,7 +205,7 @@ export async function deletePatient(id: string) {
                 .from('patient-photos')
                 .remove([oldPath])
             if (removeError) {
-                console.error('Failed to remove deleted patient photo:', removeError)
+                logActionError('patient_deleted_photo_remove_failed', removeError)
             }
         }
     }

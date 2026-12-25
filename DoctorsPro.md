@@ -152,7 +152,7 @@ flowchart TB
 ## 6. Verification Baseline (Phases 1–4 + SaaS Admin Console Complete)
 
 - **TypeScript:** `npx tsc --noEmit --incremental false` — 0 errors
-- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 334/334 passed (99 suites across 29 test files)
+- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 338/338 passed (101 suites across 30 test files)
 - **Lint:** `npm run lint` — 0 errors
 - **Build:** `npm run build` — passed (exit 0; 77 `page.tsx`/`route.ts` files under `src/app/`)
 - **Database:** 33 ordered migrations (`20260101` → `20261250_subscription_drift_transition_rpc.sql`), 55/55 live RLS tables in Supabase (`ap-south-1`, PostgreSQL 17.12), including `admin_clinic_notes`, `cron_runs`, `license_signing_keys`, `platform_admins`, `get_admin_overview_metrics_v2`, `delete_unused_coupon_atomic`, `validate_public_consent_token_for_signing`, `submit_public_consent_with_storage_path`, and `transition_drifted_subscriptions` (all strictly `service_role`-only)

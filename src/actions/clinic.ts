@@ -12,6 +12,7 @@ import {
 import { getDefaultRouteForRole } from '@/lib/auth/permissions'
 import { getSpecialtyPack, isSpecialtyKey } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 import { extractStoragePath, isSafeStoragePath } from '@/lib/storage-urls'
 import { APP_BRAND, SUPPORTED_CURRENCIES } from '@/lib/brand'
 import { normalizeDialCode } from '@/lib/whatsapp'
@@ -120,7 +121,7 @@ export async function createClinicAndOnboard(rawInput: z.infer<typeof onboarding
 
     const onboardResult = rpcRes as { success?: boolean; error?: string; clinic_id?: string } | null
     if (rpcError || !onboardResult?.success || !onboardResult.clinic_id) {
-        if (rpcError) console.error('Error creating hospital workspace:', rpcError)
+        if (rpcError) logActionError('clinic_workspace_create_failed', rpcError)
         return {
             success: false,
             error: onboardResult?.error || 'Failed to create hospital workspace',
@@ -298,7 +299,7 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
         .eq('id', guard.ctx.clinicId)
 
     if (error) {
-        console.error('Error updating hospital settings:', error)
+        logActionError('clinic_settings_update_failed', error)
         return { success: false, error: 'Failed to update hospital settings' }
     }
 
@@ -312,7 +313,7 @@ export async function updateClinicSettings(raw: z.infer<typeof updateClinicSchem
                 .from('clinic-assets')
                 .remove([oldPath])
             if (removeError) {
-                console.error('Failed to remove replaced clinic logo:', removeError)
+                logActionError('clinic_replaced_logo_remove_failed', removeError)
             }
         }
     }
