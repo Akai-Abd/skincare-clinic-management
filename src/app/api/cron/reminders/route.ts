@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { isMissingRelationError } from '@/lib/auth/admin-query-helpers'
+import { isMissingRelationError, isMissingRpcError } from '@/lib/auth/admin-query-helpers'
 import {
     buildDueReminderBatch,
     chunkIds,
@@ -18,13 +18,25 @@ const MS_PER_DAY = 86_400_000
 const GRACE_PERIOD_DAYS = 7
 const CRON_JOB_NAME = 'reminders'
 
+interface DriftedTransitionResult {
+    toGrace: number
+    toExpired: number
+}
+
+interface DriftedTransitionOutcome {
+    transitions: DriftedTransitionResult | null
+    failed: boolean
+}
+
+type CronMetricValue = number | string | boolean | null | DriftedTransitionResult
+
 async function recordCronRun(
     supabase: SupabaseClient,
     params: {
         status: 'ok' | 'partial_error' | 'error'
         startedAt: string
         startedMs: number
-        metrics: Record<string, number | string | boolean | null>
+        metrics: Record<string, CronMetricValue>
         errorSummary: string | null
     },
 ): Promise<void> {
@@ -50,6 +62,61 @@ async function recordCronRun(
         }
     } catch {
         // Best-effort observability: never fail the cron job if cron_runs cannot be written.
+    }
+}
+
+async function transitionDriftedSubscriptions(
+    supabase: SupabaseClient,
+    nowIso: string,
+    graceDays: number,
+): Promise<DriftedTransitionOutcome> {
+    try {
+        const { data, error } = await supabase.rpc('transition_drifted_subscriptions', {
+            p_now: nowIso,
+            p_grace_days: graceDays,
+        })
+        if (error) {
+            if (isMissingRpcError(error) || isMissingRelationError(error)) {
+                console.warn(
+                    JSON.stringify({
+                        level: 'warn',
+                        event: 'cron_drift_transition_rpc_missing',
+                        code: error.code ?? null,
+                    }),
+                )
+                return { transitions: null, failed: false }
+            }
+            console.error(
+                JSON.stringify({
+                    level: 'error',
+                    event: 'cron_drift_transition_rpc_failed',
+                    code: error.code ?? null,
+                }),
+            )
+            return { transitions: null, failed: true }
+        }
+
+        const record =
+            data && typeof data === 'object' && !Array.isArray(data)
+                ? (data as Record<string, unknown>)
+                : {}
+        const toGrace =
+            typeof record.to_grace === 'number' && Number.isFinite(record.to_grace)
+                ? record.to_grace
+                : 0
+        const toExpired =
+            typeof record.to_expired === 'number' && Number.isFinite(record.to_expired)
+                ? record.to_expired
+                : 0
+        return { transitions: { toGrace, toExpired }, failed: false }
+    } catch {
+        console.error(
+            JSON.stringify({
+                level: 'error',
+                event: 'cron_drift_transition_rpc_exception',
+            }),
+        )
+        return { transitions: null, failed: true }
     }
 }
 
@@ -137,7 +204,7 @@ export async function POST(request: Request) {
             { data: recallRows, error: recallsError },
             { data: appointmentRows, error: appointmentsError },
             { data: subscriptionRows, error: subscriptionsError },
-            driftedSubscriptionsCount,
+            driftTransition,
         ] = await Promise.all([
             supabase
                 .from('follow_up_recalls')
@@ -163,8 +230,11 @@ export async function POST(request: Request) {
                 .lte('expires_at', sevenDaysLaterIso)
                 .order('expires_at', { ascending: true })
                 .limit(MAX_ROWS_PER_RUN),
-            countDriftedSubscriptions(supabase, nowIso, sevenDaysAgoIso),
+            transitionDriftedSubscriptions(supabase, nowIso, GRACE_PERIOD_DAYS),
         ])
+
+        const driftedTransitions = driftTransition.transitions
+        const driftedSubscriptionsCount = await countDriftedSubscriptions(supabase, nowIso, sevenDaysAgoIso)
 
         if (recallsError || appointmentsError) {
             console.error(
@@ -183,6 +253,7 @@ export async function POST(request: Request) {
                 metrics: {
                     date: todayUtc,
                     driftedSubscriptionsCount,
+                    driftedTransitions,
                 },
                 errorSummary: 'reminders_query_failed',
             })
@@ -193,12 +264,22 @@ export async function POST(request: Request) {
         }
 
         const batch = buildDueReminderBatch(recallRows, appointmentRows, nowIso)
+        const dispatchResult = await noopReminderDispatcher.dispatch(batch)
+        const { dispatched } = dispatchResult
+        const pendingRecalls = batch.recallIds.length
+        const appointmentsFound = batch.appointmentIds.length
 
+        // Only mark recalls as reminded when a live dispatcher actually sent them.
         const claimedRecallIds = new Set<string>()
         let failedChunks = 0
-        if (batch.recallIds.length > 0) {
+        const sentSet = new Set(dispatchResult.sentRecallIds)
+        const recallIdsToMark =
+            dispatchResult.mode === 'live'
+                ? batch.recallIds.filter(id => sentSet.has(id))
+                : []
+        if (recallIdsToMark.length > 0) {
             const startOfUtcDay = `${todayUtc}T00:00:00.000Z`
-            for (const idChunk of chunkIds(batch.recallIds, UPDATE_CHUNK_SIZE)) {
+            for (const idChunk of chunkIds(recallIdsToMark, UPDATE_CHUNK_SIZE)) {
                 const { data: updatedRecalls, error: updateError } = await supabase
                     .from('follow_up_recalls')
                     .update({
@@ -229,14 +310,11 @@ export async function POST(request: Request) {
             }
         }
 
-        const claimedBatch = {
-            ...batch,
-            recallIds: batch.recallIds.filter(id => claimedRecallIds.has(id)),
-            recalls: batch.recalls.filter(recall => claimedRecallIds.has(recall.id)),
-        }
-        const { dispatched } = await noopReminderDispatcher.dispatch(claimedBatch)
         const recallsMarked = claimedRecallIds.size
-        const appointmentsFound = batch.appointmentIds.length
+        const expiringMatches = subscriptionsError
+            ? []
+            : findExpiringSubscriptions(subscriptionRows, nowIso)
+        const pendingExpiryAlerts = expiringMatches.length
 
         let expiringSubscriptionsFound = 0
         let subUpdateFailedChunks = 0
@@ -249,8 +327,7 @@ export async function POST(request: Request) {
                     code: subscriptionsError.code ?? null,
                 })
             )
-        } else {
-            const expiringMatches = findExpiringSubscriptions(subscriptionRows, nowIso)
+        } else if (dispatchResult.mode === 'live') {
             const bucketGroups = new Map<SubscriptionReminderBucket, string[]>()
             for (const match of expiringMatches) {
                 const existing = bucketGroups.get(match.bucket) ?? []
@@ -300,11 +377,15 @@ export async function POST(request: Request) {
 
         const runMetrics = {
             date: todayUtc,
+            mode: dispatchResult.mode,
+            pendingRecalls,
+            pendingExpiryAlerts,
             recallsMarked,
             appointmentsFound,
             dispatched,
             expiringSubscriptionsFound,
             driftedSubscriptionsCount,
+            driftedTransitions,
             failedChunks,
             subUpdateFailedChunks,
         }
@@ -330,7 +411,7 @@ export async function POST(request: Request) {
             )
         }
 
-        const partialError = Boolean(subscriptionsError) || subUpdateFailedChunks > 0
+        const partialError = Boolean(subscriptionsError) || subUpdateFailedChunks > 0 || driftTransition.failed
         await recordCronRun(supabase, {
             status: partialError ? 'partial_error' : 'ok',
             startedAt: nowIso,
@@ -340,7 +421,9 @@ export async function POST(request: Request) {
                 ? 'subscription_expiry_query_failed'
                 : subUpdateFailedChunks > 0
                     ? 'subscription_expiry_update_failed'
-                    : null,
+                    : driftTransition.failed
+                        ? 'drift_transition_failed'
+                        : null,
         })
 
         console.info(
@@ -353,11 +436,15 @@ export async function POST(request: Request) {
 
         return NextResponse.json({
             ok: true,
+            mode: dispatchResult.mode,
+            pendingRecalls,
+            pendingExpiryAlerts,
             recallsMarked,
             appointmentsFound,
             dispatched,
             expiringSubscriptionsFound,
             driftedSubscriptionsCount,
+            driftedTransitions,
             date: todayUtc,
         })
     } catch {

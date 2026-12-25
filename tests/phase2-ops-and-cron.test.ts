@@ -94,7 +94,11 @@ describe('buildDueReminderBatch', () => {
 describe('noopReminderDispatcher', () => {
     it('should return zero dispatched without throwing', async () => {
         const batch = buildDueReminderBatch([], [], '2026-12-23T03:00:00.000Z')
-        assert.deepEqual(await noopReminderDispatcher.dispatch(batch), { dispatched: 0 })
+        assert.deepEqual(await noopReminderDispatcher.dispatch(batch), {
+            dispatched: 0,
+            mode: 'noop',
+            sentRecallIds: [],
+        })
     })
 })
 
@@ -137,7 +141,7 @@ describe('cron reminder route, middleware, vercel.json, and env contracts', () =
         assert.match(src, /autoRefreshToken:\s*false/)
         assert.match(src, /status:\s*503/)
         assert.match(src, /const\s+UPDATE_CHUNK_SIZE\s*=\s*50\b/)
-        assert.match(src, /chunkIds\(batch\.recallIds,\s*UPDATE_CHUNK_SIZE\)/)
+        assert.match(src, /chunkIds\(recallIdsToMark,\s*UPDATE_CHUNK_SIZE\)/)
         assert.match(src, /\.in\('id',\s*idChunk\)/)
         assert.match(src, /\.from\('follow_up_recalls'\)/)
         assert.match(src, /\.eq\('status',\s*'pending'\)/)

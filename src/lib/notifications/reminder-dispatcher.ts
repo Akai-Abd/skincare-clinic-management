@@ -25,11 +25,16 @@ export interface DueReminderBatch {
     appointments: AppointmentCandidate[]
 }
 
+export type ReminderDispatchMode = 'noop' | 'live'
+
 export interface ReminderDispatchResult {
     dispatched: number
+    mode: ReminderDispatchMode
+    sentRecallIds: string[]
 }
 
 export interface ReminderDispatcher {
+    readonly mode: ReminderDispatchMode
     dispatch(batch: DueReminderBatch): Promise<ReminderDispatchResult>
 }
 
@@ -179,7 +184,8 @@ export function findExpiringSubscriptions(
 
 /** Default no-op dispatcher until an outbound WhatsApp/SMS/email provider is configured. */
 export const noopReminderDispatcher: ReminderDispatcher = {
+    mode: 'noop',
     async dispatch(): Promise<ReminderDispatchResult> {
-        return { dispatched: 0 }
+        return { dispatched: 0, mode: 'noop', sentRecallIds: [] }
     },
 }
