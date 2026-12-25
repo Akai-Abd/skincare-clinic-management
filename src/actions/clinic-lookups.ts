@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { formatDateInTimeZone } from '@/lib/utils'
+import { logActionError } from '@/lib/observability/action-log'
 
 const UUID_SCHEMA = z.string().uuid()
 
@@ -24,7 +25,7 @@ export async function searchClinicPatients(search: string) {
 
     const { data, error } = await query
     if (error) {
-        console.error('Error searching clinic patients:', error)
+        logActionError('clinic_patients_search_failed', error)
         return []
     }
     return data ?? []
@@ -42,7 +43,7 @@ export async function getClinicPatientOption(patientId: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error fetching patient option:', error)
+        logActionError('clinic_patient_option_fetch_failed', error)
         return null
     }
     return data
@@ -60,7 +61,7 @@ export async function getClinicMedicines() {
         .limit(200)
 
     if (error) {
-        console.error('Error fetching clinic medicines:', error)
+        logActionError('clinic_medicines_fetch_failed', error)
         return []
     }
     return data ?? []
@@ -79,7 +80,7 @@ export async function getClinicTreatmentsForPatient(patientId: string) {
         .limit(100)
 
     if (error) {
-        console.error('Error fetching patient treatments:', error)
+        logActionError('patient_treatments_fetch_failed', error)
         return []
     }
     return data ?? []
@@ -97,7 +98,7 @@ export async function getClinicTemplateById(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error fetching template:', error)
+        logActionError('prescription_template_fetch_failed', error)
         return null
     }
     return data
@@ -115,7 +116,7 @@ export async function getClinicCatalogItemById(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error fetching catalog item:', error)
+        logActionError('treatment_catalog_item_fetch_failed', error)
         return null
     }
     return data
@@ -162,9 +163,9 @@ export async function getClinicNotificationFeed() {
             : Promise.resolve({ data: [], error: null }),
     ])
 
-    if (aptsRes.error) console.error('Notification appointments fetch error:', aptsRes.error)
-    if (txsRes.error) console.error('Notification treatments fetch error:', txsRes.error)
-    if (medsRes.error) console.error('Notification medicines fetch error:', medsRes.error)
+    if (aptsRes.error) logActionError('notification_appointments_fetch_failed', aptsRes.error)
+    if (txsRes.error) logActionError('notification_treatments_fetch_failed', txsRes.error)
+    if (medsRes.error) logActionError('notification_medicines_fetch_failed', medsRes.error)
 
     const lowStockMedicines = (medsRes.data ?? []).filter(med => {
         const threshold = med.min_stock_alert ?? 10

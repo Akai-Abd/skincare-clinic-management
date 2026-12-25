@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import { extractStoragePath, getSignedAssetUrls, isSafeStoragePath, validateUploadFile } from '@/lib/storage-urls'
+import { logActionError } from '@/lib/observability/action-log'
 
 /** Returns a short-lived signed URL for a private patient photo scoped to the active clinic or doctor. */
 export async function getSignedPatientPhotoUrl(pathOrUrl: string | null | undefined): Promise<string | null> {
@@ -63,7 +64,7 @@ export async function uploadPrivatePatientPhoto(formData: FormData): Promise<{
         .upload(filePath, file, { contentType: file.type, upsert: false })
 
     if (uploadError) {
-        console.error('Error uploading patient photo:', uploadError)
+        logActionError('patient_photo_upload_failed', uploadError)
         return { success: false, error: 'Failed to upload patient photo' }
     }
 
@@ -114,7 +115,7 @@ export async function uploadPrivateTreatmentPhoto(formData: FormData): Promise<{
         .upload(filePath, file, { contentType: file.type, upsert: false })
 
     if (uploadError) {
-        console.error('Error uploading treatment photo:', uploadError)
+        logActionError('treatment_photo_upload_failed', uploadError)
         return { success: false, error: 'Failed to upload treatment photo' }
     }
 

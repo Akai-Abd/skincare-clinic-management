@@ -11,6 +11,7 @@ import {
     MAX_SIGNATURE_DATA_URL_LENGTH,
     parseSignatureDataUrl,
 } from "@/lib/signature-storage"
+import { logActionError } from "@/lib/observability/action-log"
 
 const createConsentSchema = z.object({
     patient_id: z.string().uuid(),
@@ -38,17 +39,19 @@ async function cleanupOrphanedConsentSignature(storagePath: string): Promise<voi
     try {
         const serviceClient = getAdminServiceSupabaseClient()
         if (!serviceClient) {
-            console.error('Cannot clean up orphaned consent signature: missing SUPABASE_SERVICE_ROLE_KEY')
+            logActionError('consent_signature_cleanup_missing_service_role', {
+                code: 'MISSING_SERVICE_ROLE_KEY',
+            })
             return
         }
         const { error: removeError } = await serviceClient.storage
             .from(CONSENT_SIGNATURES_BUCKET)
             .remove([storagePath])
         if (removeError) {
-            console.error('Failed to clean up orphaned consent signature:', removeError)
+            logActionError('consent_signature_cleanup_failed', removeError)
         }
     } catch (cleanupError) {
-        console.error('Unexpected error cleaning up orphaned consent signature:', cleanupError)
+        logActionError('consent_signature_cleanup_exception', cleanupError)
     }
 }
 
@@ -85,7 +88,7 @@ export async function createConsentForm(data: {
         .single()
 
     if (error) {
-        console.error('Error creating consent form:', error)
+        logActionError('consent_form_create_failed', error)
         return { error: 'Failed to create consent form' }
     }
 
@@ -139,7 +142,7 @@ export async function signConsentForm(id: string, data: {
         })
 
     if (uploadError) {
-        console.error('Error uploading consent signature:', uploadError)
+        logActionError('consent_signature_upload_failed', uploadError)
         return { error: 'Failed to store consent signature' }
     }
 
@@ -159,7 +162,7 @@ export async function signConsentForm(id: string, data: {
         .maybeSingle()
 
     if (error) {
-        console.error('Error signing consent form:', error)
+        logActionError('consent_form_sign_failed', error)
         await cleanupOrphanedConsentSignature(storagePath)
         return { error: 'Failed to sign consent form' }
     }
@@ -195,7 +198,7 @@ export async function updateConsentFormStatus(id: string, status: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error updating consent form status:', error)
+        logActionError('consent_form_status_update_failed', error)
         return { error: 'Failed to update consent form status' }
     }
     if (!updated) {

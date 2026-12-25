@@ -7,6 +7,7 @@ import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { checkAllergyConflicts } from '@/lib/clinical/safety'
 import { fetchActivePatientAllergies } from '@/lib/clinical/allergies'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 
 const prescriptionItemSchema = z.object({
     medicine_id: z.string().uuid().optional().or(z.literal('')),
@@ -93,7 +94,7 @@ export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescri
     )
 
     if (error || !prescriptionId) {
-        console.error('Error creating prescription:', error)
+        logActionError('prescription_create_failed', error)
         return { success: false, error: 'Failed to save prescription' }
     }
 

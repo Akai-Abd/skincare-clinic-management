@@ -5,6 +5,7 @@ import { z } from "zod"
 import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
 import { logAuditEvent } from "@/lib/audit"
+import { logActionError } from "@/lib/observability/action-log"
 
 const createTreatmentSchema = z.object({
     patient_id: z.string().uuid(),
@@ -53,7 +54,7 @@ export async function createTreatment(raw: z.infer<typeof createTreatmentSchema>
         .single()
 
     if (error || !created) {
-        if (error) console.error('Error creating treatment:', error)
+        if (error) logActionError('treatment_create_failed', error)
         return { success: false, error: 'Failed to save treatment' }
     }
 
@@ -105,7 +106,7 @@ export async function addTreatmentPhotos(
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (updateError) {
-        console.error('Error updating treatment photos:', updateError)
+        logActionError('treatment_photos_update_failed', updateError)
         return { success: false, error: 'Failed to update treatment photos' }
     }
 
@@ -132,7 +133,7 @@ export async function deleteTreatment(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting treatment:', error)
+        logActionError('treatment_delete_failed', error)
         return { success: false, error: 'Failed to delete treatment' }
     }
     if (!deleted) {
