@@ -4,16 +4,31 @@
  * storage, or auth error objects (`message`, `details`, `hint`) never leak
  * patient data or schema details into logs.
  */
+function normalizeCodeValue(value: unknown, allowFiniteNumber: boolean): string | null {
+    if (typeof value === 'string') {
+        const trimmed = value.trim()
+        return trimmed.length > 0 ? trimmed : null
+    }
+    if (allowFiniteNumber && typeof value === 'number' && Number.isFinite(value)) {
+        return String(value)
+    }
+    return null
+}
+
 function extractErrorCode(error: unknown): string | null {
-    if (!error || typeof error !== 'object' || !('code' in error)) {
+    if (!error || typeof error !== 'object') {
         return null
     }
-    const candidate = (error as { code?: unknown }).code
-    if (typeof candidate !== 'string') {
-        return null
+    if ('code' in error) {
+        const code = normalizeCodeValue((error as { code?: unknown }).code, false)
+        if (code !== null) {
+            return code
+        }
     }
-    const trimmed = candidate.trim()
-    return trimmed.length > 0 ? trimmed : null
+    if ('statusCode' in error) {
+        return normalizeCodeValue((error as { statusCode?: unknown }).statusCode, true)
+    }
+    return null
 }
 
 export function logActionError(

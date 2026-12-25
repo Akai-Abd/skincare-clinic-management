@@ -219,7 +219,7 @@ describe('Task 4: .github/workflows/deploy.yml public Playwright smoke checks', 
         assert.match(workflow, /NEXT_PUBLIC_SUPABASE_URL/)
         assert.match(workflow, /NEXT_PUBLIC_SUPABASE_ANON_KEY/)
         assert.match(workflow, /npx playwright install --with-deps chromium/)
-        assert.match(workflow, /npm run start/)
+        assert.match(workflow, /npx next start/)
         assert.match(workflow, /trap\s+.*kill/)
         assert.match(workflow, /npm run test:e2e\s+--\s+e2e\/smoke\.spec\.ts/)
         assert.match(workflow, /E2E_EMAIL:\s*''/)

@@ -62,8 +62,7 @@ export default async function DashboardLayout({
 
     let subscriptionAccess: SubscriptionAccess | null = null
     try {
-        const fallbackSupabase = await createClient()
-        const subClient = getServiceRoleClient() ?? fallbackSupabase
+        const subClient = getServiceRoleClient() ?? (await createClient())
         const { data: subRow, error: subError } = await subClient
             .from('clinic_subscriptions')
             .select('status, expires_at')

@@ -90,6 +90,43 @@ describe('Task 5: PHI-safe structured action logging', () => {
         }
     })
 
+    it('should fall back to statusCode when code is absent without leaking raw error fields', () => {
+        const calls = captureConsoleErrors(() => {
+            logActionError('storage_numeric_status', {
+                statusCode: 404,
+                message: 'bucket/patient-secret.jpg not found',
+            })
+            logActionError('storage_string_status', {
+                statusCode: ' 413 ',
+                message: 'payload too large',
+            })
+            logActionError('code_precedence', {
+                code: 'PGRST116',
+                statusCode: 406,
+            })
+            logActionError('invalid_status', {
+                statusCode: Number.POSITIVE_INFINITY,
+            })
+        })
+
+        assert.equal(calls.length, 4)
+        const expected: Array<[string, string | null]> = [
+            ['storage_numeric_status', '404'],
+            ['storage_string_status', '413'],
+            ['code_precedence', 'PGRST116'],
+            ['invalid_status', null],
+        ]
+        for (let i = 0; i < calls.length; i += 1) {
+            const line = String(calls[i][0])
+            assert.doesNotMatch(line, /patient-secret\.jpg|payload too large/)
+            assert.deepEqual(JSON.parse(line), {
+                level: 'error',
+                event: expected[i][0],
+                code: expected[i][1],
+            })
+        }
+    })
+
     it('should avoid raw console.error calls and use logActionError across all 8 action files', () => {
         for (const relPath of MIGRATED_ACTION_FILES) {
             const src = readRepoFile(relPath)

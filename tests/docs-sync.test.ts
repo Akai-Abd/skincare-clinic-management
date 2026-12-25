@@ -38,9 +38,10 @@ describe('Task 7: documentation sync and repository hygiene', () => {
             readme.includes(latestMigration),
             `README.md must mention latest migration ${latestMigration}`
         )
+        const escapedLatestMigration = latestMigration.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         assert.match(
             readme,
-            new RegExp(`^${migrationCount}\\.\\s+\`${latestMigration}\``, 'm'),
+            new RegExp(`^${migrationCount}\\.\\s+\`${escapedLatestMigration}\``, 'm'),
             `README.md numbered migration list must end at ${migrationCount}. \`${latestMigration}\``
         )
     })
