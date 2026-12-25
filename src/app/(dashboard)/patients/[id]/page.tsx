@@ -25,6 +25,15 @@ interface PageProps {
     }>
 }
 
+function HistoryCapNotice({ count }: { count: number }) {
+    if (count !== 100) return null
+    return (
+        <p className="mt-3 text-xs text-muted-foreground">
+            Showing latest 100 records
+        </p>
+    )
+}
+
 export default async function PatientProfilePage({ params }: PageProps) {
     const [supabase, ctx, { id }] = await Promise.all([
         createClient(),
@@ -57,11 +66,11 @@ export default async function PatientProfilePage({ params }: PageProps) {
         clinicalResult,
     ] = await Promise.all([
         supabase.from('patients').select('*').eq('id', id).eq('clinic_id', ctx.clinicId).single(),
-        supabase.from('appointments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('appointment_date', { ascending: false }),
-        supabase.from('treatments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('treatment_date', { ascending: false }),
-        supabase.from('prescriptions').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }),
-        supabase.from('communication_logs').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('log_date', { ascending: false }),
-        supabase.from('consent_forms').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }),
+        supabase.from('appointments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('appointment_date', { ascending: false }).limit(100),
+        supabase.from('treatments').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('treatment_date', { ascending: false }).limit(100),
+        supabase.from('prescriptions').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }).limit(100),
+        supabase.from('communication_logs').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('log_date', { ascending: false }).limit(100),
+        supabase.from('consent_forms').select('*').eq('patient_id', id).eq('clinic_id', ctx.clinicId).order('created_at', { ascending: false }).limit(100),
         canReadClinical ? getPatientClinicalRecords(id) : Promise.resolve(null),
     ])
 
@@ -235,6 +244,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardHeader>
                                 <CardContent>
                                     <PatientTreatmentsList treatments={treatments || []} />
+                                    <HistoryCapNotice count={treatments?.length ?? 0} />
                                 </CardContent>
                             </Card>
                         </TabsContent>
@@ -245,6 +255,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardHeader>
                                 <CardContent>
                                     <PatientPrescriptionsList prescriptions={prescriptions || []} />
+                                    <HistoryCapNotice count={prescriptions?.length ?? 0} />
                                 </CardContent>
                             </Card>
                         </TabsContent>
@@ -255,6 +266,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardHeader>
                                 <CardContent>
                                     <PatientAppointmentsList appointments={appointments || []} />
+                                    <HistoryCapNotice count={appointments?.length ?? 0} />
                                 </CardContent>
                             </Card>
                         </TabsContent>
@@ -266,6 +278,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardHeader>
                                 <CardContent>
                                     <PatientCommunicationLog patientId={id} logs={communicationLogs || []} />
+                                    <HistoryCapNotice count={communicationLogs?.length ?? 0} />
                                 </CardContent>
                             </Card>
                         </TabsContent>
@@ -277,6 +290,7 @@ export default async function PatientProfilePage({ params }: PageProps) {
                                 </CardHeader>
                                 <CardContent>
                                     <PatientConsentForms consentForms={consentForms || []} patientId={id} />
+                                    <HistoryCapNotice count={consentForms?.length ?? 0} />
                                 </CardContent>
                             </Card>
                         </TabsContent>

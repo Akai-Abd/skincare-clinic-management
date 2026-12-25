@@ -51,11 +51,11 @@ export default async function DashboardPage() {
         supabase.from('patients').select('*', { count: 'exact', head: true }).eq('clinic_id', ctx.clinicId),
         supabase.from('appointments').select('*', { count: 'exact', head: true }).eq('clinic_id', ctx.clinicId).eq('appointment_date', formattedToday),
         supabase.from('treatments').select('*', { count: 'exact', head: true }).eq('clinic_id', ctx.clinicId),
-        supabase.from('treatments').select('treatment_date, treatment_name, skin_concern').eq('clinic_id', ctx.clinicId).gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }),
+        supabase.from('treatments').select('treatment_date, treatment_name').eq('clinic_id', ctx.clinicId).gte('treatment_date', sixMonthWindowStr).order('treatment_date', { ascending: false }).limit(1000),
         supabase.from('treatments').select('id, treatment_date, treatment_name, patient:patients(full_name, profile_photo_url)').eq('clinic_id', ctx.clinicId).order('treatment_date', { ascending: false }).limit(5),
-        supabase.from('appointments').select('appointment_date').eq('clinic_id', ctx.clinicId).gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }),
+        supabase.from('appointments').select('appointment_date').eq('clinic_id', ctx.clinicId).gte('appointment_date', trendWindowStr).order('appointment_date', { ascending: false }).limit(1000),
         supabase.from('appointments').select('appointment_date, appointment_time, type, status, patients(full_name, profile_photo_url)').eq('clinic_id', ctx.clinicId).gte('appointment_date', formattedToday).order('appointment_date', { ascending: true }).limit(5),
-        supabase.from('patients').select('created_at').eq('clinic_id', ctx.clinicId).gte('created_at', trendWindow.toISOString()).order('created_at', { ascending: false }),
+        supabase.from('patients').select('created_at').eq('clinic_id', ctx.clinicId).gte('created_at', trendWindow.toISOString()).order('created_at', { ascending: false }).limit(1000),
     ])
 
     const doctorName = ctx.doctorName || user?.user_metadata?.full_name || 'Doctor'
@@ -91,7 +91,7 @@ export default async function DashboardPage() {
         }
     })
 
-    // Sparklines + trend calculations anchored in Asia/Kolkata calendar date
+    // Sparklines + trend calculations anchored in ctx.clinic.timezone calendar date
     const now = parseISO(formattedToday)
     const currentMonth = getMonth(now)
     const currentYear = getYear(now)
