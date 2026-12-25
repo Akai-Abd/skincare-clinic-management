@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { logAuditEvent } from "@/lib/audit"
+import { logActionError } from "@/lib/observability/action-log"
 
 const uuidSchema = z.string().uuid()
 
@@ -28,7 +29,7 @@ interface TemplateData {
 }
 
 export async function createTemplate(data: TemplateData) {
-    const guard = await requireClinicContext('templates:manage')
+    const guard = await requireClinicWriteContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
 
     const parsed = templateSchema.safeParse(data)
@@ -47,7 +48,7 @@ export async function createTemplate(data: TemplateData) {
         })
 
     if (error) {
-        console.error('Error creating template:', error)
+        logActionError('prescription_template_create_failed', error)
         return { error: 'Failed to create template' }
     }
 
@@ -56,7 +57,7 @@ export async function createTemplate(data: TemplateData) {
 }
 
 export async function updateTemplate(id: string, data: TemplateData) {
-    const guard = await requireClinicContext('templates:manage')
+    const guard = await requireClinicWriteContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid template ID' }
 
@@ -78,7 +79,7 @@ export async function updateTemplate(id: string, data: TemplateData) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error updating template:', error)
+        logActionError('prescription_template_update_failed', error)
         return { error: 'Failed to update template' }
     }
     if (!updated) return { error: 'Template not found' }
@@ -88,7 +89,7 @@ export async function updateTemplate(id: string, data: TemplateData) {
 }
 
 export async function deleteTemplate(id: string) {
-    const guard = await requireClinicContext('templates:manage')
+    const guard = await requireClinicWriteContext('templates:manage')
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid template ID' }
 
@@ -101,7 +102,7 @@ export async function deleteTemplate(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting template:', error)
+        logActionError('prescription_template_delete_failed', error)
         return { error: 'Failed to delete template' }
     }
     if (!deleted) return { error: 'Template not found' }

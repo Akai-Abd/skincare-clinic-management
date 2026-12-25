@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { logAuditEvent } from "@/lib/audit"
 import { logActionError } from "@/lib/observability/action-log"
 
@@ -35,7 +35,7 @@ interface CatalogItemData {
 }
 
 export async function createCatalogItem(data: CatalogItemData) {
-    const guard = await requireClinicContext('catalog:manage')
+    const guard = await requireClinicWriteContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
 
     const parsed = catalogItemSchema.safeParse(data)
@@ -71,7 +71,7 @@ export async function createCatalogItem(data: CatalogItemData) {
 }
 
 export async function updateCatalogItem(id: string, data: CatalogItemData) {
-    const guard = await requireClinicContext('catalog:manage')
+    const guard = await requireClinicWriteContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid catalog item ID' }
 
@@ -111,7 +111,7 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
 }
 
 export async function deleteCatalogItem(id: string) {
-    const guard = await requireClinicContext('catalog:manage')
+    const guard = await requireClinicWriteContext('catalog:manage')
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid catalog item ID' }
 

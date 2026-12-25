@@ -46,7 +46,7 @@ describe('Phase 1 clinical actions contract', () => {
         const src = read('src/actions/clinical.ts')
         const block = extractFunctionBlock(src, 'createReferral')
 
-        assert.match(block, /requireClinicContext\('encounters:sign'\)/)
+        assert.match(block, /requireClinicWriteContext\('encounters:sign'\)/)
         assert.match(block, /\.from\('referrals'\)/)
         assert.match(block, /clinic_id:\s*guard\.ctx\.clinicId/)
         assert.match(block, /logAuditEvent\(/)
@@ -58,7 +58,7 @@ describe('Phase 1 clinical actions contract', () => {
         const src = read('src/actions/clinical.ts')
         const block = extractFunctionBlock(src, 'updateReferralStatus')
 
-        assert.match(block, /requireClinicContext\('encounters:sign'\)/)
+        assert.match(block, /requireClinicWriteContext\('encounters:sign'\)/)
         assert.match(block, /\.from\('referrals'\)/)
         assert.equal((block.match(/\.eq\('clinic_id',\s*guard\.ctx\.clinicId\)/g) ?? []).length >= 2, true)
         assert.match(block, /REFERRAL_STATUS_TRANSITIONS/)

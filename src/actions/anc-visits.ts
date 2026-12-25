@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import {
     ANC_VISITS_LIMIT,
@@ -53,7 +53,7 @@ export async function getPregnancyAncVisits(pregnancyId: string) {
 }
 
 export async function saveAncVisit(raw: SaveAncVisitInput) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = saveAncVisitSchema.safeParse(raw)

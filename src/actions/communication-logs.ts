@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
+import { logActionError } from "@/lib/observability/action-log"
 
 const uuidSchema = z.string().uuid()
 const createLogSchema = z.object({
@@ -20,7 +21,7 @@ interface CreateLogData {
 }
 
 export async function createLog(data: CreateLogData) {
-    const guard = await requireClinicContext('patients:write')
+    const guard = await requireClinicWriteContext('patients:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsed = createLogSchema.safeParse(data)
@@ -42,7 +43,7 @@ export async function createLog(data: CreateLogData) {
         .single()
 
     if (error) {
-        console.error('Error creating communication log:', error)
+        logActionError('communication_log_create_failed', error)
         return { error: 'Failed to create communication log' }
     }
 
@@ -51,7 +52,7 @@ export async function createLog(data: CreateLogData) {
 }
 
 export async function deleteLog(id: string, patientId: string) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { error: guard.error }
     if (!uuidSchema.safeParse(id).success) return { error: 'Invalid communication log ID' }
     if (!uuidSchema.safeParse(patientId).success) return { error: 'Invalid patient ID' }
@@ -65,7 +66,7 @@ export async function deleteLog(id: string, patientId: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting communication log:', error)
+        logActionError('communication_log_delete_failed', error)
         return { error: 'Failed to delete communication log' }
     }
     if (!deleted) {

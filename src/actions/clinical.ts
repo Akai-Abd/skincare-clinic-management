@@ -3,9 +3,10 @@
 import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import { calculatePregnancyDates } from '@/lib/clinical/safety'
+import { logActionError } from '@/lib/observability/action-log'
 
 const conditionSchema = z.object({
     patient_id: z.string().uuid(),
@@ -19,7 +20,7 @@ const conditionSchema = z.object({
 })
 
 export async function addCondition(raw: z.infer<typeof conditionSchema>) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = conditionSchema.safeParse(raw)
@@ -31,7 +32,7 @@ export async function addCondition(raw: z.infer<typeof conditionSchema>) {
     })
 
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('condition_create_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
     await logAuditEvent(guard.supabase, {
@@ -55,7 +56,7 @@ const dentalChartSchema = z.object({
 })
 
 export async function saveDentalChartEntry(raw: z.infer<typeof dentalChartSchema>) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = dentalChartSchema.safeParse(raw)
@@ -75,7 +76,7 @@ export async function saveDentalChartEntry(raw: z.infer<typeof dentalChartSchema
     })
 
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('dental_chart_save_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
     await logAuditEvent(guard.supabase, {
@@ -101,7 +102,7 @@ const immunizationSchema = z.object({
 })
 
 export async function saveImmunization(raw: z.input<typeof immunizationSchema>) {
-    const guard = await requireClinicContext('vitals:write')
+    const guard = await requireClinicWriteContext('vitals:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = immunizationSchema.safeParse(raw)
@@ -122,7 +123,7 @@ export async function saveImmunization(raw: z.input<typeof immunizationSchema>) 
     })
 
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('immunization_save_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
     await logAuditEvent(guard.supabase, {
@@ -148,7 +149,7 @@ const pregnancySchema = z.object({
 })
 
 export async function savePregnancy(raw: z.input<typeof pregnancySchema>) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = pregnancySchema.safeParse(raw)
@@ -173,7 +174,7 @@ export async function savePregnancy(raw: z.input<typeof pregnancySchema>) {
     })
 
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('pregnancy_save_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
     await logAuditEvent(guard.supabase, {
@@ -197,7 +198,7 @@ const certificateSchema = z.object({
 })
 
 export async function issueMedicalCertificate(raw: z.infer<typeof certificateSchema>) {
-    const guard = await requireClinicContext('encounters:sign')
+    const guard = await requireClinicWriteContext('encounters:sign')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = certificateSchema.safeParse(raw)
@@ -223,7 +224,7 @@ export async function issueMedicalCertificate(raw: z.infer<typeof certificateSch
         .single()
 
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('medical_certificate_issue_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
     await logAuditEvent(guard.supabase, {
@@ -301,7 +302,7 @@ export async function searchCodeCatalog(
 
     const { data, error } = await dbQuery
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('code_catalog_search_failed', error)
         return { success: false, error: 'Failed to search code catalog' }
     }
 
@@ -328,7 +329,7 @@ export type ReferralInput = z.input<typeof referralSchema>
 export async function createReferral(
     raw: ReferralInput
 ): Promise<{ success: true; id: string } | { success: false; error: string }> {
-    const guard = await requireClinicContext('encounters:sign')
+    const guard = await requireClinicWriteContext('encounters:sign')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = referralSchema.safeParse(raw)
@@ -355,7 +356,7 @@ export async function createReferral(
         .single()
 
     if (error || !data) {
-        if (error) console.error('Clinical database error:', error)
+        if (error) logActionError('referral_create_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
 
@@ -386,7 +387,7 @@ export async function updateReferralStatus(
     referralId: string,
     status: 'draft' | 'sent' | 'accepted' | 'completed' | 'cancelled'
 ): Promise<{ success: boolean; error?: string }> {
-    const guard = await requireClinicContext('encounters:sign')
+    const guard = await requireClinicWriteContext('encounters:sign')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(referralId)
@@ -403,7 +404,7 @@ export async function updateReferralStatus(
         .maybeSingle()
 
     if (fetchErr) {
-        console.error('Clinical database error:', fetchErr)
+        logActionError('referral_load_failed', fetchErr)
         return { success: false, error: 'Failed to load referral' }
     }
     if (!current) return { success: false, error: 'Referral not found' }
@@ -425,10 +426,9 @@ export async function updateReferralStatus(
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (error) {
-        console.error('Clinical database error:', error)
+        logActionError('referral_update_failed', error)
         return { success: false, error: 'Failed to save clinical record' }
     }
-
     await logAuditEvent(guard.supabase, {
         clinicId: guard.ctx.clinicId,
         actorUserId: guard.ctx.userId,
@@ -588,13 +588,14 @@ export async function getPatientClinicalRecords(
         certificatesRes.error ||
         referralsRes.error
     ) {
-        console.error('Clinical database error:', {
-            dental: dentalRes.error?.code,
-            immunizations: immunizationsRes.error?.code,
-            pregnancies: pregnanciesRes.error?.code,
-            certificates: certificatesRes.error?.code,
-            referrals: referralsRes.error?.code,
-        })
+        logActionError(
+            'patient_clinical_records_load_failed',
+            dentalRes.error ||
+                immunizationsRes.error ||
+                pregnanciesRes.error ||
+                certificatesRes.error ||
+                referralsRes.error
+        )
         return { success: false, error: 'Failed to load clinical records' }
     }
 

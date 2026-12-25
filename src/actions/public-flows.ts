@@ -4,10 +4,11 @@ import crypto from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { z } from 'zod'
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
-import { ACTIVE_CLINIC_COOKIE, requireClinicContext } from '@/lib/auth/clinic-context'
+import { ACTIVE_CLINIC_COOKIE, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { logActionError } from '@/lib/observability/action-log'
 import {
     buildConsentSignaturePath,
     CONSENT_SIGNATURES_BUCKET,
@@ -42,7 +43,7 @@ async function getClientKey(prefix: string): Promise<string> {
 
 /** Generates a single-use expiring remote consent signing link for patients. */
 export async function createConsentSigningLink(consentFormId: string, ttlHours = 72) {
-    const guard = await requireClinicContext('consents:write')
+    const guard = await requireClinicWriteContext('consents:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(consentFormId)
@@ -65,7 +66,7 @@ export async function createConsentSigningLink(consentFormId: string, ttlHours =
     })
 
     if (error) {
-        console.error('Error creating consent signing token:', error)
+        logActionError('consent_signing_token_create_failed', error)
         return { success: false, error: 'Failed to create signing link' }
     }
 
@@ -138,7 +139,7 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
 
     const serviceClient = getServiceSupabase()
     if (!serviceClient) {
-        console.error('Consent signing service unavailable: missing SUPABASE_SERVICE_ROLE_KEY')
+        logActionError('consent_signing_unavailable', { code: 'MISSING_SERVICE_ROLE_KEY' })
         return { success: false, error: 'Signature service is temporarily unavailable' }
     }
 
@@ -149,7 +150,7 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
     )
 
     if (validateError || !tokenInfo) {
-        if (validateError) console.error('Error validating consent token:', validateError)
+        if (validateError) logActionError('public_consent_token_validate_failed', validateError)
         return { success: false, error: 'Failed to validate signing link' }
     }
 
@@ -178,7 +179,7 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
         })
 
     if (uploadError) {
-        console.error('Error uploading public consent signature:', uploadError)
+        logActionError('public_consent_signature_upload_failed', uploadError)
         return { success: false, error: 'Failed to store signature' }
     }
 
@@ -189,7 +190,7 @@ export async function submitPublicConsentSignature(raw: z.infer<typeof publicSig
     })
 
     if (error || !data) {
-        if (error) console.error('Error submitting public consent signature:', error)
+        if (error) logActionError('public_consent_signature_submit_failed', error)
         await serviceClient.storage.from(CONSENT_SIGNATURES_BUCKET).remove([storagePath])
         return { success: false, error: 'Failed to submit signature' }
     }
@@ -299,7 +300,7 @@ export async function createPublicBooking(raw: z.input<typeof publicBookingSchem
     })
 
     if (error || !data) {
-        if (error) console.error('Error creating public booking:', error)
+        if (error) logActionError('public_booking_create_failed', error)
         return { success: false, error: 'Booking failed' }
     }
     return data as {
@@ -359,7 +360,7 @@ export async function acceptClinicInvitation(rawToken: string) {
     })
 
     if (error || !data) {
-        if (error) console.error('Error accepting clinic invitation:', error)
+        if (error) logActionError('clinic_invitation_accept_failed', error)
         return { success: false, error: 'Could not accept invitation' }
     }
     const result = data as { success: boolean; error?: string; clinic_id?: string }
