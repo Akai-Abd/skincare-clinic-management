@@ -144,12 +144,18 @@ SAAS_SUPPORT_WHATSAPP=
 25. `20261242_phase4_followups_rls_and_rpc.sql` — Split `public.packages` write RLS to `clinic_owner`/`clinic_admin` only and harden `approve_subscription_order_atomic` (`FOR SHARE` plan lock + atomic `ON CONFLICT` expiry stacking)
 26. `20261243_admin_license_metadata.sql` — Add `service_role`-only `admin_license_records` table for license type (`order`/`manual`/`transfer`), client metadata, and replacement lineage
 27. `20261244_admin_panel_enhancements.sql` — Add `service_role`-only `cron_runs`, `platform_admins` (DB-managed RBAC + optional `require_aal2`), `admin_clinic_notes`, `license_signing_keys` (ECDSA P-256 public keyring), plus `get_admin_overview_metrics_v2` and `delete_unused_coupon_atomic` RPCs
+28. `20261245_rename_clinic_annual_plan.sql` — Rename `clinic-annual` plan display copy from "Clinic Annual" to "Hospital Annual" while preserving the slug
+29. `20261246_update_subscription_plans_hospital_copy.sql` — Update seeded `subscription_plans` descriptions and location bullets to "hospital" wording
+30. `20261247_tighten_storage_limits_and_fix_attachment_default.sql` — Tighten private PHI bucket file size limits (`patient-photos` 1 MB, `treatment-photos` 2 MB, `clinical-attachments` 5 MB) and set `clinical_attachments.category` default to `'other'`
+31. `20261248_consent_signatures_to_storage.sql` — Add private immutable `consent-signatures` Storage bucket, `consent_forms.signature_storage_path`, and `service_role`-only remote consent signing RPCs
+32. `20261249_fix_consent_rpc_chr0.sql` — Remove `chr(0)` check in `submit_public_consent_with_storage_path` to avoid PostgreSQL error `54000`
+33. `20261250_subscription_drift_transition_rpc.sql` — Add idempotent `service_role`-only `transition_drifted_subscriptions` RPC for `grace_read_only` and `expired` lifecycle transitions
 
 ### 4. Scripts
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (283 tests, 85 suites across 20 files via node --test)
+npm test         # Run Node test suite (334 tests, 99 suites across 29 files via node --test)
 npm run test:e2e # Run Playwright smoke suite (e2e/smoke.spec.ts)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
@@ -157,7 +163,7 @@ npm run build    # Production Next.js build
 ```
 
 CI workflows in `.github/workflows/`:
-- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 27 migrations in order, and runs `tests/db-security-integration.sql`.
+- `db-integration.yml` — Boots PostgreSQL 17 with `anon`, `authenticated`, and `service_role` stubs, applies all 33 migrations in order, and runs `tests/db-security-integration.sql`.
 - `deploy.yml` — Deploys to Vercel.
 
 ---
@@ -198,8 +204,8 @@ CI workflows in `.github/workflows/`:
 │   │   ├── storage-urls.ts  # Private signed URL helpers
 │   │   └── whatsapp.ts      # Dial code validation/normalization & WhatsApp click-to-chat links
 ├── e2e/                     # Playwright smoke test suite (smoke.spec.ts)
-├── supabase/migrations/     # 27 ordered PostgreSQL migrations (55 RLS tables live)
-├── tests/                   # 20 TypeScript suites (283 tests, 85 suites) + db-security-integration.sql
+├── supabase/migrations/     # 33 ordered PostgreSQL migrations (55 RLS tables live)
+├── tests/                   # 29 TypeScript suites (334 tests, 99 suites) + db-security-integration.sql
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
 

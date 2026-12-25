@@ -2,10 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { getSpecialtyPack, isSpecialtyKey, validateDynamicFieldValues } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
 import { formatDateInTimeZone } from '@/lib/utils'
+import { logActionError } from '@/lib/observability/action-log'
 
 const encounterSchema = z.object({
     patient_id: z.string().uuid(),
@@ -28,7 +29,7 @@ const encounterSchema = z.object({
 })
 
 export async function createEncounter(raw: z.infer<typeof encounterSchema>) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = encounterSchema.safeParse(raw)
@@ -78,7 +79,7 @@ export async function createEncounter(raw: z.infer<typeof encounterSchema>) {
         .single()
 
     if (error || !created) {
-        if (error) console.error('Error creating encounter:', error)
+        if (error) logActionError('encounter_create_failed', error)
         return { success: false, error: 'Failed to create encounter' }
     }
 
@@ -129,7 +130,7 @@ export async function updateEncounterDraft(
     encounterId: string,
     raw: z.input<typeof updateEncounterDraftSchema>
 ) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(encounterId)
@@ -148,7 +149,7 @@ export async function updateEncounterDraft(
         .maybeSingle()
 
     if (fetchError) {
-        console.error('Error fetching encounter:', fetchError)
+        logActionError('encounter_fetch_failed', fetchError)
         return { success: false, error: 'Failed to load encounter' }
     }
     if (!existing) return { success: false, error: 'Encounter not found' }
@@ -210,7 +211,7 @@ export async function updateEncounterDraft(
         .maybeSingle()
 
     if (error) {
-        console.error('Error saving encounter record:', error)
+        logActionError('encounter_draft_update_failed', error)
         return { success: false, error: 'Failed to save encounter record' }
     }
     if (!updated) return { success: false, error: 'Encounter not found or already locked' }
@@ -220,7 +221,7 @@ export async function updateEncounterDraft(
 }
 
 export async function signEncounter(encounterId: string) {
-    const guard = await requireClinicContext('encounters:sign')
+    const guard = await requireClinicWriteContext('encounters:sign')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(encounterId)
@@ -240,7 +241,7 @@ export async function signEncounter(encounterId: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error saving encounter record:', error)
+        logActionError('encounter_sign_failed', error)
         return { success: false, error: 'Failed to save encounter record' }
     }
     if (!signed) return { success: false, error: 'Encounter not found or already signed' }
@@ -259,7 +260,7 @@ export async function signEncounter(encounterId: string) {
 }
 
 export async function addEncounterAddendum(encounterId: string, note: string) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(encounterId)
@@ -278,7 +279,7 @@ export async function addEncounterAddendum(encounterId: string, note: string) {
     })
 
     if (error) {
-        console.error('Error saving encounter record:', error)
+        logActionError('encounter_addendum_create_failed', error)
         return { success: false, error: 'Failed to save encounter record' }
     }
 

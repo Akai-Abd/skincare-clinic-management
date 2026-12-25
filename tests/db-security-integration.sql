@@ -1453,4 +1453,137 @@ BEGIN
     IF NOT v_blocked THEN RAISE EXCEPTION 'FAIL: doctor inserted into public.packages'; END IF;
 END $$;
 
+-- 16. Task 3: transition_drifted_subscriptions RPC is service_role-only, idempotent, and preserves suspended/expired rows
+RESET ROLE;
+
+DO $$
+DECLARE
+    v_plan_id UUID;
+    v_now TIMESTAMPTZ := '2026-12-25T12:00:00Z'::TIMESTAMPTZ;
+    v_res JSONB;
+    v_status TEXT;
+    v_blocked BOOLEAN;
+BEGIN
+    IF has_function_privilege('anon', 'public.transition_drifted_subscriptions(timestamptz,integer)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: anon can execute transition_drifted_subscriptions';
+    END IF;
+    IF has_function_privilege('authenticated', 'public.transition_drifted_subscriptions(timestamptz,integer)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: authenticated can execute transition_drifted_subscriptions';
+    END IF;
+    IF NOT has_function_privilege('service_role', 'public.transition_drifted_subscriptions(timestamptz,integer)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL: service_role cannot execute transition_drifted_subscriptions';
+    END IF;
+
+    SELECT id INTO v_plan_id FROM public.subscription_plans WHERE slug = 'starter-monthly' LIMIT 1;
+
+    -- Create isolated test clinics for drift matrix
+    INSERT INTO public.clinics (id, name, slug, timezone)
+    VALUES
+        ('10000000-0000-0000-0000-000000000101', 'Drift Active Grace', 'drift-active-grace', 'UTC'),
+        ('10000000-0000-0000-0000-000000000102', 'Drift Trial Boundary', 'drift-trial-boundary', 'UTC'),
+        ('10000000-0000-0000-0000-000000000103', 'Drift Grace To Expired', 'drift-grace-expired', 'UTC'),
+        ('10000000-0000-0000-0000-000000000104', 'Drift Active Deep Past', 'drift-active-deep-past', 'UTC'),
+        ('10000000-0000-0000-0000-000000000105', 'Drift Active Future', 'drift-active-future', 'UTC'),
+        ('10000000-0000-0000-0000-000000000106', 'Drift Grace Stay', 'drift-grace-stay', 'UTC'),
+        ('10000000-0000-0000-0000-000000000107', 'Drift Suspended Stay', 'drift-suspended-stay', 'UTC'),
+        ('10000000-0000-0000-0000-000000000108', 'Drift Expired Stay', 'drift-expired-stay', 'UTC')
+    ON CONFLICT (id) DO NOTHING;
+
+    INSERT INTO public.clinic_subscriptions (id, clinic_id, plan_id, status, installation_id, started_at, expires_at)
+    VALUES
+        ('92000000-0000-0000-0000-000000000101', '10000000-0000-0000-0000-000000000101', v_plan_id, 'active', 'inst-drift-101', v_now - interval '32 days', v_now - interval '2 days'),
+        ('92000000-0000-0000-0000-000000000102', '10000000-0000-0000-0000-000000000102', v_plan_id, 'trial', 'inst-drift-102', v_now - interval '14 days', v_now),
+        ('92000000-0000-0000-0000-000000000103', '10000000-0000-0000-0000-000000000103', v_plan_id, 'grace_read_only', 'inst-drift-103', v_now - interval '38 days', v_now - interval '8 days'),
+        ('92000000-0000-0000-0000-000000000104', '10000000-0000-0000-0000-000000000104', v_plan_id, 'active', 'inst-drift-104', v_now - interval '40 days', v_now - interval '10 days'),
+        ('92000000-0000-0000-0000-000000000105', '10000000-0000-0000-0000-000000000105', v_plan_id, 'active', 'inst-drift-105', v_now - interval '25 days', v_now + interval '5 days'),
+        ('92000000-0000-0000-0000-000000000106', '10000000-0000-0000-0000-000000000106', v_plan_id, 'grace_read_only', 'inst-drift-106', v_now - interval '33 days', v_now - interval '3 days'),
+        ('92000000-0000-0000-0000-000000000107', '10000000-0000-0000-0000-000000000107', v_plan_id, 'suspended', 'inst-drift-107', v_now - interval '50 days', v_now - interval '20 days'),
+        ('92000000-0000-0000-0000-000000000108', '10000000-0000-0000-0000-000000000108', v_plan_id, 'expired', 'inst-drift-108', v_now - interval '50 days', v_now - interval '20 days')
+    ON CONFLICT (id) DO NOTHING;
+
+    -- Negative p_grace_days must be rejected
+    v_blocked := false;
+    BEGIN
+        PERFORM public.transition_drifted_subscriptions(v_now, -1);
+    EXCEPTION WHEN raise_exception THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: negative p_grace_days accepted by transition_drifted_subscriptions';
+    END IF;
+
+    -- First run transitions expected rows
+    v_res := public.transition_drifted_subscriptions(v_now, 7);
+    IF (v_res->>'to_grace')::integer < 2 OR (v_res->>'to_expired')::integer < 2 THEN
+        RAISE EXCEPTION 'FAIL: unexpected transition counts: %', v_res;
+    END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000101';
+    IF v_status <> 'grace_read_only' THEN RAISE EXCEPTION 'FAIL: 101 expected grace_read_only, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000102';
+    IF v_status <> 'grace_read_only' THEN RAISE EXCEPTION 'FAIL: 102 expected grace_read_only, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000103';
+    IF v_status <> 'expired' THEN RAISE EXCEPTION 'FAIL: 103 expected expired, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000104';
+    IF v_status <> 'expired' THEN RAISE EXCEPTION 'FAIL: 104 expected expired, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000105';
+    IF v_status <> 'active' THEN RAISE EXCEPTION 'FAIL: 105 expected active, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000106';
+    IF v_status <> 'grace_read_only' THEN RAISE EXCEPTION 'FAIL: 106 expected grace_read_only, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000107';
+    IF v_status <> 'suspended' THEN RAISE EXCEPTION 'FAIL: 107 expected suspended, got %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000108';
+    IF v_status <> 'expired' THEN RAISE EXCEPTION 'FAIL: 108 expected expired, got %', v_status; END IF;
+
+    -- Second run with identical timestamp must be a no-op (idempotent, zero regressions)
+    v_res := public.transition_drifted_subscriptions(v_now, 7);
+    IF (v_res->>'to_grace')::integer <> 0 OR (v_res->>'to_expired')::integer <> 0 THEN
+        RAISE EXCEPTION 'FAIL: second run was not idempotent: %', v_res;
+    END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000107';
+    IF v_status <> 'suspended' THEN RAISE EXCEPTION 'FAIL: 107 regressed from suspended to %', v_status; END IF;
+
+    SELECT status INTO v_status FROM public.clinic_subscriptions WHERE id = '92000000-0000-0000-0000-000000000108';
+    IF v_status <> 'expired' THEN RAISE EXCEPTION 'FAIL: 108 regressed from expired to %', v_status; END IF;
+END $$;
+
+-- Verify anon and authenticated cannot invoke transition_drifted_subscriptions at runtime
+SET LOCAL ROLE anon;
+DO $$
+DECLARE
+    v_blocked BOOLEAN := false;
+BEGIN
+    BEGIN
+        PERFORM public.transition_drifted_subscriptions();
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: anon executed transition_drifted_subscriptions';
+    END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+    v_blocked BOOLEAN := false;
+BEGIN
+    BEGIN
+        PERFORM public.transition_drifted_subscriptions();
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_blocked := true;
+    END;
+    IF NOT v_blocked THEN
+        RAISE EXCEPTION 'FAIL: authenticated executed transition_drifted_subscriptions';
+    END IF;
+END $$;
+
 ROLLBACK;

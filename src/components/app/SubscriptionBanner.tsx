@@ -9,14 +9,14 @@ export interface SubscriptionBannerProps {
 }
 
 export function SubscriptionBanner({ access, canManageClinic }: SubscriptionBannerProps) {
-    if (!access.shouldPromptRenewal) {
-        return null
-    }
-
     const isCritical =
         access.state === 'grace_read_only' ||
         access.state === 'expired' ||
         access.state === 'suspended'
+
+    if (!access.shouldPromptRenewal || (!canManageClinic && !isCritical)) {
+        return null
+    }
 
     let message = 'Your hospital is on a trial plan. Activate a subscription to ensure uninterrupted service.'
     if (access.state === 'grace_read_only') {

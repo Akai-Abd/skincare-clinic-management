@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient, getAuthUser } from '@/lib/supabase/server'
 import { APP_BRAND } from '@/lib/brand'
 import { scrubPhi } from '@/lib/observability/phi-scrub'
+import { checkClinicWriteAllowed } from '@/lib/licensing/write-guard'
 import {
     isClinicRole,
     resolvePermissions,
@@ -212,4 +213,26 @@ export async function requireClinicContext(
         return { ok: false, error: 'Insufficient permissions for this action', status: 403 }
     }
     return { ok: true, ctx, supabase }
+}
+
+/**
+ * Fail-closed Server Action guard for write mutations.
+ * Enforces authentication, RBAC permission, and active writable subscription state.
+ * Fails open on transient subscription lookup errors.
+ */
+export async function requireClinicWriteContext(
+    permission: PermissionKey
+): Promise<
+    | { ok: true; ctx: ClinicContext; supabase: SupabaseClient }
+    | { ok: false; error: string; status: 401 | 403 }
+> {
+    const guard = await requireClinicContext(permission)
+    if (!guard.ok) {
+        return guard
+    }
+    const writeCheck = await checkClinicWriteAllowed(guard.supabase, guard.ctx.clinicId)
+    if (!writeCheck.allowed) {
+        return { ok: false, error: writeCheck.error, status: 403 }
+    }
+    return guard
 }

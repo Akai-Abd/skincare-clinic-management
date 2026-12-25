@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import {
     assignPatientPackageSchema,
@@ -187,7 +187,7 @@ export async function getBillingPackagesAndClaims() {
 }
 
 export async function recordInvoicePayment(raw: z.input<typeof recordInvoicePaymentSchema>) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = recordInvoicePaymentSchema.safeParse(raw)
@@ -274,7 +274,7 @@ export async function recordInvoicePayment(raw: z.input<typeof recordInvoicePaym
 
 export async function createPackage(raw: z.input<typeof createPackageSchema>) {
     // Strictly requires catalog:manage (clinic_owner / clinic_admin only), even though legacy RLS allows doctor.
-    const guard = await requireClinicContext('catalog:manage')
+    const guard = await requireClinicWriteContext('catalog:manage')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = createPackageSchema.safeParse(raw)
@@ -328,7 +328,7 @@ export async function createPackage(raw: z.input<typeof createPackageSchema>) {
 }
 
 export async function assignPatientPackage(raw: z.input<typeof assignPatientPackageSchema>) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = assignPatientPackageSchema.safeParse(raw)
@@ -424,7 +424,7 @@ export async function assignPatientPackage(raw: z.input<typeof assignPatientPack
 export async function consumePatientPackageSession(
     raw: z.input<typeof consumePatientPackageSessionSchema>
 ) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = consumePatientPackageSessionSchema.safeParse(raw)
@@ -492,7 +492,7 @@ export async function consumePatientPackageSession(
 }
 
 export async function createInsuranceClaim(raw: z.input<typeof createInsuranceClaimSchema>) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = createInsuranceClaimSchema.safeParse(raw)
@@ -589,7 +589,7 @@ export async function createInsuranceClaim(raw: z.input<typeof createInsuranceCl
 export async function updateInsuranceClaimStatus(
     raw: z.input<typeof updateInsuranceClaimStatusSchema>
 ) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = updateInsuranceClaimStatusSchema.safeParse(raw)

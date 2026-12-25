@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicContext, requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import {
     clampMovementLimit,
@@ -101,7 +101,7 @@ export async function getInventoryMovements(
 export async function recordInventoryMovement(
     raw: z.input<typeof recordInventoryMovementSchema>
 ) {
-    const guard = await requireClinicContext('inventory:write')
+    const guard = await requireClinicWriteContext('inventory:write')
     if (!guard.ok) return { success: false as const, error: guard.error }
 
     const parsed = recordInventoryMovementSchema.safeParse(raw)

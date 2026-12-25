@@ -9,7 +9,7 @@
 | **Version**         | 1.0.0                                                |
 | **Repository**      | https://github.com/Akai-Abd/doctors-pro              |
 | **Author**          | Akai-Abd                                             |
-| **Last Updated**    | 2026-12-23                                           |
+| **Last Updated**    | 2026-12-25                                           |
 | **Default Region**  | India / INR (`en-IN`, `Asia/Kolkata`, `+91`, `GST`)  |
 | **Status**          | Active — Production Ready                            |
 | **License**         | MIT                                                  |
@@ -96,7 +96,7 @@ flowchart TB
 
 ## 4. Security, Privacy & Compliance Readiness
 
-- **Row Level Security:** Enabled on **55/55** tables across the 27 migrations in live Supabase (`ap-south-1`, Mumbai, PostgreSQL 17.12).
+- **Row Level Security:** Enabled on **55/55** tables across the 33 migrations in live Supabase (`ap-south-1`, Mumbai, PostgreSQL 17.12).
 - **Private PHI Storage:** `patient-photos`, `treatment-photos`, and `clinical-attachments` are private buckets accessed solely via short-lived signed URLs (`src/lib/storage-urls.ts`, `src/actions/storage-signed.ts`) with patient clinic ownership checks, `upsert: false`, and upload audit logging.
 - **Immutable & Append-Only Records:** Append-only `audit_logs` (mutation trigger blocked; `20261236` permits only the `auth.users` `ON DELETE SET NULL` FK cascade to anonymize `actor_user_id` after user deletion), signed `encounters` (corrections only via append-only `encounter_addenda`), append-only `inventory_movements`, and immutable signed `consent_forms`.
 - **Hardened Access Control & Anti-Escalation:**
@@ -152,10 +152,10 @@ flowchart TB
 ## 6. Verification Baseline (Phases 1–4 + SaaS Admin Console Complete)
 
 - **TypeScript:** `npx tsc --noEmit --incremental false` — 0 errors
-- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 283/283 passed (85 suites across 20 test files)
+- **Tests:** `npm test` (`node --test tests/*.test.ts`) — 334/334 passed (99 suites across 29 test files)
 - **Lint:** `npm run lint` — 0 errors
 - **Build:** `npm run build` — passed (exit 0; 77 `page.tsx`/`route.ts` files under `src/app/`)
-- **Database:** 27 ordered migrations (`20260101` → `20261244_admin_panel_enhancements.sql`), 55/55 live RLS tables in Supabase (`ap-south-1`, PostgreSQL 17.12), including `admin_clinic_notes`, `cron_runs`, `license_signing_keys`, `platform_admins`, `get_admin_overview_metrics_v2`, and `delete_unused_coupon_atomic` (all strictly `service_role`-only)
+- **Database:** 33 ordered migrations (`20260101` → `20261250_subscription_drift_transition_rpc.sql`), 55/55 live RLS tables in Supabase (`ap-south-1`, PostgreSQL 17.12), including `admin_clinic_notes`, `cron_runs`, `license_signing_keys`, `platform_admins`, `get_admin_overview_metrics_v2`, `delete_unused_coupon_atomic`, `validate_public_consent_token_for_signing`, `submit_public_consent_with_storage_path`, and `transition_drifted_subscriptions` (all strictly `service_role`-only)
 - **CI:** `.github/workflows/db-integration.yml` runs all migrations against PostgreSQL 17 (with `anon`, `authenticated`, and `service_role` stubs) + `tests/db-security-integration.sql`.
 
 ---

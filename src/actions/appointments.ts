@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 
 const APPOINTMENT_STATUSES = [
@@ -39,7 +39,7 @@ const updateAppointmentSchema = z.object({
 })
 
 export async function createAppointment(data: z.input<typeof createAppointmentSchema>) {
-    const guard = await requireClinicContext('appointments:write')
+    const guard = await requireClinicWriteContext('appointments:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsed = createAppointmentSchema.safeParse(data)
@@ -91,7 +91,7 @@ export async function updateAppointment(
     id: string,
     data: z.input<typeof updateAppointmentSchema>
 ) {
-    const guard = await requireClinicContext('appointments:write')
+    const guard = await requireClinicWriteContext('appointments:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(id)
@@ -140,7 +140,7 @@ export async function updateAppointment(
 }
 
 export async function deleteAppointment(id: string) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(id)

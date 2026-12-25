@@ -302,11 +302,11 @@ describe('Task 7: revenue-ops Server Actions RBAC, Zod bounds, and state transit
             'updateInsuranceClaimStatus',
         ]) {
             const block = extractActionBlock(src, fn)
-            assert.match(block, /requireClinicContext\('billing:write'\)/)
+            assert.match(block, /requireClinicWriteContext\('billing:write'\)/)
         }
 
         const createPkgBlock = extractActionBlock(src, 'createPackage')
-        assert.match(createPkgBlock, /requireClinicContext\('catalog:manage'\)/)
+        assert.match(createPkgBlock, /requireClinicWriteContext\('catalog:manage'\)/)
     })
 
     it('should wire atomic RPCs with exact parameter names from migration 20261240', () => {
@@ -823,7 +823,7 @@ describe('Task 8: inventory-ledger schema, delta normalization, RBAC, and RPC co
         assert.doesNotMatch(src, /rpcError\.message/)
 
         const recordBlock = extractActionBlock(src, 'recordInventoryMovement')
-        assert.match(recordBlock, /requireClinicContext\('inventory:write'\)/)
+        assert.match(recordBlock, /requireClinicWriteContext\('inventory:write'\)/)
         assert.match(recordBlock, /\.rpc\(\s*'record_inventory_movement_atomic'/)
         for (const param of [
             'p_clinic_id',

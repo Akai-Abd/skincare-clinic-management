@@ -3,8 +3,9 @@
 import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 
 const createInvoiceSchema = z.object({
     patient_id: z.string().uuid('Please select a valid patient'),
@@ -23,7 +24,7 @@ const createInvoiceSchema = z.object({
 })
 
 export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = createInvoiceSchema.safeParse(raw)
@@ -49,7 +50,7 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
     const result = rpcRes as { success?: boolean; id?: string; error?: string } | null
     if (rpcError || !result?.success || !result.id) {
         if (rpcError) {
-            console.error('Error creating invoice:', rpcError)
+            logActionError('invoice_create_failed', rpcError)
         }
         return {
             success: false,
@@ -71,7 +72,7 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
 }
 
 export async function markInvoicePaid(invoiceId: string) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(invoiceId)
@@ -84,7 +85,7 @@ export async function markInvoicePaid(invoiceId: string) {
 
     const result = rpcRes as { success?: boolean; error?: string; already_paid?: boolean } | null
     if (rpcError || !result?.success) {
-        if (rpcError) console.error('Error marking invoice paid:', rpcError)
+        if (rpcError) logActionError('invoice_mark_paid_failed', rpcError)
         return { success: false, error: result?.error || 'Failed to update invoice' }
     }
 
@@ -106,7 +107,7 @@ export async function markInvoicePaid(invoiceId: string) {
 }
 
 export async function deleteInvoice(invoiceId: string) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(invoiceId)
@@ -121,7 +122,7 @@ export async function deleteInvoice(invoiceId: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting invoice:', error)
+        logActionError('invoice_delete_failed', error)
         return { success: false, error: 'Failed to delete invoice' }
     }
     if (!deleted) {

@@ -3,10 +3,11 @@
 import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { checkAllergyConflicts } from '@/lib/clinical/safety'
 import { fetchActivePatientAllergies } from '@/lib/clinical/allergies'
 import { logAuditEvent } from '@/lib/audit'
+import { logActionError } from '@/lib/observability/action-log'
 
 const prescriptionItemSchema = z.object({
     medicine_id: z.string().uuid().optional().or(z.literal('')),
@@ -33,7 +34,7 @@ const createPrescriptionSchema = z.object({
 })
 
 export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescriptionSchema>) {
-    const guard = await requireClinicContext('prescriptions:issue')
+    const guard = await requireClinicWriteContext('prescriptions:issue')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = createPrescriptionSchema.safeParse(raw)
@@ -93,7 +94,7 @@ export async function createPrescriptionAtomic(raw: z.infer<typeof createPrescri
     )
 
     if (error || !prescriptionId) {
-        console.error('Error creating prescription:', error)
+        logActionError('prescription_create_failed', error)
         return { success: false, error: 'Failed to save prescription' }
     }
 

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { requireClinicContext } from "@/lib/auth/clinic-context"
 import { logAuditEvent } from "@/lib/audit"
+import { logActionError } from "@/lib/observability/action-log"
 
 const uuidSchema = z.string().uuid()
 
@@ -61,7 +62,7 @@ export async function createCatalogItem(data: CatalogItemData) {
         })
 
     if (error) {
-        console.error('Error creating catalog item:', error)
+        logActionError('catalog_item_create_failed', error)
         return { error: 'Failed to create catalog item' }
     }
 
@@ -100,7 +101,7 @@ export async function updateCatalogItem(id: string, data: CatalogItemData) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error updating catalog item:', error)
+        logActionError('catalog_item_update_failed', error)
         return { error: 'Failed to update catalog item' }
     }
     if (!updated) return { error: 'Catalog item not found' }
@@ -123,7 +124,7 @@ export async function deleteCatalogItem(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting catalog item:', error)
+        logActionError('catalog_item_delete_failed', error)
         return { error: 'Failed to delete catalog item' }
     }
     if (!deleted) return { error: 'Catalog item not found' }

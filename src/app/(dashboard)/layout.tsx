@@ -11,6 +11,7 @@ import {
     type SubscriptionAccess,
     type SubscriptionStatus,
 } from '@/lib/licensing/subscription-policy'
+import { getServiceRoleClient } from '@/lib/licensing/write-guard'
 import { getMergedSpecialtyConfig } from '@/lib/specialties/registry'
 import { isPlatformAdminEmail } from '@/lib/auth/platform-admin'
 import { redirect } from 'next/navigation'
@@ -60,30 +61,37 @@ export default async function DashboardLayout({
     )
 
     let subscriptionAccess: SubscriptionAccess | null = null
-    if (canManageClinic) {
-        try {
-            const supabase = await createClient()
-            const { data: subRow, error: subError } = await supabase
-                .from('clinic_subscriptions')
-                .select('status, expires_at')
-                .eq('clinic_id', ctx.clinicId)
-                .maybeSingle()
+    try {
+        const subClient = getServiceRoleClient() ?? (await createClient())
+        const { data: subRow, error: subError } = await subClient
+            .from('clinic_subscriptions')
+            .select('status, expires_at')
+            .eq('clinic_id', ctx.clinicId)
+            .maybeSingle()
 
-            if (!subError) {
-                subscriptionAccess = evaluateSubscriptionAccess(
-                    subRow
-                        ? {
-                              status: subRow.status as SubscriptionStatus,
-                              expiresAt: subRow.expires_at ? String(subRow.expires_at) : null,
-                          }
-                        : null,
-                )
-            }
-        } catch {
-            // Fail open so transient subscription lookup errors never block dashboard rendering
-            subscriptionAccess = null
+        if (!subError) {
+            subscriptionAccess = evaluateSubscriptionAccess(
+                subRow
+                    ? {
+                          status: subRow.status as SubscriptionStatus,
+                          expiresAt: subRow.expires_at ? String(subRow.expires_at) : null,
+                      }
+                    : null,
+            )
         }
+    } catch {
+        // Fail open so transient subscription lookup errors never block dashboard rendering
+        subscriptionAccess = null
     }
+
+    const isCriticalSubscriptionState =
+        subscriptionAccess !== null &&
+        (subscriptionAccess.state === 'grace_read_only' ||
+            subscriptionAccess.state === 'expired' ||
+            subscriptionAccess.state === 'suspended')
+    const showSubscriptionBanner =
+        Boolean(subscriptionAccess?.shouldPromptRenewal) &&
+        (canManageClinic || isCriticalSubscriptionState)
 
     const doctor: ShellDoctorProfile = {
         full_name: ctx.doctorName || 'Doctor',
@@ -111,7 +119,7 @@ export default async function DashboardLayout({
             <div className="flex flex-col flex-1 min-w-0 overflow-hidden print:block print:overflow-visible">
                 <div className="shrink-0 print:hidden">
                     <Header doctor={doctor} />
-                    {subscriptionAccess?.shouldPromptRenewal && (
+                    {showSubscriptionBanner && subscriptionAccess && (
                         <SubscriptionBanner
                             access={subscriptionAccess}
                             canManageClinic={canManageClinic}

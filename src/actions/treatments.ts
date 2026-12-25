@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
 import { logAuditEvent } from "@/lib/audit"
+import { logActionError } from "@/lib/observability/action-log"
 
 const createTreatmentSchema = z.object({
     patient_id: z.string().uuid(),
@@ -19,7 +20,7 @@ const createTreatmentSchema = z.object({
 })
 
 export async function createTreatment(raw: z.infer<typeof createTreatmentSchema>) {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = createTreatmentSchema.safeParse(raw)
@@ -53,7 +54,7 @@ export async function createTreatment(raw: z.infer<typeof createTreatmentSchema>
         .single()
 
     if (error || !created) {
-        if (error) console.error('Error creating treatment:', error)
+        if (error) logActionError('treatment_create_failed', error)
         return { success: false, error: 'Failed to save treatment' }
     }
 
@@ -67,7 +68,7 @@ export async function addTreatmentPhotos(
     type: 'before' | 'after',
     photoPathsOrUrls: string[]
 ) {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const prefixes = [guard.ctx.clinicId, guard.ctx.userId]
@@ -105,7 +106,7 @@ export async function addTreatmentPhotos(
         .eq('clinic_id', guard.ctx.clinicId)
 
     if (updateError) {
-        console.error('Error updating treatment photos:', updateError)
+        logActionError('treatment_photos_update_failed', updateError)
         return { success: false, error: 'Failed to update treatment photos' }
     }
 
@@ -115,7 +116,7 @@ export async function addTreatmentPhotos(
 }
 
 export async function deleteTreatment(id: string) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(id)
@@ -132,7 +133,7 @@ export async function deleteTreatment(id: string) {
         .maybeSingle()
 
     if (error) {
-        console.error('Error deleting treatment:', error)
+        logActionError('treatment_delete_failed', error)
         return { success: false, error: 'Failed to delete treatment' }
     }
     if (!deleted) {

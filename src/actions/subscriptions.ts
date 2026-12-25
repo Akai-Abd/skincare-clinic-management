@@ -2,10 +2,12 @@
 
 import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
 import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js'
 import { requireClinicContext } from '@/lib/auth/clinic-context'
 import { getAuthUser } from '@/lib/supabase/server'
 import { logAuditEvent } from '@/lib/audit'
+import { checkRateLimit } from '@/lib/rate-limit'
 import {
     createLocalLicenseVerifier,
     generateInstallationId,
@@ -62,6 +64,16 @@ function getServiceSupabase(): SupabaseClient | null {
 
 function logSubError(event: string, code?: string | null) {
     console.error(JSON.stringify({ level: 'error', event, code: code ?? null }))
+}
+
+async function getCouponClientKey(): Promise<string> {
+    try {
+        const h = await headers()
+        const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip')?.trim() || 'anon'
+        return `coupon-validate:${ip}`
+    } catch {
+        return 'coupon-validate:anon'
+    }
 }
 
 function resolveLicenseVerifier():
@@ -232,6 +244,11 @@ export async function validateCouponPublic(
     code: string,
     planSlug?: string,
 ): Promise<{ ok: true; code: string; coupon: CouponRule } | { ok: false; error: string }> {
+    const rl = await checkRateLimit(await getCouponClientKey(), 20, 60)
+    if (!rl.allowed) {
+        return { ok: false, error: 'Too many requests. Please wait a minute.' }
+    }
+
     const parsed = validateCouponSchema.safeParse({ code, planSlug })
     if (!parsed.success) {
         return {
