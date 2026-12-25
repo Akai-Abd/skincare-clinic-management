@@ -2,16 +2,25 @@
 
 ## Mandatory Documentation Rule
 
-Whenever you make any changes to this codebase (new features, bug fixes, CLI flags/commands, GUI controls, architecture, or releases):
+Whenever you make any code, schema, config, or behavior change to this codebase (features, bug fixes, routes, UI controls, Server Actions, RPCs, migrations, environment variables, scripts, security hardening, architecture, or releases), update the affected sections of all three canonical docs in the same task:
 
 1. **ALWAYS update `README.md`**:
-   
+   - Keep **Core Features**, **Tech Stack**, **Getting Started** (env vars matching `.env.example`, ordered SQL migrations under `supabase/migrations/`, npm scripts, and CI workflows), **Project Structure**, **Implementation Status**, and badges (version, specialty/test counts) accurate.
+   - Reflect added, renamed, or removed routes, commands, modules, and operational prerequisites so a new developer can set up and run the project from `README.md` alone.
 
 2. **ALWAYS update `DoctorsPro.md` (PRD)**:
-   
+   - Update metadata (`Version`, `Last Updated`, `Status`), **Architecture** (diagram, multi-tenant/RBAC counts, RPCs), **Specialty Matrix**, **Security, Privacy & Compliance Readiness** (RLS table count, storage buckets, least-privilege RPC tiers, safety/error-handling rules), **Key Routes**, and **Implementation Status**.
+   - Refresh **Verification Baseline** with exact, verified counts and command results (`npx tsc --noEmit`, `npm test`, `npm run lint`, `npm run build`, migration count, and live DB/CI status). Never record unrun checks or unverified claims as passing.
 
 3. **ALWAYS update `CHANGELOG.md`**:
-   - Document all changes under the matching semantic version header.
+   - Follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+   - Document changes under `## [Unreleased] - YYYY-MM-DD` for unreleased work, or under the matching `## [X.Y.Z] - YYYY-MM-DD` header when cutting a release.
+   - Group concise, factual entries by category (features, fixes, security/hardening, migrations, tooling/docs), referencing relevant migration filenames, routes, or modules.
+
+**Consistency & scope rules:**
+- Keep version numbers, migration counts, RLS table counts, route lists, and test counts consistent across `README.md`, `DoctorsPro.md`, and `CHANGELOG.md`.
+- Edit only sections affected by the change; do not bump semantic versions unless performing a release, and never include secrets, credentials, or personal data.
+- For strictly cosmetic edits (e.g., comments, formatting, or typo fixes in docs) that do not change behavior, APIs, schema, setup, or commands, skip unrelated doc churn.
 
 
 ## **Superpowers-Driven Engineering Guide**:
