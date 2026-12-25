@@ -3,7 +3,7 @@
 import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 
 const createInvoiceSchema = z.object({
@@ -23,7 +23,7 @@ const createInvoiceSchema = z.object({
 })
 
 export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = createInvoiceSchema.safeParse(raw)
@@ -71,7 +71,7 @@ export async function createInvoice(raw: z.infer<typeof createInvoiceSchema>) {
 }
 
 export async function markInvoicePaid(invoiceId: string) {
-    const guard = await requireClinicContext('billing:write')
+    const guard = await requireClinicWriteContext('billing:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(invoiceId)
@@ -106,7 +106,7 @@ export async function markInvoicePaid(invoiceId: string) {
 }
 
 export async function deleteInvoice(invoiceId: string) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(invoiceId)

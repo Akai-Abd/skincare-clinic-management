@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { extractStoragePath, isSafeStoragePath } from "@/lib/storage-urls"
 import { logAuditEvent } from "@/lib/audit"
 
@@ -19,7 +19,7 @@ const createTreatmentSchema = z.object({
 })
 
 export async function createTreatment(raw: z.infer<typeof createTreatmentSchema>) {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = createTreatmentSchema.safeParse(raw)
@@ -67,7 +67,7 @@ export async function addTreatmentPhotos(
     type: 'before' | 'after',
     photoPathsOrUrls: string[]
 ) {
-    const guard = await requireClinicContext('treatments:write')
+    const guard = await requireClinicWriteContext('treatments:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const prefixes = [guard.ctx.clinicId, guard.ctx.userId]
@@ -115,7 +115,7 @@ export async function addTreatmentPhotos(
 }
 
 export async function deleteTreatment(id: string) {
-    const guard = await requireClinicContext('clinic:manage')
+    const guard = await requireClinicWriteContext('clinic:manage')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(id)

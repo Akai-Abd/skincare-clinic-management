@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { getSpecialtyPack, isSpecialtyKey, validateDynamicFieldValues } from '@/lib/specialties/registry'
 import { logAuditEvent } from '@/lib/audit'
 import { formatDateInTimeZone } from '@/lib/utils'
@@ -28,7 +28,7 @@ const encounterSchema = z.object({
 })
 
 export async function createEncounter(raw: z.infer<typeof encounterSchema>) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsed = encounterSchema.safeParse(raw)
@@ -129,7 +129,7 @@ export async function updateEncounterDraft(
     encounterId: string,
     raw: z.input<typeof updateEncounterDraftSchema>
 ) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(encounterId)
@@ -220,7 +220,7 @@ export async function updateEncounterDraft(
 }
 
 export async function signEncounter(encounterId: string) {
-    const guard = await requireClinicContext('encounters:sign')
+    const guard = await requireClinicWriteContext('encounters:sign')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(encounterId)
@@ -259,7 +259,7 @@ export async function signEncounter(encounterId: string) {
 }
 
 export async function addEncounterAddendum(encounterId: string, note: string) {
-    const guard = await requireClinicContext('encounters:write')
+    const guard = await requireClinicWriteContext('encounters:write')
     if (!guard.ok) return { success: false, error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(encounterId)

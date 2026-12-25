@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireClinicContext } from "@/lib/auth/clinic-context"
+import { requireClinicWriteContext } from "@/lib/auth/clinic-context"
 import { getAdminServiceSupabaseClient } from "@/lib/auth/require-platform-admin"
 import {
     buildConsentSignaturePath,
@@ -60,7 +60,7 @@ export async function createConsentForm(data: {
     content?: string
     expires_at?: string
 }) {
-    const guard = await requireClinicContext('consents:write')
+    const guard = await requireClinicWriteContext('consents:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsed = createConsentSchema.safeParse(data)
@@ -98,7 +98,7 @@ export async function signConsentForm(id: string, data: {
     signature_data: string
     signed_by_name: string
 }) {
-    const guard = await requireClinicContext('consents:write')
+    const guard = await requireClinicWriteContext('consents:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(id)
@@ -174,7 +174,7 @@ export async function signConsentForm(id: string, data: {
 }
 
 export async function updateConsentFormStatus(id: string, status: string) {
-    const guard = await requireClinicContext('consents:write')
+    const guard = await requireClinicWriteContext('consents:write')
     if (!guard.ok) return { error: guard.error }
 
     const parsedId = z.string().uuid().safeParse(id)

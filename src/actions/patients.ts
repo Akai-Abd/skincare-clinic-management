@@ -3,7 +3,7 @@
 import crypto from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { requireClinicContext } from '@/lib/auth/clinic-context'
+import { requireClinicWriteContext } from '@/lib/auth/clinic-context'
 import { logAuditEvent } from '@/lib/audit'
 import { extractStoragePath, isSafeStoragePath } from '@/lib/storage-urls'
 
@@ -40,7 +40,7 @@ export interface SavePatientInput {
 }
 
 export async function savePatient(input: SavePatientInput) {
-    const guard = await requireClinicContext('patients:write')
+    const guard = await requireClinicWriteContext('patients:write')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
@@ -170,7 +170,7 @@ export async function savePatient(input: SavePatientInput) {
 }
 
 export async function deletePatient(id: string) {
-    const guard = await requireClinicContext('patients:delete')
+    const guard = await requireClinicWriteContext('patients:delete')
     if (!guard.ok) {
         return { success: false, error: guard.error }
     }
