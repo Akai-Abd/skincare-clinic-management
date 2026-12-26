@@ -88,6 +88,7 @@ describe('shared public shell & auth footer links', () => {
         assert.match(footer, /APP_BRAND/)
         assert.doesNotMatch(footer, /new Date\(\)\.getFullYear\(\)/)
         assert.match(footer, /APP_LEGAL\.effectiveDate/)
+        assert.match(footer, /All rights reserved\./)
     })
 
     it('should wire PublicLinksFooter into login with scrollable min-h-screen layout', () => {

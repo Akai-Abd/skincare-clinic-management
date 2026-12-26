@@ -41,7 +41,7 @@ export function PublicLinksFooter({
             </nav>
             <p className="text-[11px] leading-relaxed break-words text-gray-500">
                 © {APP_LEGAL.effectiveDate.slice(0, 4)} {APP_BRAND.name} · {APP_LEGAL.operatorName}{' '}
-                · {APP_LEGAL.jurisdiction}
+                · {APP_LEGAL.jurisdiction}. All rights reserved.
             </p>
         </footer>
     )
