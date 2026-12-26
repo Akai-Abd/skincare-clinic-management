@@ -137,3 +137,48 @@ describe('adaptive clinical, billing, and print views', () => {
         assert.equal((portal.match(/\{backHomeLink\}/g) ?? []).length, 2)
     })
 })
+
+describe('landing page mobile responsiveness', () => {
+    it('should use overflow-x-clip and safe-area footer padding on root landing page', () => {
+        const page = readRepoFile('src/app/page.tsx')
+        assert.match(page, /overflow-x-clip/)
+        assert.doesNotMatch(page, /overflow-x-hidden/)
+        assert.match(page, /env\(safe-area-inset-bottom\)/)
+    })
+
+    it('should switch LandingNavbar to drawer below lg and allow scrolling in landscape mobile', () => {
+        const navbar = readRepoFile('src/components/landing/LandingNavbar.tsx')
+        assert.match(navbar, /hidden[\s\S]*?lg:flex/)
+        assert.match(navbar, /lg:hidden/)
+        assert.doesNotMatch(navbar, /md:flex|md:hidden/)
+        assert.match(navbar, /overflow-y-auto/)
+        assert.match(navbar, /env\(safe-area-inset-bottom\)/)
+        assert.match(navbar, /min-h-11/)
+    })
+
+    it('should keep HeroPreview tabs readable on narrow screens and PricingSection coupon form stacked on mobile', () => {
+        const preview = readRepoFile('src/components/landing/HeroPreview.tsx')
+        assert.match(preview, /flex-col[\s\S]*?sm:flex-row/)
+        assert.match(preview, /min-h-\[50px\]/)
+        assert.match(preview, /min-w-0 flex-1/)
+
+        const pricing = readRepoFile('src/components/landing/PricingSection.tsx')
+        assert.match(pricing, /grid w-full grid-cols-4/)
+        assert.match(pricing, /flex flex-col items-stretch gap-2 sm:flex-row/)
+        assert.match(pricing, /text-base uppercase placeholder:normal-case sm:h-10 sm:text-sm/)
+    })
+
+    it('should balance TrustStrip and PatientFlowsSection grids and prevent footer orphan separators on mobile', () => {
+        const sections = readRepoFile('src/components/landing/LandingSections.tsx')
+        assert.match(sections, /grid-cols-2[\s\S]*?md:grid-cols-3[\s\S]*?lg:grid-cols-5/)
+        assert.match(sections, /last:col-span-2[\s\S]*?lg:last:col-span-1/)
+        assert.match(sections, /flex flex-col gap-2\.5 pt-1 sm:flex-row/)
+
+        const showcase = readRepoFile('src/components/landing/SpecialtyShowcase.tsx')
+        assert.match(showcase, /grid-cols-1[\s\S]*?sm:grid-cols-2[\s\S]*?md:grid-cols-3[\s\S]*?lg:grid-cols-4/)
+
+        const footer = readRepoFile('src/components/public/PublicLinksFooter.tsx')
+        assert.match(footer, /hidden text-gray-700 sm:inline/)
+        assert.match(footer, /min-h-8/)
+    })
+})

@@ -80,22 +80,22 @@ export function HeroPreview() {
     }
 
     return (
-        <div className="relative mx-auto w-full max-w-xl motion-safe:animate-float-up">
+        <div className="relative mx-auto w-full min-w-0 max-w-xl motion-safe:animate-float-up">
             {/* Soft ambient glow behind frame */}
             <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-4 rounded-[2rem] bg-gradient-to-tr from-teal-500/20 via-blue-500/15 to-indigo-500/20 blur-2xl dark:from-teal-400/20 dark:via-blue-500/15 dark:to-purple-500/20"
+                className="pointer-events-none absolute -inset-2 rounded-[1.75rem] bg-gradient-to-tr from-teal-500/20 via-blue-500/15 to-indigo-500/20 blur-2xl sm:-inset-4 sm:rounded-[2rem] dark:from-teal-400/20 dark:via-blue-500/15 dark:to-purple-500/20"
             />
 
-            <div className="relative overflow-hidden rounded-3xl border border-slate-200/90 bg-white/90 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-white/15 dark:bg-[#0a101d]/90 dark:shadow-black/60">
+            <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-white/90 shadow-2xl shadow-slate-900/10 backdrop-blur-xl sm:rounded-3xl dark:border-white/15 dark:bg-[#0a101d]/90 dark:shadow-black/60">
                 {/* Window bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-3 sm:px-4 py-2.5 sm:py-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-3 py-2.5 sm:px-4 sm:py-3 dark:border-white/10 dark:bg-white/[0.03]">
                     <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
                         <span className="h-2.5 w-2.5 rounded-full bg-rose-400/80" />
                         <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
                         <span className="h-2.5 w-2.5 rounded-full bg-emerald-400/80" />
                     </div>
-                    <span className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                    <span className="min-w-0 flex-1 truncate text-right text-[10px] font-medium text-slate-500 sm:text-[11px] dark:text-slate-400">
                         Live Workspace · Illustrative preview — zero patient data
                     </span>
                 </div>
@@ -124,21 +124,21 @@ export function HeroPreview() {
                                 onClick={() => setActiveTab(tab.id)}
                                 onKeyDown={event => handleTabKeyDown(event, index)}
                                 className={cn(
-                                    'flex items-center justify-center gap-1 sm:gap-1.5 rounded-xl px-1.5 sm:px-2.5 py-2 text-[11px] sm:text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
+                                    'flex min-h-[50px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-center text-[10px] leading-tight font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 sm:min-h-0 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:py-2 sm:text-xs',
                                     isSelected
                                         ? 'bg-white text-slate-900 shadow-sm dark:bg-teal-400/15 dark:text-teal-200 dark:ring-1 dark:ring-teal-400/30'
                                         : 'text-slate-500 hover:bg-white/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white'
                                 )}
                             >
                                 <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                <span className="truncate">{tab.label}</span>
+                                <span className="max-w-full sm:truncate">{tab.label}</span>
                             </button>
                         )
                     })}
                 </div>
 
                 {/* Tab panel body */}
-                <div className="min-h-[280px] sm:min-h-[300px] p-3.5 sm:p-5">
+                <div className="min-h-[260px] p-3 sm:min-h-[300px] sm:p-5">
                     {activeTab === 'queue' && (
                         <div
                             role="tabpanel"
@@ -146,8 +146,8 @@ export function HeroPreview() {
                             aria-labelledby="preview-tab-queue"
                             className="space-y-3"
                         >
-                            <div className="flex items-center justify-between">
-                                <div>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="min-w-0">
                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                         Outpatient Token Board
                                     </p>
@@ -157,7 +157,7 @@ export function HeroPreview() {
                                 </div>
                                 <Badge
                                     variant="outline"
-                                    className="border-teal-500/30 bg-teal-500/10 text-teal-700 dark:border-teal-400/30 dark:text-teal-300"
+                                    className="shrink-0 border-teal-500/30 bg-teal-500/10 text-teal-700 dark:border-teal-400/30 dark:text-teal-300"
                                 >
                                     <Activity className="mr-1 h-3 w-3" aria-hidden="true" />
                                     Live
@@ -169,17 +169,17 @@ export function HeroPreview() {
                                     <li
                                         key={row.token}
                                         className={cn(
-                                            'flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 sm:px-3.5 py-2.5 transition-colors',
+                                            'flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 transition-colors sm:px-3.5',
                                             row.status === 'active'
                                                 ? 'border-teal-500/40 bg-teal-500/10 dark:border-teal-400/35 dark:bg-teal-400/10'
                                                 : 'border-slate-200/80 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]'
                                         )}
                                     >
-                                        <div className="flex items-center gap-3">
-                                            <span className="flex h-8 w-10 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white dark:bg-white/10 dark:text-teal-200">
+                                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                                            <span className="flex h-8 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white dark:bg-white/10 dark:text-teal-200">
                                                 {row.token}
                                             </span>
-                                            <div>
+                                            <div className="min-w-0">
                                                 <p className="text-xs font-semibold text-slate-900 dark:text-white sm:text-sm">
                                                     {row.visit}
                                                 </p>
@@ -190,7 +190,7 @@ export function HeroPreview() {
                                         </div>
                                         <span
                                             className={cn(
-                                                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium',
+                                                'inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium',
                                                 row.status === 'active' &&
                                                     'bg-teal-600 text-white dark:bg-teal-400 dark:text-slate-950',
                                                 row.status === 'completed' &&
@@ -218,7 +218,7 @@ export function HeroPreview() {
                             className="space-y-3"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
+                                <div className="min-w-0">
                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                         SOAP Clinical Note (Sample)
                                     </p>
@@ -228,7 +228,7 @@ export function HeroPreview() {
                                 </div>
                                 <Badge
                                     variant="outline"
-                                    className="border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:text-blue-300"
+                                    className="shrink-0 border-blue-500/30 bg-blue-500/10 text-blue-700 dark:border-blue-400/30 dark:text-blue-300"
                                 >
                                     <Lock className="mr-1 h-3 w-3" aria-hidden="true" />
                                     Signed · Immutable
@@ -297,7 +297,7 @@ export function HeroPreview() {
                             className="space-y-3"
                         >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
+                                <div className="min-w-0">
                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
                                         Fail-Closed Drug-Allergy Guard
                                     </p>
@@ -307,14 +307,14 @@ export function HeroPreview() {
                                 </div>
                                 <Badge
                                     variant="outline"
-                                    className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                    className="shrink-0 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
                                 >
                                     <AlertTriangle className="mr-1 h-3 w-3" aria-hidden="true" />
                                     Blocked Pending Review
                                 </Badge>
                             </div>
 
-                            <div className="rounded-2xl border border-amber-500/35 bg-amber-50/90 p-4 dark:border-amber-400/30 dark:bg-amber-500/10">
+                            <div className="rounded-2xl border border-amber-500/35 bg-amber-50/90 p-3.5 sm:p-4 dark:border-amber-400/30 dark:bg-amber-500/10">
                                 <div className="flex items-start gap-3">
                                     <ShieldAlert
                                         className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300"

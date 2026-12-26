@@ -104,7 +104,7 @@ export default async function Home() {
     const supportWhatsApp = process.env.SAAS_SUPPORT_WHATSAPP || undefined
 
     return (
-        <div className="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-[#05080f] dark:text-slate-100">
+        <div className="min-h-screen overflow-x-clip bg-slate-50 text-slate-900 dark:bg-[#05080f] dark:text-slate-100">
             <LandingNavbar />
 
             <main>
@@ -118,7 +118,7 @@ export default async function Home() {
                 <FinalCtaBand />
             </main>
 
-            <div className="border-t border-white/10 bg-[#05080f] px-4 py-10">
+            <div className="border-t border-white/10 bg-[#05080f] px-4 pt-8 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-10 lg:px-8">
                 <div className="mx-auto max-w-7xl">
                     <PublicLinksFooter />
                 </div>
