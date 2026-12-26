@@ -213,7 +213,7 @@ describe('server landing sections and root page wiring', () => {
         assertNoForbiddenCopy(sections, 'LandingSections.tsx')
     })
 
-    it('should configure src/app/page.tsx with indexing metadata, safe auth redirect, and dark footer', () => {
+    it('should configure src/app/page.tsx with indexing metadata, no auth redirect, and dark footer', () => {
         const page = readRepoFile('src/app/page.tsx')
         assert.match(page, /export const dynamic = ['"]force-dynamic['"]/)
         assert.match(page, /export const metadata/)
@@ -222,11 +222,9 @@ describe('server landing sections and root page wiring', () => {
         assert.match(page, /openGraph/)
         assert.match(page, /NEXT_PUBLIC_SUPABASE_URL/)
         assert.match(page, /NEXT_PUBLIC_SUPABASE_ANON_KEY/)
-        assert.match(page, /getAuthUser/)
-        assert.match(page, /getPostLoginRoute/)
-        // Keep redirect() outside try/catch so NEXT_REDIRECT is never swallowed
-        const redirectCall = page.match(/if\s*\(\s*redirectTarget\s*\)\s*redirect\(redirectTarget\)/)
-        assert.ok(redirectCall, 'Expected redirect(redirectTarget) after resolveAuthenticatedRedirect()')
+        assert.doesNotMatch(page, /getAuthUser/, 'Root landing page must not gate or redirect authenticated sessions')
+        assert.doesNotMatch(page, /getPostLoginRoute/, 'Root landing page must not redirect to /onboarding or workspace')
+        assert.doesNotMatch(page, /\bredirect\s*\(/, 'Root landing page must always render the landing page')
         for (const component of [
             'LandingNavbar',
             'HeroSection',

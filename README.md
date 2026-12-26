@@ -177,7 +177,7 @@ CI workflows in `.github/workflows/`:
 │   ├── app/
 │   │   ├── (dashboard)/     # Role- & specialty-adaptive routes (dashboard, queue, encounters, orders, recalls, results, analytics, team, patients, appointments, treatments, treatment-catalog, prescriptions, prescription-templates, billing, consent-forms, medicines, settings, settings/subscription)
 │   │   ├── admin/           # SaaS Admin Console (login, overview, clinics/[id], renewals, analytics, plans, coupons, audit, settings, subscriptions, subscriptions/orders/[id]/invoice)
-│   │   ├── page.tsx         # Public multi-specialty landing page with #pricing (authenticated users route to workspace)
+│   │   ├── page.tsx         # Public multi-specialty landing page with #pricing (always renders, no auth redirect)
 │   │   ├── pricing/, faq/   # Standalone SaaS pricing & FAQ (with JSON-LD)
 │   │   ├── privacy/, terms/, cookies/, disclaimer/, security/, support/, guide/ # 7 public legal, trust & documentation pages
 │   │   ├── api/health/      # Readiness endpoint

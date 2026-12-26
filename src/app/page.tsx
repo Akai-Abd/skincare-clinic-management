@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import { redirect } from 'next/navigation'
 import { LandingNavbar } from '@/components/landing/LandingNavbar'
 import {
     FinalCtaBand,
@@ -16,7 +15,6 @@ import {
 import { RoleSecuritySection } from '@/components/landing/RoleSecuritySection'
 import { SpecialtyShowcase } from '@/components/landing/SpecialtyShowcase'
 import { PublicLinksFooter } from '@/components/public/PublicLinksFooter'
-import { getPostLoginRoute } from '@/actions/clinic'
 import { APP_BRAND } from '@/lib/brand'
 import {
     CORE_WORKFLOWS,
@@ -26,7 +24,7 @@ import {
     getRoleSummaries,
     getSerializedSpecialtySummaries,
 } from '@/lib/landing-data'
-import { createClient, getAuthUser } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,20 +41,6 @@ export const metadata: Metadata = {
         type: 'website',
         siteName: APP_BRAND.name,
     },
-}
-
-async function resolveAuthenticatedRedirect(): Promise<string | null> {
-    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-        return null
-    }
-    try {
-        const user = await getAuthUser()
-        if (!user) return null
-        return await getPostLoginRoute()
-    } catch (error) {
-        console.warn('Landing auth check skipped:', error instanceof Error ? error.message : 'unknown')
-        return null
-    }
 }
 
 const VALID_INTERVALS = new Set<BillingInterval>(['monthly', 'half_yearly', 'yearly'])
@@ -114,9 +98,6 @@ async function loadActivePricingPlans(): Promise<PricingPlanDTO[]> {
 }
 
 export default async function Home() {
-    const redirectTarget = await resolveAuthenticatedRedirect()
-    if (redirectTarget) redirect(redirectTarget)
-
     const specialties = getSerializedSpecialtySummaries()
     const roles = getRoleSummaries()
     const pricingPlans = await loadActivePricingPlans()

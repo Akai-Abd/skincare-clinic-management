@@ -126,7 +126,7 @@ flowchart TB
 
 | Route | Purpose | Access |
 |---|---|---|
-| `/` | Public multi-specialty landing page with `#pricing` section (authenticated users route to workspace) | Public |
+| `/` | Public multi-specialty landing page with `#pricing` section (always renders, no auth redirect) | Public |
 | `/pricing`, `/faq` | Standalone SaaS pricing plans (filter tabs, GST transparency, coupon bar) & structured FAQ with `FAQPage` JSON-LD | Public |
 | `/privacy`, `/terms`, `/cookies`, `/disclaimer`, `/security`, `/support`, `/guide` | Legal policies, security overview, user guide & support | Public |
 | `/signup`, `/login`, `/forgot-password`, `/update-password`, `/onboarding` | Authentication & 4-step hospital/specialty setup | Public / Authenticated |

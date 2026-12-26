@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - 2026-12-25
+## [Unreleased] - 2026-12-26
+
+### Fixed
+- **Landing Page Root Route (`src/app/page.tsx`):** Removed the server-side authenticated redirect (`resolveAuthenticatedRedirect` / `getPostLoginRoute`) from `/` so `doctorspro.eu.cc` always renders the public landing page, including for signed-in users without an active clinic membership (who were previously bounced to `/onboarding`). Post-login redirects in `/login` and `/auth/callback` remain unchanged. Updated `tests/landing-page.test.ts` accordingly.
 
 ### Security & Hardening
 - **Subscription Read-Only Write Enforcement:** Added `src/lib/licensing/write-guard.ts` and `requireClinicWriteContext` in `src/lib/auth/clinic-context.ts`, enforcing read-only mode across core and secondary mutations (`patients`, `appointments`, `encounters`, `prescriptions`, `treatments`, `invoices`, `revenue-ops`, `inventory-ledger`, `consent-forms`, `clinical`, `anc-visits`, `custom-forms`, `medicines`, `treatment-catalog`, `treatment-medicines`, `prescription-templates`, `communication-logs`, `storage-signed`, `public-flows`, `team.ts:inviteTeamMember`, `clinic.ts:updateClinicSettings`, `storage.ts:uploadClinicLogo`, and `src/app/(dashboard)/results/actions.ts:deleteTreatmentPhoto`) while keeping clinical reads, CSV exports, and staff offboarding (`revokeInvitation`, `updateMemberRole`) available. Logged missing `SUPABASE_SERVICE_ROLE_KEY` explicitly in write-guard and dashboard layout checks instead of silently failing open.
