@@ -155,7 +155,7 @@ SAAS_SUPPORT_WHATSAPP=
 
 ```bash
 npm run dev      # Development server (http://localhost:3000)
-npm test         # Run Node test suite (351 tests, 103 suites across 31 files via node --test)
+npm test         # Run Node test suite (352 tests, 103 suites across 31 files via node --test)
 npm run test:e2e # Run Playwright smoke suite (e2e/smoke.spec.ts)
 npx tsc --noEmit # TypeScript strict typecheck
 npm run lint     # ESLint check
@@ -205,7 +205,7 @@ CI workflows in `.github/workflows/`:
 │   │   └── whatsapp.ts      # Dial code validation/normalization & WhatsApp click-to-chat links
 ├── e2e/                     # Playwright smoke test suite (smoke.spec.ts)
 ├── supabase/migrations/     # 33 ordered PostgreSQL migrations (55 RLS tables live)
-├── tests/                   # 31 TypeScript suites (351 tests, 103 suites) + db-security-integration.sql
+├── tests/                   # 31 TypeScript suites (352 tests, 103 suites) + db-security-integration.sql
 └── DoctorsPro.md            # Complete Product Requirements Document (PRD)
 ```
 

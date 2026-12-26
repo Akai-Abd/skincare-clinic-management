@@ -505,7 +505,7 @@ export function PricingSection({
                 <DialogContent className="border-slate-200 bg-white text-slate-900 sm:max-w-md dark:border-white/15 dark:bg-[#0a101d] dark:text-slate-100">
                     {selectedPlan && selectedPricing && (
                         <>
-                            <DialogHeader>
+                            <DialogHeader className="pr-8">
                                 <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
                                     {selectedPlan.name}
                                 </DialogTitle>

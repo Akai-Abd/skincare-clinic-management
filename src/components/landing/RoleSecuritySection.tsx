@@ -129,7 +129,7 @@ export function RoleSecuritySection({
                                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
                                         >
                                             <CheckCircle2
-                                                className="h-3 w-3 text-teal-600 dark:text-teal-300"
+                                                className="h-3 w-3 shrink-0 text-teal-600 dark:text-teal-300"
                                                 aria-hidden="true"
                                             />
                                             {domain}

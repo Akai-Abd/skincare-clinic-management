@@ -181,4 +181,21 @@ describe('landing page mobile responsiveness', () => {
         assert.match(footer, /hidden text-gray-700 sm:inline/)
         assert.match(footer, /min-h-8/)
     })
+
+    it('should keep /pricing shell parity with / and guard dialog header and inline icons on narrow screens', () => {
+        const pricingPage = readRepoFile('src/app/pricing/page.tsx')
+        assert.match(pricingPage, /overflow-x-clip/)
+        assert.doesNotMatch(pricingPage, /overflow-x-hidden/)
+        assert.match(pricingPage, /env\(safe-area-inset-bottom\)/)
+
+        const pricingSection = readRepoFile('src/components/landing/PricingSection.tsx')
+        assert.match(pricingSection, /<DialogHeader className="pr-8">/)
+
+        const preview = readRepoFile('src/components/landing/HeroPreview.tsx')
+        assert.match(preview, /<Sparkles className="[^"]*\bshrink-0\b[^"]*"/)
+        assert.match(preview, /<CheckCircle2 className="[^"]*\bshrink-0\b[^"]*"/)
+
+        const roleSection = readRepoFile('src/components/landing/RoleSecuritySection.tsx')
+        assert.match(roleSection, /<CheckCircle2\b[^>]*\bshrink-0\b/)
+    })
 })
